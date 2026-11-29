@@ -11,6 +11,7 @@ import SwiftUI
 
 struct LibrarySyncSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @Environment(LibrarySyncStatus.self) private var librarySync: LibrarySyncStatus?
 
     var body: some View {
         @Bindable var settings = settings
@@ -21,6 +22,9 @@ struct LibrarySyncSettingsView: View {
                     isOn: $settings.librarySyncEnabled
                 )
                 .accessibilityIdentifier("settings.librarySync.toggle")
+                if let librarySync, librarySync.isEnabled {
+                    LibrarySyncBadge(status: librarySync)
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(NSLocalizedString("settings.library_sync_footer", comment: "What library sync does"))

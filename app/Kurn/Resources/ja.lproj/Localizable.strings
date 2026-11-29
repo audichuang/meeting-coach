@@ -560,6 +560,14 @@
 "settings.library_sync" = "iCloudで会議を同期";
 "settings.library_sync_footer" = "会議、文字起こし、要約、録音が同じApple IDでサインインしている他のデバイスと同期されます。会議を削除するとすべてのデバイスから削除されます。同期をオフにしても同期が止まるだけで、iCloud上のデータは残ります。";
 "settings.library_sync_restart" = "次回アプリを開いたときに反映されます。";
+"sync.status.syncing" = "iCloudと同期中…";
+"sync.status.downloading" = "iCloudから%d個のファイルをダウンロード中…";
+"sync.status.synced" = "iCloudと同期済み・%@";
+"sync.status.no_account" = "iCloudにサインインしていないため同期を停止中";
+"sync.status.failed" = "iCloud同期に失敗しました。後で再試行します";
+"sync.status.waiting" = "iCloudに接続中…";
+"detail.audio_downloading" = "iCloudから録音をダウンロード中…";
+"detail.audio_not_uploaded" = "この録音は録音したデバイスからiCloudへアップロード中です。しばらくしてからもう一度お試しください。";
 "settings.template_name" = "名前";
 "settings.template_description" = "説明";
 "settings.template_description_placeholder" = "テンプレート一覧に表示される1行";

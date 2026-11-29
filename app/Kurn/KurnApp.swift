@@ -211,7 +211,7 @@ struct KurnApp: App {
                     NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
                         .receive(on: DispatchQueue.main)
                 ) { _ in
-                    guard let environment = appEnvironment, let fileSync = environment.fileSync else { return }
+                    guard let environment = appEnvironment, let fileSync = environment.librarySync.fileSync else { return }
                     Task { await fileSync.sync(context: environment.modelContainer.mainContext) }
                 }
         }
@@ -232,6 +232,7 @@ struct KurnApp: App {
                 .environment(appEnvironment.recordingSession)
                 .environment(appEnvironment.reviewPrompt)
                 .environment(appEnvironment.meetingChats)
+                .environment(appEnvironment.librarySync)
                 .environment(\.meetingLibrary, appEnvironment.meetingLibrary)
                 .environment(incomingFiles)
                 // Both the app-switcher privacy placeholder and the lock screen
@@ -321,7 +322,7 @@ struct KurnApp: App {
             // unless the user turned the feature on.
             Task(priority: .utility) { await environment.wiki.backfill() }
             // Recordings, photos and attachments behind synced rows (iCloud sync only).
-            if let fileSync = environment.fileSync {
+            if let fileSync = environment.librarySync.fileSync {
                 Task { await fileSync.sync(context: environment.modelContainer.mainContext) }
             }
         }

@@ -79,6 +79,9 @@ struct MeetingDetailView: View {
     /// would surface on whichever screen happens to observe it next. Not
     /// `private` — the `MeetingDetail*` extensions set it.
     @State var actionError: AppError?
+    /// The recording whose audio is being fetched from iCloud for playback.
+    @State var fetchingAudioFor: UUID?
+    @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
     /// The first transcription failure among this meeting's own recordings
     /// (H9 PR 21) — `transcription` is one app-wide shared instance, so this screen
     /// must only ever surface an error that actually belongs to a recording
@@ -422,6 +425,7 @@ struct MeetingDetailView: View {
                     transcription: transcription,
                     enhancement: enhancement,
                     pendingRetranscribe: $pendingRetranscribe,
+                    isAwaitingAudio: isAwaitingAudio(recording),
                     onTogglePlay: { togglePlay(recording) },
                     onToggleEnhancement: { toggleEnhancement(recording) },
                     onCancelTranscription: { cancelTranscription(recording) },

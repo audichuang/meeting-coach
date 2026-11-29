@@ -19,6 +19,7 @@
 
 import Foundation
 import KurnCore
+import Observation
 import SwiftData
 
 /// The remote half, injected so the reconciliation is testable without iCloud.
@@ -31,6 +32,7 @@ protocol LibraryFileRemote: Sendable {
 }
 
 @MainActor
+@Observable
 final class LibraryFileSync {
     enum Kind: CaseIterable, Sendable {
         case recording, photo, attachment
@@ -61,10 +63,14 @@ final class LibraryFileSync {
 
     static let syncedFilesKey = "librarySync.syncedFiles"
 
-    private let remote: any LibraryFileRemote
-    private let defaults: UserDefaults
-    private var isRunning = false
-    private var needsRerun = false
+    /// File names being fetched right now, so the UI can show a download
+    /// instead of failing to open a file that is still on its way.
+    private(set) var downloading: Set<String> = []
+
+    @ObservationIgnored private let remote: any LibraryFileRemote
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var needsRerun = false
 
     init(remote: any LibraryFileRemote, defaults: UserDefaults = .standard) {
         self.remote = remote
@@ -101,7 +107,7 @@ final class LibraryFileSync {
     }
 
     func reconcile(_ items: [Item]) async {
-        var synced = Self.syncedFiles(in: defaults)
+        let synced = Self.syncedFiles(in: defaults)
         let live = Set(items.map(\.fileName))
         let gone = synced.subtracting(live)
         if !gone.isEmpty {
@@ -111,21 +117,31 @@ final class LibraryFileSync {
                 try? FileManager.default.removeItem(at: Kind.photo.localURL(fileName: name))
                 try? FileManager.default.removeItem(at: Kind.attachment.localURL(fileName: name))
             }
-            synced.subtract(removed)
-            Self.save(synced, in: defaults)
+            Self.save(Self.syncedFiles(in: defaults).subtracting(removed), in: defaults)
         }
-        for item in items where !synced.contains(item.fileName) {
+        // Re-read per item: `fetchNow` may have synced one while this pass was busy.
+        for item in items where !Self.syncedFiles(in: defaults).contains(item.fileName) {
             do {
-                if try await transfer(item) {
-                    synced.insert(item.fileName)
-                    Self.save(synced, in: defaults)
-                }
+                if try await transfer(item) { markSynced(item.fileName) }
             } catch {
                 AppLog.persistence.atError.error(
                     "file sync: \(item.fileName, privacy: .public) failed code=\(error.publicLogCode, privacy: .public)"
                 )
             }
         }
+    }
+
+    /// Fetches one file ahead of the next pass, for playback that is waiting
+    /// on it. Returns false when no device has uploaded it yet.
+    func fetchNow(_ item: Item) async throws -> Bool {
+        let local = item.kind.localURL(fileName: item.fileName)
+        while downloading.contains(item.fileName) {
+            try await Task.sleep(for: .milliseconds(300))
+        }
+        if FileManager.default.fileExists(atPath: local.path) { return true }
+        guard try await transfer(item) else { return false }
+        markSynced(item.fileName)
+        return true
     }
 
     /// - Returns: whether the file is now on both sides.
@@ -136,12 +152,25 @@ final class LibraryFileSync {
             try await remote.upload(fileName: item.fileName, from: local)
             return true
         }
+        downloading.insert(item.fileName)
+        defer { downloading.remove(item.fileName) }
         guard let downloaded = try await remote.download(fileName: item.fileName) else { return false }
         let destination = try item.kind.ensureDirectory().appendingPathComponent(item.fileName)
+        // Copy beside the destination and swap in whole, so a player never opens
+        // half a recording; the `.download` suffix keeps orphan recovery off it.
+        let partial = destination.appendingPathExtension("download")
+        try? FileManager.default.removeItem(at: partial)
+        try FileManager.default.copyItem(at: downloaded, to: partial)
+        RecordingProtection.apply(to: partial)
         try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.copyItem(at: downloaded, to: destination)
-        RecordingProtection.apply(to: destination)
+        try FileManager.default.moveItem(at: partial, to: destination)
         return true
+    }
+
+    private func markSynced(_ fileName: String) {
+        var synced = Self.syncedFiles(in: defaults)
+        synced.insert(fileName)
+        Self.save(synced, in: defaults)
     }
 
     // MARK: - Persisted state

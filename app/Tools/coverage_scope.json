@@ -155,6 +155,11 @@
       "pattern": "Kurn/Infrastructure/CloudKitLibraryFileRemote.swift",
       "reason": "Adapter: CloudKit's private database needs a signed-in iCloud account, which no test runner has. What to upload, download or delete is decided in LibraryFileSync (tested with a fake remote).",
       "maxLines": 58
+    },
+    {
+      "pattern": "Kurn/Infrastructure/LibrarySyncStatus+CloudKit.swift",
+      "reason": "Adapter: CloudKit event notifications and the account check need a signed-in iCloud account. The phase they feed is decided in LibrarySyncStatus (tested).",
+      "maxLines": 38
     }
   ]
 }

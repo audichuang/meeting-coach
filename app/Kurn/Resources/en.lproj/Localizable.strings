@@ -560,6 +560,14 @@
 "settings.library_sync" = "Sync Meetings via iCloud";
 "settings.library_sync_footer" = "Meetings, transcripts, summaries and recordings sync to your other devices signed in to the same Apple ID. Deleting a meeting deletes it everywhere. Turning sync off only stops syncing; what is already in iCloud stays there.";
 "settings.library_sync_restart" = "Takes effect the next time you open the app.";
+"sync.status.syncing" = "Syncing with iCloud…";
+"sync.status.downloading" = "Downloading %d files from iCloud…";
+"sync.status.synced" = "Synced with iCloud %@";
+"sync.status.no_account" = "Not signed in to iCloud; sync is paused";
+"sync.status.failed" = "iCloud sync failed; it will retry";
+"sync.status.waiting" = "Connecting to iCloud…";
+"detail.audio_downloading" = "Downloading the recording from iCloud…";
+"detail.audio_not_uploaded" = "This recording is still uploading to iCloud from the device that made it. Try again shortly.";
 "settings.template_name" = "Name";
 "settings.template_description" = "Description";
 "settings.template_description_placeholder" = "One line shown in the template list";

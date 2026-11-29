@@ -560,6 +560,14 @@
 "settings.library_sync" = "Sincronizza le riunioni tramite iCloud";
 "settings.library_sync_footer" = "Riunioni, trascrizioni, riepiloghi e registrazioni si sincronizzano con gli altri dispositivi con lo stesso ID Apple. Eliminare una riunione la elimina ovunque. Disattivare la sincronizzazione la interrompe soltanto; ciò che è già in iCloud resta lì.";
 "settings.library_sync_restart" = "Ha effetto alla prossima apertura dell’app.";
+"sync.status.syncing" = "Sincronizzazione con iCloud…";
+"sync.status.downloading" = "Download di %d file da iCloud…";
+"sync.status.synced" = "Sincronizzato con iCloud %@";
+"sync.status.no_account" = "Accesso a iCloud non effettuato; sincronizzazione in pausa";
+"sync.status.failed" = "Sincronizzazione iCloud non riuscita; verrà ritentata";
+"sync.status.waiting" = "Connessione a iCloud…";
+"detail.audio_downloading" = "Download della registrazione da iCloud…";
+"detail.audio_not_uploaded" = "Questa registrazione è ancora in caricamento su iCloud dal dispositivo che l’ha creata. Riprova tra poco.";
 "settings.template_name" = "Nome";
 "settings.template_description" = "Descrizione";
 "settings.template_description_placeholder" = "Una riga mostrata nell'elenco dei modelli";

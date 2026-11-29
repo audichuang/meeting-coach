@@ -54,8 +54,10 @@ extension MeetingDetailView {
             player.togglePlayPause()
             return
         }
+        guard fetchingAudioFor == nil else { return }
         Task {
             do {
+                guard try await ensureAudioIsHere(recording) else { return }
                 try await player.load(
                     fileName: recording.fileName,
                     title: meeting.title,
@@ -69,6 +71,35 @@ extension MeetingDetailView {
                 actionError = .audioError(error.localizedDescription)
             }
         }
+    }
+
+    /// A recording synced from another device arrives before its audio. Fetch
+    /// it first (the row and transcript show it downloading) instead of letting
+    /// the player fail on a file that is not here yet.
+    /// - Returns: false when the audio isn't in iCloud yet; the user was told.
+    func ensureAudioIsHere(_ recording: Recording) async throws -> Bool {
+        guard let fileSync = librarySync?.fileSync, !isAudioHere(recording) else { return true }
+        fetchingAudioFor = recording.id
+        defer { fetchingAudioFor = nil }
+        let fetched = try await fileSync.fetchNow(.init(kind: .recording, fileName: recording.fileName, isReady: true))
+        if !fetched {
+            actionError = .audioError(NSLocalizedString(
+                "detail.audio_not_uploaded",
+                comment: "The recording is still being uploaded from the device that made it"
+            ))
+        }
+        return fetched
+    }
+
+    func isAudioHere(_ recording: Recording) -> Bool {
+        FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: recording.fileName).path)
+    }
+
+    /// Whether the row should show a download instead of a play button.
+    func isAwaitingAudio(_ recording: Recording) -> Bool {
+        fetchingAudioFor == recording.id
+            || librarySync?.fileSync?.downloading.contains(recording.fileName) == true
+            || (librarySync?.fileSync != nil && !isAudioHere(recording))
     }
 
     /// Play the enhanced copy only when the user has asked for it *and* a copy
@@ -111,9 +142,11 @@ extension MeetingDetailView {
 
     func seek(_ recording: Recording, to time: TimeInterval) {
         guard !enhancement.isEnhancing(recording) else { return }
+        guard fetchingAudioFor == nil else { return }
         Task {
             do {
                 if player.loadedFileName != recording.fileName {
+                    guard try await ensureAudioIsHere(recording) else { return }
                     try await player.load(
                         fileName: recording.fileName,
                         title: meeting.title,
