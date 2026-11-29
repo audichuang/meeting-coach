@@ -2,10 +2,14 @@ name: CI
 
 # Root workflow for this repo. app/.github/workflows/ is upstream Kurn's and is
 # never run by GitHub (it also needs their secrets). No job here uses secrets.
+# Docs-only changes skip CI: no Markdown file is bundled into the app or read by
+# a test. A change that also touches code still runs everything.
 on:
   push:
     branches: [main]
+    paths-ignore: ['**/*.md', 'docs/**', 'app/docs/**']
   pull_request:
+    paths-ignore: ['**/*.md', 'docs/**', 'app/docs/**']
 
 permissions:
   contents: read
