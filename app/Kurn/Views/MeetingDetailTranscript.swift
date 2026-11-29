@@ -51,6 +51,21 @@ extension MeetingDetailView {
                 enhancement: enhancement,
                 onToggleEnhancement: { toggleEnhancement(loaded) }
             )
+        } else if fetchingAudioFor != nil {
+            // A tapped line whose audio is still coming from iCloud: say so
+            // where the player is about to appear.
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text(NSLocalizedString("detail.audio_downloading", comment: "Downloading the recording from iCloud"))
+                    .font(Theme.subheadline)
+                    .foregroundStyle(Theme.textSecondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
         }
     }
 

@@ -560,6 +560,14 @@
 "settings.library_sync" = "通过 iCloud 同步会议";
 "settings.library_sync_footer" = "会议、转写、摘要和录音会同步到登录同一个 Apple ID 的其他设备。删除会议时，所有设备都会一起删除。关闭同步只会停止同步，iCloud 上已有的数据会保留。";
 "settings.library_sync_restart" = "下次打开 App 时生效。";
+"sync.status.syncing" = "iCloud 同步中…";
+"sync.status.downloading" = "正在从 iCloud 下载 %d 个文件…";
+"sync.status.synced" = "iCloud 已同步・%@";
+"sync.status.no_account" = "未登录 iCloud，同步暂停";
+"sync.status.failed" = "iCloud 同步失败，稍后会重试";
+"sync.status.waiting" = "正在连接 iCloud…";
+"detail.audio_downloading" = "正在从 iCloud 下载录音…";
+"detail.audio_not_uploaded" = "这段录音还在录制的设备上传到 iCloud，请稍后再试。";
 "settings.template_name" = "名称";
 "settings.template_description" = "描述";
 "settings.template_description_placeholder" = "在模板列表中显示的一行文字";

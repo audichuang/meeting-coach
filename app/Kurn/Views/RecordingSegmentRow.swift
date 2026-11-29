@@ -18,6 +18,8 @@ struct RecordingSegmentRow: View {
     let transcription: TranscriptionCoordinator?
     let enhancement: PlaybackEnhancementViewModel
     @Binding var pendingRetranscribe: Recording?
+    /// The audio is still on its way from iCloud (synced from another device).
+    var isAwaitingAudio = false
     let onTogglePlay: () -> Void
     let onToggleEnhancement: () -> Void
     let onCancelTranscription: () -> Void
@@ -48,7 +50,7 @@ struct RecordingSegmentRow: View {
                             Image(systemName: "waveform.badge.exclamationmark")
                                 .font(Theme.footnote)
                                 .foregroundStyle(Theme.warning)
-                        } else if isEnhancing {
+                        } else if isEnhancing || (isAwaitingAudio && !isLoaded) {
                             ProgressView()
                                 .progressViewStyle(.circular)
                                 .controlSize(.small)
@@ -66,6 +68,8 @@ struct RecordingSegmentRow: View {
                         ? NSLocalizedString("detail.recording_in_progress", comment: "Recording in progress")
                         : !recording.isReadyForConsumption
                         ? NSLocalizedString("detail.recording_recovery_needed", comment: "Recording needs recovery")
+                        : (isAwaitingAudio && !isLoaded)
+                        ? NSLocalizedString("detail.audio_downloading", comment: "Downloading the recording from iCloud")
                         : (isEnhancing
                             ? NSLocalizedString("detail.enhancing_audio", comment: "Enhancing audio")
                             : ((isLoaded && player.isPlaying)
@@ -80,6 +84,12 @@ struct RecordingSegmentRow: View {
                     Text("\(recording.recordedAt.meetingDisplay) · \(recording.duration.clockDisplay)")
                         .font(Theme.caption)
                         .foregroundStyle(Theme.textTertiary)
+                    if isAwaitingAudio && !isLoaded {
+                        Label(NSLocalizedString("detail.audio_downloading", comment: "Downloading the recording from iCloud"),
+                              systemImage: "icloud.and.arrow.down")
+                            .font(Theme.caption)
+                            .foregroundStyle(Theme.textTertiary)
+                    }
                 }
                 Spacer(minLength: 8)
 

@@ -560,6 +560,14 @@
 "settings.library_sync" = "Sincronizar reuniones con iCloud";
 "settings.library_sync_footer" = "Las reuniones, transcripciones, resúmenes y grabaciones se sincronizan con tus otros dispositivos con el mismo Apple ID. Al eliminar una reunión, se elimina en todos. Desactivar la sincronización solo la detiene; lo que ya está en iCloud se conserva.";
 "settings.library_sync_restart" = "Se aplica la próxima vez que abras la app.";
+"sync.status.syncing" = "Sincronizando con iCloud…";
+"sync.status.downloading" = "Descargando %d archivos de iCloud…";
+"sync.status.synced" = "Sincronizado con iCloud %@";
+"sync.status.no_account" = "Sin sesión en iCloud; sincronización en pausa";
+"sync.status.failed" = "Falló la sincronización con iCloud; se reintentará";
+"sync.status.waiting" = "Conectando con iCloud…";
+"detail.audio_downloading" = "Descargando la grabación de iCloud…";
+"detail.audio_not_uploaded" = "Esta grabación aún se está subiendo a iCloud desde el dispositivo que la hizo. Inténtalo de nuevo en un momento.";
 "settings.template_name" = "Nombre";
 "settings.template_description" = "Descripción";
 "settings.template_description_placeholder" = "Una línea que se muestra en la lista de plantillas";

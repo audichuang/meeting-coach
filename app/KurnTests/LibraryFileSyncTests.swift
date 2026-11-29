@@ -78,6 +78,29 @@ struct LibraryFileSyncTests {
         #expect(LibraryFileSync.syncedFiles(in: defaults) == [name])
     }
 
+    @Test func fetchNowDownloadsOneFileWholeAndMarksItSynced() async throws {
+        let name = "\(UUID().uuidString)_8.m4a"
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        await remote.seed(name, Data("needed now".utf8))
+        let sync = LibraryFileSync(remote: remote, defaults: defaults)
+
+        #expect(try await sync.fetchNow(.init(kind: .recording, fileName: name, isReady: true)))
+
+        let local = AudioFileStore.resolveURL(fileName: name)
+        #expect(try String(contentsOf: local, encoding: .utf8) == "needed now")
+        #expect(!FileManager.default.fileExists(atPath: local.appendingPathExtension("download").path))
+        #expect(sync.downloading.isEmpty)
+        #expect(LibraryFileSync.syncedFiles(in: defaults) == [name])
+        // Already here: no second transfer.
+        #expect(try await sync.fetchNow(.init(kind: .recording, fileName: name, isReady: true)))
+    }
+
+    @Test func fetchNowSaysWhenNoDeviceHasUploadedIt() async throws {
+        let sync = LibraryFileSync(remote: FakeLibraryFileRemote(), defaults: defaults)
+        #expect(try await !sync.fetchNow(.init(kind: .recording, fileName: "\(UUID().uuidString)_9.m4a", isReady: true)))
+    }
+
     @Test func waitsForAFileNoDeviceHasUploadedYet() async throws {
         let name = "\(UUID().uuidString)_4.m4a"
         let sync = LibraryFileSync(remote: FakeLibraryFileRemote(), defaults: defaults)

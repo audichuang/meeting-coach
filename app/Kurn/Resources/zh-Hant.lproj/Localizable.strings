@@ -560,6 +560,14 @@
 "settings.library_sync" = "透過 iCloud 同步會議";
 "settings.library_sync_footer" = "會議、逐字稿、摘要與錄音會同步到登入同一個 Apple ID 的其他裝置。刪除會議時，所有裝置都會一起刪除。關閉同步只會停止同步，iCloud 上已有的資料會保留。";
 "settings.library_sync_restart" = "下次開啟 App 時生效。";
+"sync.status.syncing" = "iCloud 同步中…";
+"sync.status.downloading" = "正在從 iCloud 下載 %d 個檔案…";
+"sync.status.synced" = "iCloud 已同步・%@";
+"sync.status.no_account" = "未登入 iCloud，同步暫停";
+"sync.status.failed" = "iCloud 同步失敗，稍後會重試";
+"sync.status.waiting" = "正在連線 iCloud…";
+"detail.audio_downloading" = "正在從 iCloud 下載錄音…";
+"detail.audio_not_uploaded" = "這段錄音還在錄製的裝置上傳到 iCloud，請稍後再試。";
 "settings.template_name" = "名稱";
 "settings.template_description" = "描述";
 "settings.template_description_placeholder" = "在範本清單中顯示的一行文字";

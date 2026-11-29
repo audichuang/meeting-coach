@@ -43,9 +43,9 @@ struct AppEnvironment {
     /// Chat conversations, kept for the life of the process so a question in
     /// flight survives leaving the chat.
     let meetingChats: MeetingChatStore
-    /// Moves recordings, photos and attachments between devices; nil unless
-    /// iCloud sync was on when the store opened.
-    let fileSync: LibraryFileSync?
+    /// iCloud sync state for the UI, and the file mover behind it (nil unless
+    /// sync was on when the store opened).
+    let librarySync: LibrarySyncStatus
 }
 
 @MainActor
@@ -97,6 +97,13 @@ final class AppComposition {
         )
         let coachFollowUp = MeetingCoachFollowUp(transcription: transcription, settings: settings)
         let meetingChats = MeetingChatStore(modelContext: context)
+        let fileSync = LibrarySync.enabledAtLaunch ? LibraryFileSync(remote: CloudKitLibraryFileRemote()) : nil
+        let librarySync = LibrarySyncStatus(
+            isEnabled: LibrarySync.enabledAtLaunch,
+            fileSync: fileSync,
+            onImportFinished: { if let fileSync { Task { await fileSync.sync(context: context) } } }
+        )
+        librarySync.start()
         let meetingLibrary = MeetingLibrary(
             context: context,
             onMeetingsDeleted: { meetingIDs in
@@ -122,7 +129,7 @@ final class AppComposition {
             reviewPrompt: reviewPrompt,
             meetingLibrary: meetingLibrary,
             meetingChats: meetingChats,
-            fileSync: LibrarySync.enabledAtLaunch ? LibraryFileSync(remote: CloudKitLibraryFileRemote()) : nil
+            librarySync: librarySync
         )
     }
 

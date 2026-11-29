@@ -36,6 +36,8 @@ struct MeetingsListView: View {
     @Environment(\.modelContext) var modelContext
     @Environment(\.meetingLibrary) var meetingLibrary
     @Environment(AppSettings.self) var settings
+    /// Optional: previews and UI-test hosts don't inject it.
+    @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
     /// The app-wide recording session the record button starts or re-opens.
     @Environment(RecordingSessionController.self) var recordingSession
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
@@ -456,6 +458,7 @@ extension MeetingsListView {
                 }
             }
             Spacer(minLength: 0)
+            if let librarySync { LibrarySyncBadge(status: librarySync) }
         }
     }
 
