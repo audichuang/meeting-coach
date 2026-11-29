@@ -444,8 +444,9 @@ struct MeetingsListView: View {
 extension MeetingsListView {
 
     /// The one filter row that stays list content: the date range applies to
-    /// browsing as well as searching, so it doesn't belong in `.searchScopes`,
-    /// and four always-visible options would crowd the toolbar.
+    /// browsing as well as searching, so it doesn't belong in `.searchScopes`.
+    /// The full filter sheet opens from the last chip, and the iCloud sync
+    /// line sits at the trailing edge.
     var dateChips: some View {
         HStack(spacing: 8) {
             ForEach(MeetingDateFilter.allCases) { option in
@@ -457,6 +458,17 @@ extension MeetingsListView {
                     filter.dateRange = option
                 }
             }
+            // Opens `FilterBarView`; carries the active filter count.
+            FilterChip(
+                title: filter.isActive
+                    ? "\(NSLocalizedString("filter.title", comment: "Filters")) \(filter.activeCount)"
+                    : NSLocalizedString("filter.title", comment: "Filters"),
+                isSelected: filter.isActive,
+                tint: filter.isActive ? Theme.accent : .primary
+            ) {
+                showingFilterBar = true
+            }
+            .accessibilityIdentifier("meetings.filter")
             Spacer(minLength: 0)
             if let librarySync { LibrarySyncBadge(status: librarySync) }
         }

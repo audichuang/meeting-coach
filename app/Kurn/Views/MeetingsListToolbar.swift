@@ -2,10 +2,11 @@
 //  MeetingsListToolbar.swift
 //  Kurn
 //
-//  The meetings list's native toolbar. Library scope, filters and Ask share one
-//  Liquid Glass group at the bottom; a `ToolbarSpacer` splits the record button
-//  off into a group of its own, so the primary action reads as separate from the
-//  browsing controls instead of being a floating button drawn over a fake bar.
+//  The meetings list's native toolbar, kept to what is used every day: the
+//  owner found nine buttons too many to read. Ask and Record stay out at the
+//  bottom (a `ToolbarSpacer` gives Record its own glass group); select,
+//  import, documents and sort sit in one "more" menu; filters moved to the
+//  date chips row (`MeetingsListView.dateChips`).
 //
 //  This lives in its own file because `MeetingsListView.swift` is already close
 //  to the SwiftLint file-length limit. The members it reaches for are therefore
@@ -29,12 +30,8 @@ extension MeetingsListView {
 
     @ToolbarContentBuilder
     var browsingToolbar: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { selectButton }
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            importAudioButton
-            sortMenu
-        }
-        // Splits the shared glass background so sorting and settings read as
+        ToolbarItem(placement: .topBarTrailing) { moreMenu }
+        // Splits the shared glass background so the menu and settings read as
         // two separate controls rather than one segmented capsule.
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
         ToolbarItem(placement: .topBarTrailing) { settingsButton }
@@ -45,11 +42,9 @@ extension MeetingsListView {
         if horizontalSizeClass != .regular {
             ToolbarItem(placement: .bottomBar) { libraryButton }
         }
-        ToolbarItem(placement: .bottomBar) { filterButton }
         if settings.semanticSearchEnabled {
             ToolbarItem(placement: .bottomBar) { askButton }
         }
-        ToolbarItem(placement: .bottomBar) { documentsButton }
         // Everything above shares one glass capsule; the flexible spacer pushes
         // the record button to the trailing edge *and* gives it its own.
         ToolbarSpacer(.flexible, placement: .bottomBar)
@@ -121,22 +116,17 @@ extension MeetingsListView {
         .accessibilityIdentifier("meetings.library")
     }
 
-    /// Opens `FilterBarView`. Shows the active filter count inline so the badge
-    /// the old chip carried isn't lost.
-    var filterButton: some View {
-        Button { showingFilterBar = true } label: {
-            if filter.isActive {
-                Label("\(filter.activeCount)", systemImage: "line.3.horizontal.decrease")
-                    .labelStyle(.titleAndIcon)
-            } else {
-                Label(
-                    NSLocalizedString("filter.title", comment: "Filters"),
-                    systemImage: "line.3.horizontal.decrease"
-                )
-            }
+    /// The less frequent list actions, one tap further away.
+    var moreMenu: some View {
+        Menu {
+            selectButton
+            importAudioButton
+            documentsButton
+            sortMenu
+        } label: {
+            Label(NSLocalizedString("detail.more_options", comment: "More options"), systemImage: "ellipsis")
         }
-        .tint(filter.isActive ? Theme.accent : nil)
-        .accessibilityLabel(NSLocalizedString("filter.title", comment: "Filters"))
+        .accessibilityIdentifier("meetings.more")
     }
 
     var askButton: some View {
