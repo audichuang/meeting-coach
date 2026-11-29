@@ -241,7 +241,7 @@ struct RecordingSegmentRow: View {
                     enhancementProgress: enhancementProgress,
                     onSeek: { player.seek(to: $0) },
                     onSkip: { player.skip(by: $0) },
-                    onCycleRate: { player.cycleRate() },
+                    onSetRate: { player.setRate($0) },
                     onToggleEnhancement: onToggleEnhancement
                 )
             }

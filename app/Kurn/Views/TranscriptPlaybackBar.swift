@@ -20,7 +20,7 @@ struct TranscriptPlaybackBar: View {
             enhancementProgress: enhancement.progress(for: recording),
             onSeek: { player.seek(to: $0) },
             onSkip: { player.skip(by: $0) },
-            onCycleRate: { player.cycleRate() },
+            onSetRate: { player.setRate($0) },
             onToggleEnhancement: onToggleEnhancement,
             onTogglePlay: { player.togglePlayPause() },
             leadingInset: 0

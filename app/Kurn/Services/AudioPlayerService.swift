@@ -146,12 +146,6 @@ final class AudioPlayerService: NSObject {
         publishNowPlaying()
     }
 
-    /// Advance to the next speed in `rateOptions`, wrapping around. Used by the
-    /// tappable speed pill in the player UI.
-    func cycleRate() {
-        setRate(PlaybackTransport.nextRate(after: playbackRate))
-    }
-
     func pause() {
         player?.pause()
         isPlaying = false
