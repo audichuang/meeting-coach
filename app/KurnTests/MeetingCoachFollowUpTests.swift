@@ -14,6 +14,66 @@ import SwiftData
 import Testing
 @testable import Kurn
 
+/// Holds the first `summarize` call until released (or cancelled) so a test can
+/// submit coach recap requests while another summary is actively in flight.
+final class GatedSummaryLLM: LLMProvider, @unchecked Sendable {
+    let provider: AIProvider = .openAI
+    private let lock = NSLock()
+    private var _calls = 0
+    private var continuation: CheckedContinuation<Void, Error>?
+    private var released = false
+
+    var callCount: Int { lock.withLock { _calls } }
+
+    func release() {
+        let cont = lock.withLock { () -> CheckedContinuation<Void, Error>? in
+            released = true
+            let current = continuation
+            continuation = nil
+            return current
+        }
+        cont?.resume()
+    }
+
+    func summarize(systemPrompt: String, userPrompt: String) async throws -> SummaryResult {
+        let callIndex = lock.withLock { () -> Int in
+            _calls += 1
+            return _calls
+        }
+        if callIndex == 1 {
+            try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
+                    enum Action { case wait, resume, cancel }
+                    let action: Action = lock.withLock {
+                        if Task.isCancelled { return .cancel }
+                        if released { return .resume }
+                        continuation = cont
+                        return .wait
+                    }
+                    switch action {
+                    case .wait: break
+                    case .resume: cont.resume()
+                    case .cancel: cont.resume(throwing: CancellationError())
+                    }
+                }
+            } onCancel: {
+                let cont = self.lock.withLock { () -> CheckedContinuation<Void, Error>? in
+                    let current = self.continuation
+                    self.continuation = nil
+                    return current
+                }
+                cont?.resume(throwing: CancellationError())
+            }
+            try Task.checkCancellation()
+        }
+        return SummaryResult(sections: [SummarySection(title: "Notes", items: ["manual summary"])])
+    }
+
+    func chat(systemPrompt: String, messages: [ChatMessage], options: TextGenerationOptions) async throws -> String {
+        throw AppError.transcriptionFailed("chat not scripted")
+    }
+}
+
 @MainActor
 @Suite("MeetingCoachFollowUp", .serialized)
 struct MeetingCoachFollowUpTests {
@@ -209,66 +269,6 @@ struct MeetingCoachFollowUpTests {
         #expect(harness.coachRecord.costUSD == 0)
         #expect(harness.summaries.error == nil)
         #expect(harness.meeting.summaries.isEmpty)
-    }
-
-    /// Holds the first `summarize` call until released (or cancelled) so a test can
-    /// submit coach recap requests while another summary is actively in flight.
-    private final class GatedSummaryLLM: LLMProvider, @unchecked Sendable {
-        let provider: AIProvider = .openAI
-        private let lock = NSLock()
-        private var _calls = 0
-        private var continuation: CheckedContinuation<Void, Error>?
-        private var released = false
-
-        var callCount: Int { lock.withLock { _calls } }
-
-        func release() {
-            let cont = lock.withLock { () -> CheckedContinuation<Void, Error>? in
-                released = true
-                let current = continuation
-                continuation = nil
-                return current
-            }
-            cont?.resume()
-        }
-
-        func summarize(systemPrompt: String, userPrompt: String) async throws -> SummaryResult {
-            let callIndex = lock.withLock { () -> Int in
-                _calls += 1
-                return _calls
-            }
-            if callIndex == 1 {
-                try await withTaskCancellationHandler {
-                    try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
-                        enum Action { case wait, resume, cancel }
-                        let action: Action = lock.withLock {
-                            if Task.isCancelled { return .cancel }
-                            if released { return .resume }
-                            continuation = cont
-                            return .wait
-                        }
-                        switch action {
-                        case .wait: break
-                        case .resume: cont.resume()
-                        case .cancel: cont.resume(throwing: CancellationError())
-                        }
-                    }
-                } onCancel: {
-                    let cont = self.lock.withLock { () -> CheckedContinuation<Void, Error>? in
-                        let current = self.continuation
-                        self.continuation = nil
-                        return current
-                    }
-                    cont?.resume(throwing: CancellationError())
-                }
-                try Task.checkCancellation()
-            }
-            return SummaryResult(sections: [SummarySection(title: "Notes", items: ["manual summary"])])
-        }
-
-        func chat(systemPrompt: String, messages: [ChatMessage], options: TextGenerationOptions) async throws -> String {
-            throw AppError.transcriptionFailed("chat not scripted")
-        }
     }
 
     private func insertTranscript(_ text: String, on recording: Recording, in context: ModelContext) {
@@ -588,167 +588,6 @@ struct MeetingCoachFollowUpTests {
         #expect(try harness.context.fetch(FetchDescriptor<Summary>()).isEmpty)
         #expect(harness.transcription.transcriptionError(for: harness.recording) == nil)
         #expect(!harness.summaries.isSummarizing)
-    }
-
-    @Test func coachRecapRunningWhenTheProcessDiedRunsAgainAtNextLaunch() async throws {
-        let container = TestModelContainer.make()
-        let context = container.mainContext
-        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
-        let meeting = Meeting(title: "Meeting X")
-        context.insert(meeting)
-        let recording = Recording(meeting: meeting, fileName: "x.m4a", duration: 60, transcriptionStatus: .done)
-        context.insert(recording)
-        let record = CoachRecord(meeting: meeting, recordingID: recording.id, userName: "Tester")
-        context.insert(record)
-        insertTranscript("meeting X formal transcript", on: recording, in: context)
-        try context.save()
-
-        // The first process is still writing the recap when it dies.
-        let gatedLLM = GatedSummaryLLM()
-        let first = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-        MeetingCoachFollowUp.finishAfterTranscript(
-            meeting: meeting, recording: recording, summaries: first, resolveSummaryProvider: { _, _ in gatedLLM }
-        )
-        for _ in 0..<2_000 where gatedLLM.callCount == 0 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        #expect(first.pendingCoachSummaryMeetingIDs == [meeting.id])
-
-        let coachLLM = ScriptedLLMProvider(provider: .meetingCoach)
-        let relaunched = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-        MeetingCoachFollowUp.resumePendingSummaries(summaries: relaunched, resolveSummaryProvider: { _, _ in coachLLM })
-        await awaitAllSummaries(relaunched)
-
-        #expect(coachLLM.summarizeCalls.count == 1)
-        #expect(meeting.summaries.count == 1)
-        #expect(relaunched.pendingCoachSummaryMeetingIDs.isEmpty)
-        // Resuming the recap does not bill the formal transcript a second time.
-        #expect(abs(record.costUSD - CoachPricing.transcribePerMinute) < 1e-9)
-
-        first.cancelAllSummaries()
-        gatedLLM.release()
-        await awaitAllSummaries(first)
-    }
-
-    @Test func recapKilledOnEveryLaunchStopsBeingRestarted() async throws {
-        let container = TestModelContainer.make()
-        let context = container.mainContext
-        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
-        let meeting = Meeting(title: "Killed every time")
-        context.insert(meeting)
-        let recording = Recording(meeting: meeting, fileName: "k.m4a", duration: 60, transcriptionStatus: .done)
-        context.insert(recording)
-        insertTranscript("transcript", on: recording, in: context)
-        try context.save()
-        defaults.set([meeting.id.uuidString], forKey: SummaryViewModel.pendingCoachSummariesKey)
-
-        // Each launch restarts the recap and the process dies again before it ends.
-        let gated = GatedSummaryLLM()
-        var launches: [SummaryViewModel] = []
-        for _ in 0...SummaryViewModel.maxCoachSummaryResumes {
-            let launch = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-            MeetingCoachFollowUp.resumePendingSummaries(summaries: launch, resolveSummaryProvider: { _, _ in gated })
-            launches.append(launch)
-        }
-
-        #expect(launches.prefix(SummaryViewModel.maxCoachSummaryResumes).allSatisfy { $0.isSummarizing })
-        #expect(launches.last?.isSummarizing == false)
-        #expect(launches.last?.pendingCoachSummaryMeetingIDs.isEmpty == true)
-
-        for launch in launches { launch.cancelSummary() }
-        gated.release()
-        for launch in launches { await awaitAllSummaries(launch) }
-    }
-
-    @Test func deletingARecordingRerunsTheRunningCoachRecapOnTheTranscriptsLeft() async throws {
-        let container = TestModelContainer.make()
-        let context = container.mainContext
-        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
-        let summaries = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-        let library = MeetingLibrary(
-            context: context,
-            onRecordingsDeleted: { _, meetingIDs in summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs) }
-        )
-        let meeting = Meeting(title: "Two segments")
-        context.insert(meeting)
-        let removed = Recording(meeting: meeting, fileName: "removed.m4a", duration: 30, transcriptionStatus: .done)
-        let kept = Recording(meeting: meeting, fileName: "kept.m4a", duration: 30, transcriptionStatus: .done)
-        context.insert(removed)
-        context.insert(kept)
-        insertTranscript("removed segment", on: removed, in: context)
-        insertTranscript("kept segment", on: kept, in: context)
-        context.insert(CoachRecord(meeting: meeting, recordingID: kept.id, userName: "Tester"))
-        try context.save()
-
-        let gated = GatedSummaryLLM()
-        MeetingCoachFollowUp.finishAfterTranscript(
-            meeting: meeting, recording: kept, summaries: summaries, resolveSummaryProvider: { _, _ in gated }
-        )
-        for _ in 0..<2_000 where gated.callCount == 0 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-
-        try library.deleteRecording(removed)
-        await awaitAllSummaries(summaries)
-
-        #expect(gated.callCount == 2)
-        #expect(meeting.summaries.count == 1)
-        #expect(summaries.pendingCoachSummaryMeetingIDs.isEmpty)
-    }
-
-    @Test func deletingARecordingKeepsAQueuedCoachRecap() async throws {
-        let container = TestModelContainer.make()
-        let context = container.mainContext
-        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
-        let summaries = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-        let library = MeetingLibrary(
-            context: context,
-            onRecordingsDeleted: { _, meetingIDs in summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs) }
-        )
-        let busy = Meeting(title: "Busy")
-        context.insert(busy)
-        let busyRecording = Recording(meeting: busy, fileName: "busy.m4a", duration: 30, transcriptionStatus: .done)
-        context.insert(busyRecording)
-        insertTranscript("busy transcript", on: busyRecording, in: context)
-        let meeting = Meeting(title: "Queued")
-        context.insert(meeting)
-        let removed = Recording(meeting: meeting, fileName: "removed.m4a", duration: 30, transcriptionStatus: .done)
-        let kept = Recording(meeting: meeting, fileName: "kept.m4a", duration: 30, transcriptionStatus: .done)
-        context.insert(removed)
-        context.insert(kept)
-        insertTranscript("removed segment", on: removed, in: context)
-        insertTranscript("kept segment", on: kept, in: context)
-        try context.save()
-
-        let gated = GatedSummaryLLM()
-        summaries.startSummary(for: busy, provider: .openAI, model: "gpt-4o", template: .general, resolveProvider: { _, _ in gated })
-        for _ in 0..<2_000 where gated.callCount == 0 {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
-        let coachLLM = ScriptedLLMProvider(provider: .meetingCoach)
-        MeetingCoachFollowUp.finishAfterTranscript(
-            meeting: meeting, recording: kept, summaries: summaries, resolveSummaryProvider: { _, _ in coachLLM }
-        )
-
-        try library.deleteRecording(removed)
-        gated.release()
-        await awaitAllSummaries(summaries)
-
-        #expect(coachLLM.summarizeCalls.count == 1)
-        #expect(coachLLM.summarizeCalls.first?.userPrompt.contains("removed segment") == false)
-        #expect(meeting.summaries.count == 1)
-    }
-
-    @Test func resumeForgetsRecapsWhoseMeetingIsGone() throws {
-        let container = TestModelContainer.make()
-        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
-        defaults.set([UUID().uuidString], forKey: SummaryViewModel.pendingCoachSummariesKey)
-        let summaries = SummaryViewModel(modelContext: container.mainContext, pendingCoachDefaults: defaults)
-
-        MeetingCoachFollowUp.resumePendingSummaries(summaries: summaries)
-
-        #expect(summaries.pendingCoachSummaryMeetingIDs.isEmpty)
-        #expect(!summaries.isSummarizing)
     }
 
     @Test func deletingRecordingCancelsHeldFormalTranscriptionImmediately() async throws {
