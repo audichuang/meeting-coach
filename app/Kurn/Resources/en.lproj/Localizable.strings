@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "Completed with warnings in: %@";
 "detail.summary.empty.title" = "No summary yet";
 "detail.section" = "Section";
-"tab.recordings" = "Recordings";
+"tab.recordings" = "Materials";
 "tab.transcript" = "Transcript";
 "tab.summary" = "Summary";
 "quality.high" = "High";
@@ -1232,3 +1232,7 @@
 "paper.tool.color" = "Color";
 "paper.tool.more" = "More tools";
 "paper.tool.size" = "Stroke width";
+"materials.highlights" = "Highlights";
+"materials.paper" = "Handwriting";
+"detail.add_recording" = "Add recording";
+"detail.recording_actions" = "More actions";

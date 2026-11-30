@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "已完成，但以下环节有警告：%@";
 "detail.summary.empty.title" = "暂无摘要";
 "detail.section" = "板块";
-"tab.recordings" = "录音";
+"tab.recordings" = "素材";
 "tab.transcript" = "转录";
 "tab.summary" = "摘要";
 "quality.high" = "高";
@@ -1232,3 +1232,7 @@
 "paper.tool.color" = "颜色";
 "paper.tool.more" = "更多工具";
 "paper.tool.size" = "笔宽";
+"materials.highlights" = "重点";
+"materials.paper" = "手写";
+"detail.add_recording" = "新增录音";
+"detail.recording_actions" = "更多操作";

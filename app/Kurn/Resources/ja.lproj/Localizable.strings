@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "警告付きで完了：%@";
 "detail.summary.empty.title" = "要約はまだありません";
 "detail.section" = "セクション";
-"tab.recordings" = "録音";
+"tab.recordings" = "素材";
 "tab.transcript" = "文字起こし";
 "tab.summary" = "要約";
 "quality.high" = "高";
@@ -1232,3 +1232,7 @@
 "paper.tool.color" = "色";
 "paper.tool.more" = "その他のツール";
 "paper.tool.size" = "線の太さ";
+"materials.highlights" = "ハイライト";
+"materials.paper" = "手書き";
+"detail.add_recording" = "録音を追加";
+"detail.recording_actions" = "その他の操作";

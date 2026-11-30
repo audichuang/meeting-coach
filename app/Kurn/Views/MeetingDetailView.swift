@@ -143,6 +143,7 @@ struct MeetingDetailView: View {
     /// iPhone landscape: the header collapses to one line so content keeps the height.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     private var isCompactHeight: Bool { verticalSizeClass == .compact }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Set when the user picks "Translate" on a summary chip; drives the
     /// target-language picker sheet.
     @State var pendingTranslateSummary: Summary?
@@ -414,72 +415,52 @@ struct MeetingDetailView: View {
     // MARK: - Recordings tab (List, so swipe-to-delete works)
 
     private var recordingsList: some View {
-        List {
-            sectionLabel(NSLocalizedString("detail.recordings", comment: "Recordings"))
-                .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
-            ForEach(Array(sortedRecordings.enumerated()), id: \.element.id) { index, recording in
-                RecordingSegmentRow(
-                    recording: recording,
-                    index: index,
-                    player: player,
-                    transcription: transcription,
-                    enhancement: enhancement,
-                    pendingRetranscribe: $pendingRetranscribe,
-                    isAwaitingAudio: isAwaitingAudio(recording),
-                    onTogglePlay: { togglePlay(recording) },
-                    onToggleEnhancement: { toggleEnhancement(recording) },
-                    onCancelTranscription: { cancelTranscription(recording) },
-                    onStopTranscription: { stopTranscription(recording) },
-                    onStartTranscription: { startTranscription(recording) },
-                    onRetryCaptureRecovery: { retryCaptureRecovery(recording) }
+        ScrollViewReader { proxy in
+            List {
+                materialsEntries(proxy)
+                DetailSectionHeader(
+                    title: NSLocalizedString("detail.recordings", comment: "Recordings"),
+                    actionTitle: addSegmentTitle,
+                    actionIcon: recordingSession.isActive ? "waveform" : "plus",
+                    identifier: "detail.add_segment",
+                    action: { recordingSession.begin(meeting: meeting) }
                 )
-                .clearListRow(insets: EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                .swipeActions(edge: .trailing) {
-                    Button(role: .destructive) { deleteRecording(recording) } label: {
-                        Label(NSLocalizedString("common.delete", comment: "Delete"), systemImage: "trash")
+                .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
+                ForEach(Array(sortedRecordings.enumerated()), id: \.element.id) { index, recording in
+                    RecordingSegmentRow(
+                        recording: recording,
+                        index: index,
+                        player: player,
+                        transcription: transcription,
+                        enhancement: enhancement,
+                        pendingRetranscribe: $pendingRetranscribe,
+                        isAwaitingAudio: isAwaitingAudio(recording),
+                        onTogglePlay: { togglePlay(recording) },
+                        onToggleEnhancement: { toggleEnhancement(recording) },
+                        onCancelTranscription: { cancelTranscription(recording) },
+                        onStopTranscription: { stopTranscription(recording) },
+                        onStartTranscription: { startTranscription(recording) },
+                        onRetryCaptureRecovery: { retryCaptureRecovery(recording) }
+                    )
+                    .clearListRow(insets: EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                    .swipeActions(edge: .trailing) {
+                        Button(role: .destructive) { deleteRecording(recording) } label: {
+                            Label(NSLocalizedString("common.delete", comment: "Delete"), systemImage: "trash")
+                        }
                     }
                 }
+                highlightsSection
+                photosStrip
+                paperNotesSection
+                attachmentsSection
             }
-            addSegmentButton
-                .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20))
-            photosStrip
-            paperNotesSection
-            attachmentsSection
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
     }
 
-    /// Starts a new segment, or — while a recording runs minimized — says so
-    /// and re-opens it, since a second capture cannot start alongside it.
-    private var addSegmentButton: some View {
-        Button { recordingSession.begin(meeting: meeting) } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Theme.accent.opacity(0.12)).frame(width: 34, height: 34)
-                    Image(systemName: recordingSession.isActive ? "waveform" : "plus")
-                        .font(.system(.footnote, design: .default, weight: .bold)).foregroundStyle(Theme.accent)
-                        .accessibilityHidden(true)
-                }
-                Text(addSegmentTitle)
-                    .font(Theme.subheadline)
-                    .foregroundStyle(recordingSession.isActive ? Theme.record : Theme.textSecondary)
-                Spacer()
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                    .foregroundStyle(Theme.textTertiary.opacity(0.4))
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(recordingSession.isActive
-            ? NSLocalizedString("recorder.mini.hint", comment: "Opens the full recorder")
-            : "")
-    }
-
+    /// While a recording runs minimized the header button says so and re-opens
+    /// it, since a second capture cannot start alongside it.
     private var addSegmentTitle: String {
         if recordingSession.isRecording(into: meeting) {
             return NSLocalizedString("detail.recording_in_progress", comment: "Recording in progress")
@@ -487,7 +468,7 @@ struct MeetingDetailView: View {
         if recordingSession.isActive {
             return NSLocalizedString("detail.open_active_recording", comment: "Another meeting is being recorded; opens it")
         }
-        return NSLocalizedString("detail.add_segment", comment: "Add segment")
+        return NSLocalizedString("detail.add_recording", comment: "Add recording")
     }
 
     // MARK: - Section picker
@@ -495,17 +476,34 @@ struct MeetingDetailView: View {
     /// The four sections are view modes of one meeting, not top-level
     /// destinations, so they get a segmented control rather than a bottom bar —
     /// which also leaves the bottom edge free for the Chat tab's composer.
+    @ViewBuilder
     private var sectionPicker: some View {
-        Picker(NSLocalizedString("detail.section", comment: "Meeting section"), selection: $tab) {
-            ForEach(Tab.allCases, id: \.self) { value in
-                Image(systemName: value.systemImage)
-                    .accessibilityLabel(value.title)
-                    .accessibilityIdentifier("tab.\(value)")
-                    .tag(value)
+        if dynamicTypeSize.isAccessibilitySize {
+            // Four text segments cannot fit at accessibility sizes.
+            Menu {
+                Picker(NSLocalizedString("detail.section", comment: "Meeting section"), selection: $tab) {
+                    ForEach(Tab.allCases, id: \.self) { value in
+                        Label(value.title, systemImage: value.systemImage)
+                            .accessibilityIdentifier("tab.\(value)")
+                            .tag(value)
+                    }
+                }
+            } label: {
+                Label(tab.title, systemImage: tab.systemImage)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .accessibilityIdentifier("tab.menu")
+        } else {
+            Picker(NSLocalizedString("detail.section", comment: "Meeting section"), selection: $tab) {
+                ForEach(Tab.allCases, id: \.self) { value in
+                    Text(value.title)
+                        .accessibilityIdentifier("tab.\(value)")
+                        .tag(value)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
     }
 
     // MARK: - Shared bits

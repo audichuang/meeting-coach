@@ -450,7 +450,7 @@
 "detail.recordings" = "錄音";
 "detail.photos" = "照片";
 "detail.attachments" = "文件";
-"detail.attachments.add" = "新增 PDF";
+"detail.attachments.add" = "加入 PDF";
 "detail.attachments.adding" = "正在新增 PDF…";
 "detail.attachments.open_hint" = "開啟文件";
 "detail.attachments.no_text" = "沒有可讀文字，不會用於摘要";
@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "已完成，但以下環節有警告：%@";
 "detail.summary.empty.title" = "尚無摘要";
 "detail.section" = "板塊";
-"tab.recordings" = "錄音";
+"tab.recordings" = "素材";
 "tab.transcript" = "逐字稿";
 "tab.summary" = "摘要";
 "quality.high" = "高";
@@ -1232,3 +1232,7 @@
 "paper.tool.color" = "顏色";
 "paper.tool.more" = "更多工具";
 "paper.tool.size" = "筆寬";
+"materials.highlights" = "重點";
+"materials.paper" = "手寫";
+"detail.add_recording" = "新增錄音";
+"detail.recording_actions" = "更多操作";

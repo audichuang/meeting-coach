@@ -22,13 +22,16 @@ extension MeetingDetailView {
     var paperNotesSection: some View {
         let notes = savedPaperNotes
         return VStack(alignment: .leading, spacing: 10) {
-            Divider()
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .accessibilityHidden(true)
-            sectionLabel(NSLocalizedString("paper.notes.section", comment: "Handwritten Notes"))
-                .padding(.horizontal, 20)
-                .padding(.top, 4)
+            DetailSectionHeader(
+                title: NSLocalizedString("materials.paper", comment: "Handwriting"),
+                count: notes.isEmpty ? nil : notes.count,
+                actionTitle: NSLocalizedString("paper.notes.add", comment: "New handwritten page"),
+                actionIcon: "pencil.and.scribble",
+                identifier: "detail.paper.add",
+                action: { presentedPaperNote = PaperNoteSheet(note: nil) }
+            )
+            .padding(.horizontal, 20)
+            .padding(.top, 16)
             if !notes.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
@@ -51,36 +54,9 @@ extension MeetingDetailView {
                     .padding(.horizontal, 20)
                 }
             }
-            addPaperNoteButton
-                .padding(.horizontal, 20)
         }
+        .id(MaterialsSummary.Kind.paperNotes)
         .clearListRow(insets: EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
-    }
-
-    private var addPaperNoteButton: some View {
-        Button { presentedPaperNote = PaperNoteSheet(note: nil) } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Theme.info.opacity(0.12)).frame(width: 34, height: 34)
-                    Image(systemName: "pencil.and.scribble")
-                        .font(.system(.footnote, design: .default, weight: .bold)).foregroundStyle(Theme.info)
-                        .accessibilityHidden(true)
-                }
-                Text(NSLocalizedString("paper.notes.add", comment: "New handwritten page"))
-                    .font(Theme.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer()
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                    .foregroundStyle(Theme.textTertiary.opacity(0.4))
-            )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("detail.paper.add")
     }
 
     func deletePaperNote(_ note: PaperNote) {

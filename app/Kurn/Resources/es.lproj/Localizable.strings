@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "Completado con advertencias en: %@";
 "detail.summary.empty.title" = "Todavía no hay resumen";
 "detail.section" = "Sección";
-"tab.recordings" = "Grabaciones";
+"tab.recordings" = "Material";
 "tab.transcript" = "Transcripción";
 "tab.summary" = "Resumen";
 "quality.high" = "Alta";
@@ -1232,3 +1232,7 @@
 "paper.tool.color" = "Color";
 "paper.tool.more" = "Más herramientas";
 "paper.tool.size" = "Grosor";
+"materials.highlights" = "Destacados";
+"materials.paper" = "Escritura a mano";
+"detail.add_recording" = "Añadir grabación";
+"detail.recording_actions" = "Más acciones";

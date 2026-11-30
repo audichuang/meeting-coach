@@ -35,12 +35,21 @@ extension Date {
         return formatter
     }()
 
+    private static let compactFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.setLocalizedDateFormatFromTemplate("Md jm")
+        return formatter
+    }()
+
     private static let shortTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateStyle = .none
         formatter.timeStyle = .short
         return formatter
     }()
+
+    /// Short date + time for tight rows, localized. e.g. "11/30 21:54" (zh, en-GB) or "11/30, 9:54 PM" (en-US).
+    var compactDisplay: String { Self.compactFormatter.string(from: self) }
 
     /// Medium date + short time, localized. e.g. "Jun 16, 2025 at 9:30 AM".
     var meetingDisplay: String { Self.meetingFormatter.string(from: self) }

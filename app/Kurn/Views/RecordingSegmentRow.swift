@@ -81,9 +81,13 @@ struct RecordingSegmentRow: View {
                     Text(String(format: NSLocalizedString("detail.recording_n", comment: ""), index + 1))
                         .font(Theme.subheadlineEmphasized)
                         .foregroundStyle(Theme.textPrimary)
-                    Text("\(recording.recordedAt.meetingDisplay) · \(recording.duration.clockDisplay)")
-                        .font(Theme.caption)
-                        .foregroundStyle(Theme.textTertiary)
+                    // A dot between two wrapping texts could start a line; drop it when they don't fit side by side.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { recordingDateText; Text("·"); recordingDurationText }
+                        VStack(alignment: .leading, spacing: 0) { recordingDateText; recordingDurationText }
+                    }
+                    .font(Theme.caption)
+                    .foregroundStyle(Theme.textTertiary)
                     if isAwaitingAudio && !isLoaded {
                         Label(NSLocalizedString("detail.audio_downloading", comment: "Downloading the recording from iCloud"),
                               systemImage: "icloud.and.arrow.down")
@@ -150,17 +154,20 @@ struct RecordingSegmentRow: View {
                 } else if recording.transcriptionStatus == .done {
                     HStack(spacing: 8) {
                         StatusBadge(status: .done)
-                        Button {
-                            pendingRetranscribe = recording
+                        Menu {
+                            Button {
+                                pendingRetranscribe = recording
+                            } label: {
+                                Label(NSLocalizedString("detail.retranscribe", comment: "Re-transcribe"), systemImage: "arrow.clockwise")
+                            }
                         } label: {
-                            Image(systemName: "arrow.clockwise")
+                            Image(systemName: "ellipsis")
                                 .font(Theme.footnoteEmphasized)
                                 .foregroundStyle(Theme.textSecondary)
                                 .frame(width: 30, height: 30)
                                 .background(Theme.fill, in: Circle())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("detail.retranscribe", comment: "Re-transcribe"))
+                        .accessibilityLabel(NSLocalizedString("detail.recording_actions", comment: "More actions"))
                     }
                 } else if recording.transcriptionStatus == .failed {
                     // Show the real "Failed" state (not a mislabeled "Transcribe")
@@ -247,6 +254,14 @@ struct RecordingSegmentRow: View {
             }
         }
         .kurnCard(padding: 14, cornerRadius: 16)
+    }
+
+    private var recordingDateText: some View {
+        Text(recording.recordedAt.compactDisplay).lineLimit(1).fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var recordingDurationText: some View {
+        Text(recording.duration.clockDisplay).lineLimit(1).fixedSize(horizontal: true, vertical: false)
     }
 
     /// Thin bar shown beneath the row while a transcription is running.

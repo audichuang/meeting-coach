@@ -26,12 +26,9 @@ extension MeetingDetailView {
     var photosStrip: some View {
         if !allPhotos.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Divider()
+                DetailSectionHeader(title: NSLocalizedString("detail.photos", comment: "Photos"), count: allPhotos.count)
                     .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                sectionLabel(NSLocalizedString("detail.photos", comment: "Photos"))
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
+                    .padding(.top, 16)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 14) {
                         ForEach(allPhotos) { photo in
@@ -52,6 +49,7 @@ extension MeetingDetailView {
                     .padding(.horizontal, 20)
                 }
             }
+            .id(MaterialsSummary.Kind.photos)
             .clearListRow(insets: EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
         }
     }

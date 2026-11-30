@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "Terminé avec des avertissements pour : %@";
 "detail.summary.empty.title" = "Aucun résumé pour l'instant";
 "detail.section" = "Section";
-"tab.recordings" = "Enregistrements";
+"tab.recordings" = "Contenus";
 "tab.transcript" = "Transcription";
 "tab.summary" = "Résumé";
 "quality.high" = "Élevée";
@@ -1232,3 +1232,7 @@
 "paper.tool.color" = "Couleur";
 "paper.tool.more" = "Plus d'outils";
 "paper.tool.size" = "Épaisseur";
+"materials.highlights" = "Repères";
+"materials.paper" = "Écriture";
+"detail.add_recording" = "Ajouter un enregistrement";
+"detail.recording_actions" = "Plus d'actions";
