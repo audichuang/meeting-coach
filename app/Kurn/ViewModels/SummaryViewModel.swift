@@ -84,6 +84,10 @@ final class SummaryViewModel {
     /// (`MeetingCoachFollowUp.resumePendingSummaries`). Ids only, no meeting content.
     private let pendingCoachDefaults: UserDefaults
     nonisolated static let pendingCoachSummariesKey = "coach.pendingSummaryMeetingIDs"
+    nonisolated static let coachSummaryResumesKey = "coach.pendingSummaryResumes"
+    /// A recap restarted this many times at launch is dropped, so a run the system keeps
+    /// killing is not paid for again on every launch (H-I6).
+    nonisolated static let maxCoachSummaryResumes = 3
 
     /// Not `private` — `SummaryViewModel+Translation.swift` needs these.
     let modelContext: ModelContext
@@ -232,6 +236,7 @@ final class SummaryViewModel {
     func cancelAllSummaries() {
         pendingCoachSummaries.removeAll()
         pendingCoachDefaults.removeObject(forKey: Self.pendingCoachSummariesKey)
+        pendingCoachDefaults.removeObject(forKey: Self.coachSummaryResumesKey)
         cancelSummary()
         cancelTranslateSummary()
     }
@@ -247,7 +252,21 @@ final class SummaryViewModel {
         pendingCoachDefaults.set((ids + [meetingID]).map(\.uuidString), forKey: Self.pendingCoachSummariesKey)
     }
 
+    /// Counts one launch-time restart of `meetingID`'s recap; false once it has used them all.
+    func claimCoachSummaryResume(_ meetingID: UUID) -> Bool {
+        var resumes = pendingCoachDefaults.dictionary(forKey: Self.coachSummaryResumesKey) as? [String: Int] ?? [:]
+        let used = resumes[meetingID.uuidString, default: 0]
+        guard used < Self.maxCoachSummaryResumes else { return false }
+        resumes[meetingID.uuidString] = used + 1
+        pendingCoachDefaults.set(resumes, forKey: Self.coachSummaryResumesKey)
+        return true
+    }
+
     func forgetPendingCoachSummary(_ meetingID: UUID) {
+        if var resumes = pendingCoachDefaults.dictionary(forKey: Self.coachSummaryResumesKey) as? [String: Int],
+           resumes.removeValue(forKey: meetingID.uuidString) != nil {
+            pendingCoachDefaults.set(resumes, forKey: Self.coachSummaryResumesKey)
+        }
         let ids = pendingCoachSummaryMeetingIDs
         guard ids.contains(meetingID) else { return }
         pendingCoachDefaults.set(ids.filter { $0 != meetingID }.map(\.uuidString), forKey: Self.pendingCoachSummariesKey)
