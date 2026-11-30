@@ -32,6 +32,23 @@ enum SpeakerModelStatus: Equatable {
         }
     }
 
+    /// The post-meeting row reflects only its own model set: an unrelated download
+    /// (VAD, sherpa-onnx, the other diarization model) must not show on it.
+    static func postMeeting(
+        model: FluidAudioDiarizationModel,
+        isInstalled: Bool,
+        downloadingModel: ModelSet?,
+        failedModelSet: ModelSet?,
+        fraction: Double?
+    ) -> SpeakerModelStatus {
+        SpeakerModelStatus(
+            isInstalled: isInstalled,
+            isDownloading: downloadingModel == model.requiredModelSet,
+            fraction: fraction,
+            hasFailed: failedModelSet == model.requiredModelSet
+        )
+    }
+
     var label: String {
         switch self {
         case .notInstalled: return NSLocalizedString("speaker.status.not_installed", comment: "Model not downloaded")

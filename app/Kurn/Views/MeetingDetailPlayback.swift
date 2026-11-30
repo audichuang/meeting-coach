@@ -92,6 +92,8 @@ extension MeetingDetailView {
     }
 
     func reportPlaybackFailure(_ error: Error, for recording: Recording) {
+        // A load overtaken by stop() or another load is not a failure.
+        if error is CancellationError { return }
         playbackFailure = PlaybackFailure(recordingID: recording.id, message: error.localizedDescription)
     }
 }

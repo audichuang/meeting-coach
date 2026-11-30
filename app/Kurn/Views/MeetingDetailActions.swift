@@ -113,15 +113,22 @@ extension MeetingDetailView {
         // Offline neural rendering is intentionally exclusive with starting a
         // fresh player for the same file. The shared coordinator keeps this
         // guard true even after leaving and reopening the detail screen.
-        guard !enhancement.isEnhancing(recording) else { return }
-        if player.loadedFileName == recording.fileName {
-            if player.isPlaying {
-                player.pause()
-                return
-            }
+        switch PlaybackTransport.toggleAction(
+            loadedHere: player.loadedFileName == recording.fileName,
+            isPlaying: player.isPlaying,
+            isEnhancing: enhancement.isEnhancing(recording)
+        ) {
+        case .pause:
+            player.pause()
+            return
+        case .ignore:
+            return
+        case .resume:
             if blockPlaybackIfRecording() { return }
             player.play()
             return
+        case .load:
+            break
         }
         if blockPlaybackIfRecording() { return }
         guard fetchingAudioFor == nil else { return }
@@ -202,7 +209,7 @@ extension MeetingDetailView {
         guard !blockPlaybackIfRecording() else { return }
         Task {
             do {
-                try await player.reload(enhanced: enhanced)
+                try await player.reload(enhanced: enhanced, ifLoaded: recording.fileName)
             } catch {
                 // A failed reload leaves nothing loaded, so the mini player shows this.
                 reportPlaybackFailure(error, for: recording)

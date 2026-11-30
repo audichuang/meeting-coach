@@ -10,6 +10,24 @@
 import ActivityKit
 import Foundation
 
+/// Last-writer-wins ordering for Live Activity updates: each state change takes a
+/// ticket, and an update whose ticket is older than one already applied is dropped.
+struct ActivityUpdateSequence {
+    private var issued = 0
+    private var applied = 0
+
+    mutating func issue() -> Int {
+        issued += 1
+        return issued
+    }
+
+    mutating func shouldApply(_ ticket: Int) -> Bool {
+        guard ticket > applied else { return false }
+        applied = ticket
+        return true
+    }
+}
+
 @MainActor
 final class LockScreenRecordingController {
     // H8 PR 18: `Activity<T>.update`/`end` are `nonisolated` async methods in
@@ -27,6 +45,10 @@ final class LockScreenRecordingController {
     // unstructured `start()` task from leaving an orphaned Live Activity behind.
     private var runID = UUID()
     private var startTask: Task<Void, Never>?
+    private var updateSequence = ActivityUpdateSequence()
+    /// Tail of the update chain: each update awaits the previous one, so the
+    /// `Activity.update` calls reach ActivityKit in the order they were issued.
+    private var updateChain: Task<Void, Never>?
 
     func start(
         title: String,
@@ -138,9 +160,12 @@ final class LockScreenRecordingController {
             staleDate: staleDate
         )
         let id = runID
+        let ticket = updateSequence.issue()
+        let previous = updateChain
 
-        Task { @MainActor [weak self] in
-            guard let self, self.runID == id else { return }
+        updateChain = Task { @MainActor [weak self] in
+            await previous?.value
+            guard let self, self.runID == id, self.updateSequence.shouldApply(ticket) else { return }
             await self.activity?.update(content)
         }
     }

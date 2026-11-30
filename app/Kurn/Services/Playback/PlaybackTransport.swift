@@ -25,7 +25,32 @@ enum PlaybackBlockReason: Equatable, Sendable {
     }
 }
 
+/// What the play button does for a recording, decided before any side effect.
+enum PlayToggleAction: Equatable {
+    case pause, resume, load, ignore
+}
+
 enum PlaybackTransport {
+    /// Pausing must always work; only starting or reloading is blocked while the
+    /// enhanced copy renders (the player would otherwise open a half-written file).
+    static func toggleAction(loadedHere: Bool, isPlaying: Bool, isEnhancing: Bool) -> PlayToggleAction {
+        if loadedHere && isPlaying { return .pause }
+        if isEnhancing { return .ignore }
+        return loadedHere ? .resume : .load
+    }
+
+    /// A finished enhancement render may only swap the variant if the recording
+    /// it was rendered for is still the one loaded.
+    static func shouldReload(loadedFileName: String?, for fileName: String) -> Bool {
+        loadedFileName == fileName
+    }
+
+    /// Whether `stop()` may hand the shared audio session back: only if this
+    /// player took it, and never from under a live recording session.
+    static func shouldDeactivateSession(playerActivated: Bool, recordingActive: Bool) -> Bool {
+        playerActivated && !recordingActive
+    }
+
     /// Playback switches `AVAudioSession` to `.playback`, which would interrupt
     /// a live minimized recording. Block playback whenever either the app's
     /// recording session controller or `RecordingCommandRouter` reports an

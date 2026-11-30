@@ -48,6 +48,12 @@ final class AudioPlayerService: NSObject {
     /// Whether playback was interrupted mid-play, so `.shouldResume` knows there
     /// is something to resume.
     private var wasPlayingBeforeInterruption = false
+    /// Bumped by every load and every teardown; a load that finds it changed after
+    /// an await was overtaken (stop, or another load) and must not install anything.
+    private var loadGeneration = 0
+    private var loadInFlight = false
+    /// Whether this player activated the shared session and so owes it back.
+    private var sessionActivatedByPlayer = false
 
     init(
         isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession }
@@ -86,7 +92,12 @@ final class AudioPlayerService: NSObject {
         // before, and this is about to take it again. Switching recordings — or
         // flipping to the enhanced copy mid-listen — would otherwise let a paused
         // music app resume for the length of the swap.
-        teardown(deactivatingSession: false)
+        // A variant swap of the same recording keeps its logical identity, so the
+        // Now Playing sheet (keyed off `loadedFileName`) does not see "nothing loaded".
+        teardown(deactivatingSession: false, keepingIdentity: loadedFileName == fileName)
+        let generation = loadGeneration
+        loadInFlight = true
+        defer { if generation == loadGeneration { loadInFlight = false } }
 
         // Resolve through the shared store, which prefers the protected
         // `Documents/Recordings/` directory (where the recorder writes) and only
@@ -102,11 +113,14 @@ final class AudioPlayerService: NSObject {
             // apply their speech-tuned behaviour to it.
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try await AudioSessionActivation.setActive(true)
+            sessionActivatedByPlayer = true
+            try checkCurrent(generation)
             // `AVAudioPlayer`'s initializer and `prepareToPlay()` both touch
             // `AVAudioSession` internally (the same synchronous, blocking check
             // `AudioSessionActivation` exists for above), so building the player
             // is offloaded the same way.
             let player = try await Self.preparedPlayer(contentsOf: url, rate: playbackRate)
+            try checkCurrent(generation)
             player.delegate = self
             self.player = player
             self.duration = player.duration
@@ -117,9 +131,29 @@ final class AudioPlayerService: NSObject {
             if let subtitle { nowPlayingSubtitle = subtitle }
             nowPlaying.activate(handlers: makeHandlers())
             publishNowPlaying()
+        } catch is CancellationError {
+            // Overtaken by stop() or a newer load. Whoever overtook it owns the
+            // state; if nothing else is loading, hand back the session it took.
+            if !loadInFlight { releaseSessionIfOwed() }
+            throw CancellationError()
         } catch {
+            if generation == loadGeneration { teardown(deactivatingSession: true) }
             throw AppError.audioError(error.localizedDescription)
         }
+    }
+
+    private func checkCurrent(_ generation: Int) throws {
+        if generation != loadGeneration { throw CancellationError() }
+    }
+
+    private func releaseSessionIfOwed() {
+        guard PlaybackTransport.shouldDeactivateSession(
+            playerActivated: sessionActivatedByPlayer, recordingActive: isRecordingActive()
+        ) else { return }
+        sessionActivatedByPlayer = false
+        // Hand the route back so whatever was playing before can resume. Fire-and-forget:
+        // best-effort, and off the main actor so the blocking `setActive` can't stall callers.
+        Task { try? await AudioSessionActivation.setActive(false, options: .notifyOthersOnDeactivation) }
     }
 
     /// `nonisolated` so `await`-ing it from this main-actor class hops onto the
@@ -185,8 +219,12 @@ final class AudioPlayerService: NSObject {
     /// Switch between the original and the enhanced copy without losing the
     /// listener's place. `load` goes through `stop()`, which resets position and
     /// duration, so both are captured first and restored after.
-    func reload(enhanced: Bool) async throws {
-        guard let fileName = loadedFileName, isPlayingEnhanced != enhanced else { return }
+    /// No-op unless `fileName` is still the loaded recording: a render that finishes
+    /// after the user moved to another recording must not reload that one.
+    func reload(enhanced: Bool, ifLoaded expected: String) async throws {
+        guard let fileName = loadedFileName,
+              PlaybackTransport.shouldReload(loadedFileName: fileName, for: expected),
+              isPlayingEnhanced != enhanced else { return }
         let position = currentTime
         let wasPlaying = isPlaying
         let title = nowPlayingTitle
@@ -211,26 +249,26 @@ final class AudioPlayerService: NSObject {
         pause()
     }
 
-    private func teardown(deactivatingSession: Bool) {
+    /// `keepingIdentity` leaves the logical recording, position and metadata
+    /// published while a variant swap of the same recording is in flight.
+    private func teardown(deactivatingSession: Bool, keepingIdentity: Bool = false) {
+        loadGeneration += 1
+        loadInFlight = false
         player?.stop()
         player = nil
         isPlaying = false
-        currentTime = 0
-        duration = 0
-        loadedFileName = nil
-        isPlayingEnhanced = false
-        nowPlayingTitle = nil
-        nowPlayingSubtitle = nil
         wasPlayingBeforeInterruption = false
         stopTimer()
         nowPlaying.deactivate()
-        guard deactivatingSession else { return }
-        // Hand the route back so whatever was playing before (music, a podcast)
-        // can resume. Leaving the session active holds it for the whole app
-        // lifetime, since nothing else deactivates it. Fire-and-forget: this was
-        // already best-effort (`try?`), and running it off the main actor keeps
-        // the blocking `setActive` call from stalling `teardown`'s caller.
-        Task { try? await AudioSessionActivation.setActive(false, options: .notifyOthersOnDeactivation) }
+        if !keepingIdentity {
+            currentTime = 0
+            duration = 0
+            loadedFileName = nil
+            isPlayingEnhanced = false
+            nowPlayingTitle = nil
+            nowPlayingSubtitle = nil
+        }
+        if deactivatingSession { releaseSessionIfOwed() }
     }
 
     // MARK: - System transport

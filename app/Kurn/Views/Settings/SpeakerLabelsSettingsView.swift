@@ -29,11 +29,12 @@ struct SpeakerLabelsSettingsView: View {
 
     /// The pipeline diarizer used on saved audio.
     var postMeetingStatus: SpeakerModelStatus {
-        SpeakerModelStatus(
+        SpeakerModelStatus.postMeeting(
+            model: settings.fluidAudioDiarizationModel,
             isInstalled: downloads.isFluidAudioDiarizationInstalled(settings.fluidAudioDiarizationModel),
-            isDownloading: FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .diarization,
-            fraction: downloads.downloadProgress?.fractionCompleted,
-            hasFailed: FluidAudioModelPresentation.downloadSection(for: downloads.failedModelSet) == .diarization
+            downloadingModel: downloads.downloadingModel,
+            failedModelSet: downloads.failedModelSet,
+            fraction: downloads.downloadProgress?.fractionCompleted
         )
     }
 
