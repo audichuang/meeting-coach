@@ -60,7 +60,7 @@ final class URLSessionRealtimeSocket: RealtimeSocket, @unchecked Sendable {
     func close() { task.cancel(with: .normalClosure, reason: nil) }
 }
 
-actor OpenAILiveTranscriber: StreamingAsrManager {
+actor OpenAILiveTranscriber: StreamingAsrManager, LiveAudioDropReporting {
     /// Async because the Worker path first fetches a short-lived client secret.
     typealias SocketFactory = @Sendable () async throws -> any RealtimeSocket
 
@@ -210,6 +210,20 @@ actor OpenAILiveTranscriber: StreamingAsrManager {
             pending.removeFirst(Self.chunkSamples)
             send(chunk)
         }
+    }
+
+    /// Closes the window sent so far and reports the dropped span as a gap, so the next
+    /// segment starts where the recording actually is.
+    func skipAudio(frames: Int) {
+        guard frames > 0 else { return }
+        if !pending.isEmpty { send(pending); pending.removeAll() }
+        if let connection, connection.isLive, tracker.commit() {
+            connection.outbox.yield(#"{"type":"input_audio_buffer.commit"}"#)
+        }
+        let start = tracker.now
+        tracker.dropped(frames)
+        // While disconnected the outage gap already covers this span.
+        if gapStart == nil { onEvent(.gap(LiveTranscriptGap(start: start, end: tracker.now))) }
     }
 
     func finish() async throws -> String {

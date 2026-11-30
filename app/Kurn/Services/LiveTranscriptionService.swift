@@ -15,6 +15,13 @@ import AVFoundation
 import Foundation
 import KurnCore
 import Observation
+import Synchronization
+
+/// A live engine that keeps its own recording clock (`OpenAILiveTranscriber`): told about audio
+/// the queue dropped on overflow, so later segment times stay on the recording's timeline.
+protocol LiveAudioDropReporting: Sendable {
+    func skipAudio(frames: Int) async
+}
 
 #if canImport(FluidAudio)
 import FluidAudio
@@ -54,6 +61,8 @@ final class LiveTranscriptionService {
     /// incoming buffers remain available when processing resumes. Only backlog
     /// beyond eight seconds drops oldest buffers; append never creates Tasks.
     private nonisolated let audioQueue = LiveAudioQueue(maximumCost: 8)
+    /// Frames handed to `append` this session, so the pump can tell how many overflow dropped.
+    private nonisolated let capturedFrames = Mutex(0)
 
     func start(
         language: MeetingLanguage,
@@ -71,6 +80,7 @@ final class LiveTranscriptionService {
             return
         }
         let session = audioQueue.begin()
+        capturedFrames.withLock { $0 = 0 }
         isLoading = true
         isUnavailable = false
         partialText = ""
@@ -132,15 +142,25 @@ final class LiveTranscriptionService {
         // AVAudioPCMBuffer isn't Sendable; box it so the compiler doesn't have
         // to prove this freshly-allocated, never-aliased copy is safe to hand
         // off to the Task below.
-        let box = UncheckedBufferBox(buffer: copy)
+        let frames = Int(copy.frameLength)
+        let startFrame = capturedFrames.withLock { position in
+            defer { position += frames }
+            return position
+        }
+        let box = UncheckedBufferBox(buffer: copy, startFrame: startFrame)
         audioQueue.enqueue(box, cost: duration, for: session)
     }
 
     private func startPump(engine: any StreamingAsrManager, session: LiveAudioQueue.Token) {
         let queue = audioQueue
         pumpTask = Task { @MainActor [weak self] in
+            var nextFrame = 0
             while let box = await queue.next(for: session) {
                 guard queue.isCurrent(session), !Task.isCancelled else { return }
+                if box.startFrame > nextFrame, let clock = engine as? LiveAudioDropReporting {
+                    await clock.skipAudio(frames: box.startFrame - nextFrame)
+                }
+                nextFrame = box.startFrame + Int(box.buffer.frameLength)
                 await self?.process(box.buffer, engine: engine, session: session)
             }
         }
@@ -209,6 +229,8 @@ final class LiveTranscriptionService {
 /// be `Sendable`.
 private struct UncheckedBufferBox: @unchecked Sendable {
     let buffer: AVAudioPCMBuffer
+    /// Position of the buffer's first frame among everything `append` received this session.
+    let startFrame: Int
 }
 
 /// Bounded session queue, safe to feed from the audio render thread

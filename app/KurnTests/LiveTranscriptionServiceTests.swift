@@ -197,6 +197,28 @@ struct LiveTranscriptionServiceTests {
         #expect(await current.cleanupCalls == 1)
     }
 
+    @Test func overflowDroppedAudioIsReportedToAnEngineThatKeepsTheRecordingClock() async throws {
+        let gate = LivePreviewBarrier()
+        let engine = GatedDropEngine(gate: gate)
+        let service = LiveTranscriptionService(engineFactory: { _, _ in engine })
+        await service.start(language: .english, modelsConsented: true)
+
+        service.append(try makeBuffer(frames: 16_000))
+        await gate.waitUntilEntered()
+        // The pump is stuck on the first second; ten more overflow the eight-second queue by two.
+        for _ in 0..<10 { service.append(try makeBuffer(frames: 16_000)) }
+        #expect(service.droppedAudioBufferCount == 2)
+
+        await gate.release()
+        var waits = 0
+        while await engine.appended < 9, waits < 500 {
+            try? await Task.sleep(for: .milliseconds(10))
+            waits += 1
+        }
+        #expect(await engine.skipped == [32_000])
+        await service.stop()
+    }
+
     @Test func oldStopFailureAndCallbacksCannotClearTheRestartedSession() async {
         let gate = LivePreviewBarrier()
         let old = LivePreviewSession(finishGate: gate)
@@ -263,6 +285,26 @@ private actor LivePreviewBarrier {
             continuation?.resume()
         }
     }
+}
+
+private actor GatedDropEngine: StreamingAsrManager, LiveAudioDropReporting {
+    let displayName = "Gated drop engine"
+    private let gate: LivePreviewBarrier
+    private(set) var appended = 0
+    private(set) var skipped: [Int] = []
+
+    init(gate: LivePreviewBarrier) { self.gate = gate }
+    func loadModels() {}
+    func appendAudio(_ buffer: AVAudioPCMBuffer) { appended += 1 }
+    func processBufferedAudio() async throws {
+        if appended == 1 { try await gate.wait() }
+    }
+    func finish() async throws -> String { "" }
+    func reset() {}
+    func cleanup() {}
+    func setPartialTranscriptCallback(_ callback: @escaping @Sendable (String) -> Void) {}
+    func getPartialTranscript() -> String { "" }
+    func skipAudio(frames: Int) { skipped.append(frames) }
 }
 
 private actor LivePreviewSession: StreamingAsrManager {
