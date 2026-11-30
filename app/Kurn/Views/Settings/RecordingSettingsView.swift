@@ -88,6 +88,26 @@ struct RecordingSettingsView: View {
                     detail: NSLocalizedString("settings.always_use_built_in_mic_footer", comment: "Explains forcing the iPhone mic vs. being asked")
                 )
             }
+            Toggle(
+                isOn: Binding(
+                    get: { settings.notifyOnRecordingInterruption },
+                    set: { newValue in
+                        settings.notifyOnRecordingInterruption = newValue
+                        if newValue {
+                            Task { await UserNotificationRecordingDelivery().requestAuthorizationIfNotDetermined() }
+                        }
+                    }
+                )
+            ) {
+                SettingsRowLabel(
+                    title: NSLocalizedString("settings.notify_recording_interruption", comment: "Notify when recording is interrupted"),
+                    detail: NSLocalizedString(
+                        "settings.notify_recording_interruption_footer",
+                        comment: "Explains the background interruption notification"
+                    )
+                )
+            }
+            .accessibilityIdentifier("settings.notify_recording_interruption")
         } header: {
             Text(NSLocalizedString("settings.recording_section_capture", comment: "Capture"))
         }

@@ -159,7 +159,7 @@ private struct RecordingSessionPresenter: ViewModifier {
 
     private var needsAttention: Bool {
         guard let vm = session.viewModel else { return false }
-        return vm.error != nil || vm.permissionDenied
+        return vm.error != nil || vm.permissionDenied || vm.hasInvoluntaryPause
     }
 }
 
@@ -188,7 +188,7 @@ struct RecordingMiniBar: View {
                             .lineLimit(1)
                         Text(statusText)
                             .font(Theme.caption)
-                            .foregroundStyle(isPaused ? Theme.warning : Theme.accent)
+                            .foregroundStyle(isPaused ? Theme.warning : Theme.record)
                     }
                     Spacer(minLength: 8)
                     Text(vm.elapsed.clockDisplay)
@@ -238,7 +238,7 @@ struct RecordingMiniBar: View {
                     .font(Theme.bodyEmphasized)
                     .foregroundStyle(.white)
                     .frame(width: controlSize, height: controlSize)
-                    .background(Theme.accent, in: Circle())
+                    .background(Theme.record, in: Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NSLocalizedString("recorder.stop", comment: "Stop"))
@@ -263,7 +263,7 @@ struct RecordingMiniBar: View {
                 .foregroundStyle(Theme.warning)
                 .accessibilityHidden(true)
         } else {
-            PulsingDot(color: Theme.accent)
+            PulsingDot(color: Theme.record)
                 .accessibilityHidden(true)
         }
     }

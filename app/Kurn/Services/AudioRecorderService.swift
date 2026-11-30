@@ -51,6 +51,12 @@ final class AudioRecorderService: NSObject {
     private(set) var elapsed: TimeInterval = 0
     /// Set when a route change (e.g. headphones unplugged) auto-paused us.
     private(set) var routeChangeMessage: String?
+    /// Typed reason for the current pause, cleared on resume/start/stop/cancel.
+    private(set) var pauseReason: AudioRecorderPauseReason?
+    /// Wall-clock time when the current pause began, for honest foreground banners.
+    private(set) var pausedAt: Date?
+    /// Outcome of the most recent resume attempt (manual or automatic).
+    private(set) var lastResumeOutcome: AudioRecorderResumeOutcome?
     private(set) var captureFailure: AudioSinkFailure?
     private(set) var storageState: RecordingStorageState = .unknown
     @ObservationIgnored private var activeCaptureFailure: AudioSinkFailure?
@@ -67,9 +73,11 @@ final class AudioRecorderService: NSObject {
     /// `RecordingSink`) so a test can inject a fake that observes/fails writes.
     @ObservationIgnored private nonisolated let sink: any AudioSinkWriting
     @ObservationIgnored private let monotonicNow: @Sendable () -> TimeInterval
+    @ObservationIgnored private let wallNow: @Sendable () -> Date
     @ObservationIgnored private let storageProbe: any RecordingStorageProbing
     @ObservationIgnored private let microphonePermission: @Sendable () async -> Bool
     @ObservationIgnored private var captureWatchdog: CaptureProgressWatchdog
+    @ObservationIgnored private var freshnessTracker = LiveActivityFreshnessTracker()
     @ObservationIgnored private var storageMonitor: RecordingStorageMonitor?
     @ObservationIgnored private nonisolated(unsafe) var tapInstalled = false
     /// Input format the tap was created with, so the engine-stall recovery can
@@ -96,6 +104,10 @@ final class AudioRecorderService: NSObject {
     /// appended while `state == .recording`, same guard as `highlights`).
     private(set) var photos: [CapturedPhotoRecord] = []
     @ObservationIgnored var onStateChanged: ((State, TimeInterval) -> Void)?
+    /// Fired after a manual or automatic resume attempt finishes (succeeded or failed).
+    @ObservationIgnored var onResumeAttempted: ((AudioRecorderResumeOutcome) -> Void)?
+    /// Fired at a low rate (~30 s) when the watchdog confirms written output frames advanced.
+    @ObservationIgnored var onFreshnessRenewed: ((Date) -> Void)?
     /// Fired synchronously right after a highlight is captured — unlike
     /// `onStateChanged`, marking a highlight does not change `state`/`elapsed`,
     /// so this is the only signal callers get to re-push the Lock Screen /
@@ -115,12 +127,14 @@ final class AudioRecorderService: NSObject {
         sink: any AudioSinkWriting = RecordingSink(),
         stallInterval: TimeInterval = 2,
         monotonicNow: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        wallNow: @escaping @Sendable () -> Date = { Date() },
         storageProbe: any RecordingStorageProbing = SystemRecordingStorageProbe(),
         microphonePermission: @escaping @Sendable () async -> Bool = AudioRecorderService.systemMicrophonePermission
     ) {
         self.engine = engine
         self.sink = sink
         self.monotonicNow = monotonicNow
+        self.wallNow = wallNow
         self.storageProbe = storageProbe
         self.microphonePermission = microphonePermission
         self.captureWatchdog = CaptureProgressWatchdog(stallInterval: stallInterval)
@@ -217,10 +231,14 @@ final class AudioRecorderService: NSObject {
         self.highlights = []
         self.photos = []
         self.routeChangeMessage = nil
-        self.captureWatchdog.reset(
-            writtenFrames: sink.snapshot.writtenOutputFrames,
-            now: monotonicNow()
-        )
+        self.pauseReason = nil
+        self.pausedAt = nil
+        self.lastResumeOutcome = nil
+        self.wasRecordingBeforeInterruption = false
+        let now = monotonicNow()
+        let initialFrames = sink.snapshot.writtenOutputFrames
+        self.captureWatchdog.reset(writtenFrames: initialFrames, now: now)
+        self.freshnessTracker.reset(writtenFrames: initialFrames, now: now)
         self.state = .recording
         notifyStateChanged()
         startMetering()
@@ -264,27 +282,40 @@ final class AudioRecorderService: NSObject {
         accumulateElapsed()
         stopMetering()
         level = 0
+        pauseReason = reason
+        pausedAt = wallNow()
+        lastResumeOutcome = nil
+        freshnessTracker.clear()
         state = .paused
         notifyStateChanged()
     }
 
-    func resume() {
-        AppLog.recorder.atInfo.info("resume: called state=\(String(describing: self.state), privacy: .public)")
-        guard state == .paused else { return }
+    @discardableResult
+    func resume() -> Bool {
+        attemptResume(automatic: false)
+    }
+
+    @discardableResult
+    private func attemptResume(automatic: Bool) -> Bool {
+        AppLog.recorder.atInfo.info("resume: called state=\(String(describing: self.state), privacy: .public) automatic=\(automatic, privacy: .public)")
+        guard state == .paused else { return false }
         let retryingStall = activeCaptureFailure == .stalled
         guard activeCaptureFailure == nil || retryingStall else {
             _ = pollSinkStatus()
-            return
+            recordResumeFailure(automatic: automatic)
+            return false
         }
         guard sink.snapshot.firstFailure == nil else {
             _ = pollSinkStatus()
-            return
+            recordResumeFailure(automatic: automatic)
+            return false
         }
         if retryingStall {
             if engine.isRunning { engine.stop() }
             guard let currentFormat = engine.inputFormat, rebuildTapForCurrentInput(currentFormat) else {
                 AppLog.recorder.atError.error("resume: capture watchdog retry could not rebuild the input tap")
-                return
+                recordResumeFailure(automatic: automatic)
+                return false
             }
             engine.reactivateSession()
             engine.prepare()
@@ -293,20 +324,33 @@ final class AudioRecorderService: NSObject {
         if !engine.isRunning {
             do { try engine.start() } catch {
                 AppLog.recorder.atError.error("resume: engine.start() failed code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
-                return
+                recordResumeFailure(automatic: automatic)
+                return false
             }
         }
         activeCaptureFailure = nil
         sink.setPaused(false)
-        captureWatchdog.reset(
-            writtenFrames: sink.snapshot.writtenOutputFrames,
-            now: monotonicNow()
-        )
+        let now = monotonicNow()
+        let frames = sink.snapshot.writtenOutputFrames
+        captureWatchdog.reset(writtenFrames: frames, now: now)
+        freshnessTracker.reset(writtenFrames: frames, now: now)
         segmentStart = Date()
         routeChangeMessage = nil
+        pauseReason = nil
+        pausedAt = nil
+        let outcome: AudioRecorderResumeOutcome = automatic ? .autoResumed : .resumed
+        lastResumeOutcome = outcome
         state = .recording
         notifyStateChanged()
+        onResumeAttempted?(outcome)
         startMetering()
+        return true
+    }
+
+    private func recordResumeFailure(automatic: Bool) {
+        let outcome: AudioRecorderResumeOutcome = automatic ? .autoResumeFailed : .failed
+        lastResumeOutcome = outcome
+        onResumeAttempted?(outcome)
     }
 
     /// Mark the current instant as a highlight. No-op unless actively
@@ -397,6 +441,11 @@ final class AudioRecorderService: NSObject {
         accumulated = 0
         segmentStart = nil
         highlights = []
+        pauseReason = nil
+        pausedAt = nil
+        lastResumeOutcome = nil
+        wasRecordingBeforeInterruption = false
+        freshnessTracker.clear()
         notifyStateChanged()
     }
 
@@ -596,11 +645,21 @@ final class AudioRecorderService: NSObject {
 
     @discardableResult
     func pollCaptureProgress(snapshot: AudioSinkSnapshot, now: TimeInterval) -> Bool {
-        guard captureWatchdog.hasStalled(
+        if captureWatchdog.hasStalled(
             writtenFrames: snapshot.writtenOutputFrames,
             now: now
-        ) else { return false }
-        return reportCaptureStall(snapshot: snapshot)
+        ) {
+            return reportCaptureStall(snapshot: snapshot)
+        }
+        if state == .recording,
+           let staleDate = freshnessTracker.nextStaleDate(
+               writtenFrames: snapshot.writtenOutputFrames,
+               monotonicNow: now,
+               wallNow: wallNow()
+           ) {
+            onFreshnessRenewed?(staleDate)
+        }
+        return false
     }
 
     @discardableResult
@@ -640,20 +699,24 @@ final class AudioRecorderService: NSObject {
             wasRecordingBeforeInterruption = (state == .recording)
             if state == .recording { pause(reason: .audioInterruption) }
         case .interruptionEnded(let shouldResume):
-            if wasRecordingBeforeInterruption, shouldResume, state == .paused {
-                engine.reactivateSession()
-                resume()
-                AppLog.recorder.atNotice.notice("handleInterruption: auto-resumed after interruption ended")
-            }
+            let wasRecording = wasRecordingBeforeInterruption
             wasRecordingBeforeInterruption = false
+            if wasRecording, shouldResume, state == .paused {
+                engine.reactivateSession()
+                if attemptResume(automatic: true) {
+                    AppLog.recorder.atNotice.notice("handleInterruption: auto-resumed after interruption ended")
+                } else {
+                    AppLog.recorder.atError.error("handleInterruption: auto-resume failed after interruption ended")
+                }
+            }
         case .inputRouteLost:
             guard state == .recording else { return }
-            pause(reason: .routeChanged)
             routeChangeMessage = NSLocalizedString(
                 "recorder.route_changed",
                 comment: "Recording paused after audio route change"
             )
             AppLog.recorder.atInfo.info("routeChangeMessage: \(self.routeChangeMessage ?? "nil", privacy: .public)")
+            pause(reason: .routeChanged)
         case .configurationChanged:
             recoverEngineIfNeeded(reason: "configuration change")
         case .mediaServicesReset:
@@ -686,12 +749,12 @@ final class AudioRecorderService: NSObject {
         if !formatUnchanged {
             AppLog.recorder.atNotice.notice("input format changed to \(current?.sampleRate ?? 0, privacy: .public)Hz/\(current?.channelCount ?? 0, privacy: .public)ch; rebuilding the tap")
             guard let current, rebuildTapForCurrentInput(current) else {
-                pause(reason: .engineRecoveryFailed)
                 routeChangeMessage = NSLocalizedString(
                     "recorder.engine_stalled",
                     comment: "Recording paused because the system stopped the audio engine"
                 )
                 AppLog.recorder.atInfo.info("routeChangeMessage: \(self.routeChangeMessage ?? "nil", privacy: .public)")
+                pause(reason: .engineRecoveryFailed)
                 return
             }
         }
@@ -706,12 +769,12 @@ final class AudioRecorderService: NSObject {
             AppLog.recorder.atError.error("engine restart failed code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
         }
 
-        pause(reason: .engineRestartFailed)
         routeChangeMessage = NSLocalizedString(
             "recorder.engine_stalled",
             comment: "Recording paused because the system stopped the audio engine"
         )
         AppLog.recorder.atInfo.info("routeChangeMessage: \(self.routeChangeMessage ?? "nil", privacy: .public)")
+        pause(reason: .engineRestartFailed)
     }
 
     /// Re-point the tap and the sink's converter at a new input format, keeping

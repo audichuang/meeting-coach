@@ -75,6 +75,7 @@ final class AppSettings {
         static let cloudTranscriptionConsentKeys = "settings.cloudTranscriptionConsentKeys"
         static let logLevel = "settings.logLevel"
         static let hideLiveActivityMeetingTitle = "settings.hideLiveActivityMeetingTitle"
+        static let notifyOnRecordingInterruption = "settings.notifyOnRecordingInterruption"
         static let meetingsSortOrder = "settings.meetingsSortOrder"
         static let autoTaggingEnabled = "settings.autoTaggingEnabled"
         static let usageStats = "settings.usageStats"
@@ -309,6 +310,14 @@ final class AppSettings {
     var hideLiveActivityMeetingTitle: Bool {
         didSet {
             defaults.set(hideLiveActivityMeetingTitle, forKey: Keys.hideLiveActivityMeetingTitle)
+        }
+    }
+
+    /// When on, post a plain local notification (no meeting title/content) if a
+    /// recording pauses involuntarily while Meeting Coach is in the background.
+    var notifyOnRecordingInterruption: Bool {
+        didSet {
+            defaults.set(notifyOnRecordingInterruption, forKey: Keys.notifyOnRecordingInterruption)
         }
     }
 
@@ -737,6 +746,7 @@ final class AppSettings {
         correctionEnabled = defaults.bool(forKey: Keys.correctionEnabled, default: false)
         aiTitleCloudEnabled = defaults.bool(forKey: Keys.aiTitleCloudEnabled, default: false)
         hideLiveActivityMeetingTitle = defaults.bool(forKey: Keys.hideLiveActivityMeetingTitle, default: true)
+        notifyOnRecordingInterruption = defaults.bool(forKey: Keys.notifyOnRecordingInterruption, default: true)
         // FluidAudio rather than the heuristic engine, which is what every user
         // got who never opened Settings. `PipelineConfiguration.effectiveDiarization`
         // steps back down to the heuristic until the models are consented to, so

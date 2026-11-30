@@ -77,21 +77,21 @@ struct FlowLayout: Layout {
     }
 }
 
-/// Small colored pill showing a transcription status (dot + label).
+/// Small neutral pill showing a transcription status (colored dot + readable label).
 struct StatusBadge: View {
     let status: TranscriptionStatus
 
     var body: some View {
         if let label {
-            HStack(spacing: 4) {
-                Circle().fill(color).frame(width: 5, height: 5)
+            HStack(spacing: 5) {
+                Circle().fill(dotColor).frame(width: 6, height: 6)
                 Text(label)
                     .font(.caption2.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 3)
-            .background(color.opacity(0.16), in: Capsule())
-            .foregroundStyle(color)
+            .background(Theme.fill, in: Capsule())
         }
     }
 
@@ -105,12 +105,12 @@ struct StatusBadge: View {
         }
     }
 
-    private var color: Color {
+    private var dotColor: Color {
         switch status {
-        case .none: return Theme.info
+        case .none: return Theme.tint
         case .inProgress, .pending: return Theme.warning
         case .done: return Theme.success
-        case .failed: return Theme.accent
+        case .failed: return Theme.record
         }
     }
 }
@@ -119,8 +119,8 @@ struct StatusBadge: View {
 struct FilterChip: View {
     let title: String
     let isSelected: Bool
-    /// Optional accent (e.g. a speaker color). Defaults to the primary label.
-    var tint: Color = .primary
+    /// Optional accent (e.g. a speaker color). Defaults to `Theme.tint`.
+    var tint: Color = Theme.tint
     let action: () -> Void
 
     var body: some View {
@@ -135,16 +135,28 @@ struct FilterChip: View {
                     isSelected ? AnyShapeStyle(selectedBackground) : AnyShapeStyle(Theme.fill),
                     in: Capsule()
                 )
+                .overlay {
+                    if isSelected, usesTintedWash {
+                        Capsule().strokeBorder(tint.opacity(0.55), lineWidth: 1)
+                    }
+                }
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var usesTintedWash: Bool {
+        tint != .primary && tint != Theme.tint
     }
 
     private var selectedBackground: Color {
-        tint == .primary ? .primary : tint.opacity(0.18)
+        usesTintedWash ? tint.opacity(0.18) : tint
     }
 
     private var selectedForeground: Color {
-        tint == .primary ? Color(uiColor: .systemBackground) : tint
+        if tint == .primary { return Color(uiColor: .systemBackground) }
+        if usesTintedWash { return Theme.textPrimary }
+        return .white
     }
 }
 
@@ -296,7 +308,7 @@ struct KurnDialogModifier: ViewModifier {
         action: @escaping () -> Void
     ) -> some View {
         let background = isPrimary
-            ? (role == .destructive ? Theme.accent : Theme.info)
+            ? (role == .destructive ? Theme.destructive : Theme.tint)
             : Theme.fill
         let foreground = isPrimary ? Color.white : Theme.textPrimary
 
@@ -321,7 +333,29 @@ struct KurnDialogModifier: ViewModifier {
     }
 }
 
+/// Centers content in a bounded reading column on regular horizontal widths
+/// (iPad / wide windows) while staying full-width on compact widths.
+struct ReadingColumnModifier: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    var maxWidth: CGFloat = Theme.readingMaxWidth
+
+    func body(content: Content) -> some View {
+        if horizontalSizeClass == .regular {
+            content
+                .frame(maxWidth: maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+        } else {
+            content
+        }
+    }
+}
+
 extension View {
+    /// Bounds and centers reading content on regular widths (default `Theme.readingMaxWidth`).
+    func readingColumn(maxWidth: CGFloat = Theme.readingMaxWidth) -> some View {
+        modifier(ReadingColumnModifier(maxWidth: maxWidth))
+    }
+
     /// The standard rounded card surface (#1C1C1E in dark) used across screens.
     func kurnCard(padding: CGFloat = 16, cornerRadius: CGFloat = 18) -> some View {
         self

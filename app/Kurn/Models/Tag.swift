@@ -44,7 +44,9 @@ final class Tag {
 /// Small palette reused for tags so the UI stays consistent without
 /// introducing another full color picker.
 enum TagColorPalette {
-    static let `default` = colors[0]
+    /// Neutral gray by default so ordinary tags do not look like alerts or
+    /// recording indicators.
+    static let `default` = "#8E8E93"
 
     static let colors: [String] = [
         "#FF453A", // red

@@ -131,6 +131,7 @@ struct PaperRecorderView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
+            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -292,7 +293,7 @@ struct PaperRecorderView: View {
             }
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.circle)
-            .tint(Theme.accent)
+            .tint(Theme.record)
             .disabled(vm.state == .idle)
             .accessibilityLabel(NSLocalizedString("recorder.stop", comment: "Stop"))
             .accessibilityIdentifier("recorder.stop")
@@ -320,11 +321,11 @@ struct PaperRecorderView: View {
     private var statusPill: some View {
         HStack(spacing: 6) {
             if vm.state == .recording {
-                PulsingDot(color: Theme.accent)
+                PulsingDot(color: Theme.record)
                     .accessibilityHidden(true)
             } else {
                 Circle()
-                    .fill(vm.state == .paused ? Theme.warning : Theme.accent)
+                    .fill(vm.state == .paused ? Theme.warning : Theme.record)
                     .frame(width: 9, height: 9)
                     .accessibilityHidden(true)
             }
@@ -366,13 +367,26 @@ struct PaperRecorderView: View {
             }
             .accessibilityIdentifier("recorder.highlight.notice")
         }
-        if let message = vm.routeMessage {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.warning)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
+        if let banner = vm.pauseBanner {
+            HStack(spacing: 10) {
+                Label(banner.message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.warning)
+                if banner.showsResumeAction {
+                    Button(NSLocalizedString("recorder.resume", comment: "Resume")) {
+                        vm.togglePause()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("recorder.banner.resume")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("recorder.pause.banner")
         }
     }
 

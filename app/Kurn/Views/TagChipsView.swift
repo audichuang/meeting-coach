@@ -12,17 +12,20 @@ struct TagChip: View {
     let tag: Tag
 
     var body: some View {
-        Text(tag.name)
-            .font(.system(.caption2, design: .default, weight: .medium))
-            .foregroundStyle(Color(hex: tag.colorHex))
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(
-                Color(hex: tag.colorHex).opacity(0.12),
-                in: Capsule()
-            )
+        HStack(spacing: 5) {
+            Circle()
+                .fill(Color(hex: tag.colorHex))
+                .frame(width: 6, height: 6)
+                .accessibilityHidden(true)
+            Text(tag.name)
+                .font(.system(.caption2, design: .default, weight: .medium))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Theme.fill, in: Capsule())
     }
 }
 

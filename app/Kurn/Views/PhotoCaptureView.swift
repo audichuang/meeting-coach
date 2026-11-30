@@ -60,7 +60,7 @@ struct PhotoCaptureView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
-                        .background(Theme.accent.opacity(0.92), in: Capsule())
+                        .background(Theme.record.opacity(0.92), in: Capsule())
                         .padding(.horizontal, 16)
                         .padding(.top, 4)
                         .accessibilityIdentifier("recorder.photo.error")

@@ -24,11 +24,26 @@ enum Theme {
             : UIColor.systemGray5
     })
 
-    /// Brand / record accent.
-    static let accent = Color(hex: "#FF3B30")
-    static let success = Color(hex: "#32D74B")
-    static let info = Color(hex: "#0A84FF")
-    static let warning = Color(hex: "#FF9F0A")
+    /// Adaptive system blue for general actions, selection, links, and active
+    /// controls. Never use red (`record` / `destructive`) for ordinary buttons.
+    static let tint = Color(uiColor: .systemBlue)
+
+    /// Recording state, stop recording, destructive confirmation, and failures.
+    static let record = Color(uiColor: .systemRed)
+    static let destructive = record
+
+    /// General interactive accent (selection, links, primary actions). Use
+    /// `Theme.record` / `Theme.destructive` explicitly where red is meant.
+    static let accent = tint
+
+    /// Readable semantic status tones in both dark and light appearances
+    /// (>= 4.5:1 for small text against `Theme.background` and `Theme.surface`).
+    static let success = adaptive(dark: 0x30D158, light: 0x1A7F37, lightSystem: .systemGreen)
+    static let info = tint
+    static let warning = adaptive(dark: 0xFF9F0A, light: 0x9A5B00, lightSystem: .systemOrange)
+
+    /// Reading-column maximum width on regular horizontal size classes.
+    static let readingMaxWidth: CGFloat = 720
 
     /// Hairline separator matching the mock (rgba(84,84,88,.4) in dark).
     static let separator = Color(uiColor: UIColor { t in
@@ -40,15 +55,21 @@ enum Theme {
     // MARK: - Text
 
     static let textPrimary = Color.primary
+    /// Secondary copy: >= 5:1 on both dark (`#0A0A0F` / `#1C1C1E`) and light
+    /// (`systemGroupedBackground` / white) surfaces, and higher under Increase Contrast.
     static let textSecondary = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.5)
-            : UIColor.secondaryLabel
+        if t.userInterfaceStyle == .dark {
+            return UIColor.white.withAlphaComponent(t.accessibilityContrast == .high ? 0.85 : 0.70)
+        }
+        return UIColor(red: 60/255, green: 60/255, blue: 67/255, alpha: t.accessibilityContrast == .high ? 0.88 : 0.75)
     })
+    /// Supporting metadata (section headers, timestamps): >= 4.5:1 in dark and
+    /// light modes so small captions stay readable without matching primary weight.
     static let textTertiary = Color(uiColor: UIColor { t in
-        t.userInterfaceStyle == .dark
-            ? UIColor.white.withAlphaComponent(0.3)
-            : UIColor.tertiaryLabel
+        if t.userInterfaceStyle == .dark {
+            return UIColor.white.withAlphaComponent(t.accessibilityContrast == .high ? 0.70 : 0.52)
+        }
+        return UIColor(red: 60/255, green: 60/255, blue: 67/255, alpha: t.accessibilityContrast == .high ? 0.78 : 0.68)
     })
 
     // MARK: - Typography
@@ -85,11 +106,13 @@ enum Theme {
     // table instead of adding a fifth.
     //
     // - **Primary action of a screen** (the one thing this screen exists to
-    //   let you do — Stop recording, download a model, confirm a share):
-    //   `.buttonStyle(.glassProminent)` with `.tint(Theme.accent)`. This is
-    //   the Liquid Glass default; prefer it over `.borderedProminent` (kept
-    //   only where the OS itself renders the control, e.g. inside a native
-    //   `.alert`).
+    //   let you do — Generate summary, download a model, confirm a share,
+    //   unlock): `.buttonStyle(.glassProminent)` with `.tint(Theme.tint)`
+    //   (adaptive system blue). Reserve `.tint(Theme.record)` strictly for
+    //   recording and stop-recording controls, and `.tint(Theme.destructive)`
+    //   for destructive confirmations. Prefer `.glassProminent` over
+    //   `.borderedProminent` (kept only where the OS itself renders the
+    //   control, e.g. inside a native `.alert`).
     // - **Secondary action alongside a primary one** (Cancel next to
     //   Generate, a form's secondary button): `.buttonStyle(.bordered)`.
     // - **Confirmation/destructive decision** (delete, reset, restore):

@@ -214,6 +214,7 @@ struct MeetingsListView: View {
     var body: some View {
         List {
             dateChips
+                .readingColumn()
                 .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
 
             if SpeakerModelPrompt.isVisible(
@@ -238,7 +239,7 @@ struct MeetingsListView: View {
                     Button {
                         if !listSelection.handleTap(on: meeting.id) { selectedMeeting = meeting }
                     } label: {
-                        selectableCard(for: meeting)
+                        selectableCard(for: meeting).readingColumn()
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(listSelection.isSelected(meeting.id) ? .isSelected : [])

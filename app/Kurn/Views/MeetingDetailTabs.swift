@@ -168,9 +168,6 @@ struct SummaryTab: View {
                 }
                 ReadAloudControl(item: .summary(selectedSummary, meeting: meeting))
                 SummaryView(summary: selectedSummary, onShowPhoto: onShowPhoto)
-                if !isSummarizing {
-                    newSummaryButton
-                }
             }
         } else if isSummarizing {
             summaryProgressPanel
@@ -209,7 +206,7 @@ struct SummaryTab: View {
                 if isTranslatingSummary, let translationTargetLanguage {
                     translatingChip(to: translationTargetLanguage)
                 }
-                FilterChip(title: "+", isSelected: false) {
+                FilterChip(title: "+ " + NSLocalizedString("detail.summary.new", comment: "New Summary"), isSelected: false) {
                     onGenerate()
                 }
                 .disabled(isSummarizing)
@@ -403,10 +400,6 @@ struct SummaryTab: View {
         )
     }
 
-    private var newSummaryButton: some View {
-        generateButton(title: NSLocalizedString("detail.summary.new", comment: "New Summary"))
-    }
-
     private func generateButton(title: String) -> some View {
         Button { onGenerate() } label: {
             HStack(spacing: 10) {
@@ -415,12 +408,11 @@ struct SummaryTab: View {
                 Text(title)
                     .font(Theme.calloutEmphasized)
             }
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity).frame(height: 54)
-            .background(Theme.accent, in: Capsule())
-            .shadow(color: Theme.accent.opacity(0.4), radius: 18, y: 4)
+            .frame(maxWidth: .infinity).frame(height: 34)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glassProminent)
+        .tint(Theme.tint)
+        .controlSize(.large)
         .disabled(isSummarizing)
     }
 }

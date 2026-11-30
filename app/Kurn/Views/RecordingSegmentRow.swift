@@ -45,7 +45,7 @@ struct RecordingSegmentRow: View {
                         if recording.isCaptureInProgress {
                             Image(systemName: "record.circle")
                                 .font(Theme.footnote)
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(Theme.record)
                         } else if !recording.isReadyForConsumption {
                             Image(systemName: "waveform.badge.exclamationmark")
                                 .font(Theme.footnote)
@@ -130,7 +130,7 @@ struct RecordingSegmentRow: View {
                             } label: {
                                 Image(systemName: "stop.fill")
                                     .font(Theme.footnoteEmphasized)
-                                    .foregroundStyle(Theme.accent)
+                                    .foregroundStyle(Theme.record)
                                     .frame(width: 30, height: 30)
                                     .background(Theme.fill, in: Circle())
                             }
@@ -199,7 +199,7 @@ struct RecordingSegmentRow: View {
             if recording.isCaptureInProgress {
                 Text(NSLocalizedString("detail.recording_in_progress", comment: "Recording in progress"))
                     .font(.caption2)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(Theme.record)
             } else if !recording.isReadyForConsumption {
                 Text(NSLocalizedString(
                     "detail.recording_recovery_message",

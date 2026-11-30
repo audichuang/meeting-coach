@@ -128,7 +128,7 @@ private struct RecorderContent: View {
             // Immersive black backdrop with a soft red glow, per the design mock.
             Color.black.ignoresSafeArea()
             RadialGradient(
-                colors: [Theme.accent.opacity(0.12), .clear],
+                colors: [Theme.record.opacity(0.12), .clear],
                 center: .center, startRadius: 0, endRadius: 260
             )
             .ignoresSafeArea()
@@ -249,11 +249,11 @@ private struct RecorderContent: View {
     private var statusBadge: some View {
         HStack(spacing: 8) {
             if vm.state == .recording {
-                PulsingDot(color: Theme.accent)
+                PulsingDot(color: Theme.record)
                     .accessibilityHidden(true)
             } else {
                 Circle()
-                    .fill(vm.state == .paused ? Theme.warning : Theme.accent)
+                    .fill(vm.state == .paused ? Theme.warning : Theme.record)
                     .frame(width: 10, height: 10)
                     .accessibilityHidden(true)
             }
@@ -262,7 +262,7 @@ private struct RecorderContent: View {
                  : "REC")
                 .font(.system(.footnote, design: .default, weight: .bold))
                 .tracking(2.5)
-                .foregroundStyle(vm.state == .paused ? Theme.warning : Theme.accent)
+                .foregroundStyle(vm.state == .paused ? Theme.warning : Theme.record)
         }
     }
 
@@ -327,7 +327,7 @@ private struct RecorderContent: View {
             .multilineTextAlignment(.center)
             .font(Theme.body)
             .foregroundStyle(.white)
-            .tint(Theme.accent)
+            .tint(Theme.record)
             // Explicit, persistent label — VoiceOver stops reading the
             // placeholder as soon as the field has a value, unlike a label.
             .accessibilityLabel(NSLocalizedString(
@@ -375,12 +375,8 @@ private struct RecorderContent: View {
 
     @ViewBuilder
     private var routeMessage: some View {
-        if let message = vm.routeMessage {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(Theme.warning)
-                .multilineTextAlignment(.center)
-                .padding(.top, 16)
+        if let banner = vm.pauseBanner {
+            PauseBannerView(banner: banner, onResume: vm.togglePause)
         }
     }
 
@@ -436,7 +432,7 @@ private struct RecorderContent: View {
                 }
                 .buttonStyle(.glassProminent)
                 .buttonBorderShape(.capsule)
-                .tint(Theme.accent)
+                .tint(Theme.record)
                 .disabled(vm.state == .idle)
             }
 
@@ -496,7 +492,7 @@ private struct RecorderContent: View {
 
     private var barColor: Color {
         switch vm.state {
-        case .recording: return Theme.accent
+        case .recording: return Theme.record
         case .paused: return Theme.warning
         case .idle: return .white.opacity(0.3)
         }
@@ -531,7 +527,7 @@ private extension View {
         kurnDialog(
             isPresented: isPresented,
             iconSystemName: "trash.circle.fill",
-            iconTint: Theme.accent,
+            iconTint: Theme.record,
             title: NSLocalizedString("recorder.discard.confirm.title", comment: "Discard recording confirmation title"),
             message: NSLocalizedString("recorder.discard.confirm.message", comment: "Discard recording confirmation message"),
             primaryTitle: NSLocalizedString("recorder.discard.confirm.action", comment: "Discard recording confirm button"),
@@ -539,5 +535,30 @@ private extension View {
             primaryAction: onConfirm,
             secondaryTitle: NSLocalizedString("common.cancel", comment: "Cancel")
         )
+    }
+}
+
+/// Pause reason shown under the timer, with a resume action when the pause was not the user's.
+private struct PauseBannerView: View {
+    let banner: RecordingPauseBanner
+    let onResume: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Label(banner.message, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(Theme.warning)
+                .multilineTextAlignment(.center)
+            if banner.showsResumeAction {
+                Button(NSLocalizedString("recorder.resume", comment: "Resume"), action: onResume)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("recorder.banner.resume")
+            }
+        }
+        .padding(.top, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorder.pause.banner")
     }
 }

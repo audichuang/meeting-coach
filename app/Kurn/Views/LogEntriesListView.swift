@@ -71,7 +71,7 @@ struct LogEntriesListView: View {
 
     private func levelColor(_ level: String) -> Color {
         switch level {
-        case "error", "fault": return Theme.accent
+        case "error", "fault": return Theme.record
         case "notice": return Theme.info
         default: return Theme.textSecondary
         }

@@ -140,6 +140,9 @@ struct MeetingDetailView: View {
     /// Set when the user picks "Delete" on a summary chip; drives the
     /// confirmation dialog.
     @State var pendingDeleteSummary: Summary?
+    /// iPhone landscape: the header collapses to one line so content keeps the height.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    private var isCompactHeight: Bool { verticalSizeClass == .compact }
     /// Set when the user picks "Translate" on a summary chip; drives the
     /// target-language picker sheet.
     @State var pendingTranslateSummary: Summary?
@@ -171,12 +174,13 @@ struct MeetingDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
+            header.readingColumn()
             sectionPicker
                 .padding(.horizontal, 20)
-                .padding(.bottom, 12)
+                .padding(.bottom, isCompactHeight ? 6 : 12)
+                .readingColumn()
             Divider().overlay(Theme.separator)
-            tabContent
+            tabContent.readingColumn()
         }
         // The Chat tab sits on the system background so the keyboard blends
         // with it (see `MeetingChatView`); the header follows so the two
@@ -331,20 +335,22 @@ struct MeetingDetailView: View {
             }
             .font(Theme.footnote)
             .foregroundStyle(Theme.textSecondary)
-            if !meeting.coachRecords.isEmpty {
-                MeetingDetailCoachCost(totalUSD: meeting.coachCostUSD, breakdown: meeting.coachCostBreakdown)
-            }
-            Text(displayLanguage.displayName)
-                .font(Theme.footnote)
-                .foregroundStyle(Theme.textSecondary)
-            if !meeting.tags.isEmpty {
-                TagChipsView(tags: meeting.tags)
+            if !isCompactHeight {
+                if !meeting.coachRecords.isEmpty {
+                    MeetingDetailCoachCost(totalUSD: meeting.coachCostUSD, breakdown: meeting.coachCostBreakdown)
+                }
+                Text(displayLanguage.displayName)
+                    .font(Theme.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                if !meeting.tags.isEmpty {
+                    TagChipsView(tags: meeting.tags)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 20)
-        .padding(.top, 12)
-        .padding(.bottom, 14)
+        .padding(.top, isCompactHeight ? 4 : 12)
+        .padding(.bottom, isCompactHeight ? 6 : 14)
     }
 
     private var metaDot: some View {
@@ -457,7 +463,7 @@ struct MeetingDetailView: View {
                 }
                 Text(addSegmentTitle)
                     .font(Theme.subheadline)
-                    .foregroundStyle(recordingSession.isActive ? Theme.accent : Theme.textSecondary)
+                    .foregroundStyle(recordingSession.isActive ? Theme.record : Theme.textSecondary)
                 Spacer()
             }
             .padding(14)

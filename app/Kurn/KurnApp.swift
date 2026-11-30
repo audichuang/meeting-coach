@@ -155,9 +155,14 @@ struct KurnApp: App {
             onStoreReplaced: { [bootCoordinator] in bootCoordinator.retryIfNeeded() }
         ))
 
+        // End any Live Activities left over from a killed process before any
+        // new recording session can start — even if the store is locked or in
+        // recovery and `AppComposition.runLaunchSweeps` hasn't run yet.
+        RecordingRecovery.endOrphanedActivities()
+
         // The Live Activity's buttons (`RecordingControlIntent`) run in this
         // process and reach the recorder through this hook.
-        RecordingControlRouting.handler = { RecordingCommandRouter.shared.handle($0) }
+        RecordingControlRouting.handler = { RecordingCommandRouter.shared.handleForIntent($0) }
         PhoneSessionController.shared.activate()
         #if canImport(UIKit)
         ResourcePressureMonitor.shared.start()
@@ -283,6 +288,7 @@ struct KurnApp: App {
         // death. `.pending` recordings carry a checkpoint, so each continues
         // from its last completed chunk.
         if phase == .active {
+            environment.recordingSession.handleSceneDidBecomeActive()
             // Reattach any orphaned recording (and end stuck Live
             // Activities) without waiting for the next cold launch. No-op
             // while a recorder session is live.
