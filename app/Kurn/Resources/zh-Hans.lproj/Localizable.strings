@@ -1168,3 +1168,7 @@
 "detail.coach_cost.chat" = "Questions";
 "detail.coach_cost.expanded" = "Expanded";
 "detail.coach_cost.collapsed" = "Collapsed";
+"coach.transcript.hide" = "收起字幕";
+"coach.transcript.show" = "显示字幕";
+"coach.panel.swap_side" = "字幕栏换到另一边";
+"recorder.highlight.marked" = "已标记 %@ 的重点，会后在逐字稿中可见";

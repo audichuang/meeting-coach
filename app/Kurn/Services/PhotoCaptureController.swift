@@ -33,11 +33,11 @@ final class PhotoCaptureController: NSObject {
     @ObservationIgnored let session = AVCaptureSession()
     @ObservationIgnored private let output = AVCapturePhotoOutput()
     /// Set once configuration finishes, back on the main actor — the pinch
-    /// and tap gesture handlers read/lock it for zoom and focus/exposure.
-    @ObservationIgnored private var device: AVCaptureDevice?
-    /// Tracks how the phone is physically held. The app UI is portrait-only, so
-    /// the interface never rotates and the capture connection would otherwise
-    /// always write portrait pixels, even with the phone lying on its side.
+    /// and tap gesture handlers read/lock it for zoom and focus/exposure, and the
+    /// preview keeps its picture level for it.
+    private(set) var device: AVCaptureDevice?
+    /// Tracks how the device is physically held, so a photo is level even when the
+    /// interface does not rotate (the legacy recorder locks it to portrait).
     @ObservationIgnored private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     @ObservationIgnored private var isConfigured = false
     @ObservationIgnored private var isSwitching = false

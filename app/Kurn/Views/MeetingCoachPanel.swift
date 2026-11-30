@@ -35,6 +35,12 @@ struct MeetingCoachPanel: View {
     /// Optional collapse button shown in the adaptive header (used when
     /// expanded from the portrait dock).
     var onCollapse: (() -> Void)?
+    /// Moves the landscape column to the other side of the paper; nil hides the button.
+    var onSwapSide: (() -> Void)?
+
+    /// Hides the live transcript so only the coach's buttons and cards show: a scrolling
+    /// transcript on the table reads as "this is being recorded" to everyone else.
+    @AppStorage(MeetingCoachDisplay.transcriptHiddenKey) private var transcriptHidden = false
 
     private var primaryText: Color { style == .dark ? .white : Theme.textPrimary }
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
@@ -48,7 +54,7 @@ struct MeetingCoachPanel: View {
                     .id(card.candidate.id)
                     .transition(.opacity)
             }
-            if let hint = MeetingCoachSpeakerHintPresentation.hintText(
+            if !transcriptHidden, let hint = MeetingCoachSpeakerHintPresentation.hintText(
                 isModelInstalled: coach.isSpeakerModelInstalled,
                 hasLabeledSegments: coach.segments.contains { $0.speakerLabel != nil }
             ) {
@@ -58,7 +64,9 @@ struct MeetingCoachPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("coach.speaker.hint")
             }
-            transcript
+            if !transcriptHidden {
+                transcript
+            }
         }
         .padding(14)
         .background(panelBackground)
@@ -95,6 +103,12 @@ struct MeetingCoachPanel: View {
                     statusLabel
                     Spacer(minLength: 6)
                     costText
+                    transcriptToggle
+                    if let onSwapSide {
+                        headerIconButton("arrow.left.arrow.right", action: onSwapSide)
+                            .accessibilityLabel(NSLocalizedString("coach.panel.swap_side", comment: "Move the coach column to the other side"))
+                            .accessibilityIdentifier("coach.panel.swapSide")
+                    }
                     if let onCollapse {
                         Button(action: onCollapse) {
                             Image(systemName: "chevron.down")
@@ -131,6 +145,26 @@ struct MeetingCoachPanel: View {
                 }
             }
         }
+    }
+
+    private var transcriptToggle: some View {
+        headerIconButton(transcriptHidden ? "text.bubble" : "eye.slash") { transcriptHidden.toggle() }
+            .accessibilityLabel(transcriptHidden
+                ? NSLocalizedString("coach.transcript.show", comment: "Show the live transcript")
+                : NSLocalizedString("coach.transcript.hide", comment: "Hide the live transcript"))
+            .accessibilityIdentifier("coach.transcript.toggle")
+    }
+
+    private func headerIconButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary)
+                .accessibilityHidden(true)
+                .frame(width: 30, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var statusLabel: some View {
@@ -294,9 +328,10 @@ struct MeetingCoachPortraitDock: View {
     let partialText: () -> String
     @Binding var isExpanded: Bool
     let maxExpandedHeight: CGFloat
+    @AppStorage(MeetingCoachDisplay.transcriptHiddenKey) private var transcriptHidden = false
 
     private var bar: MeetingCoachCollapsedBarPresentation {
-        MeetingCoachCollapsedBarPresentation(coach: coach, partialText: partialText())
+        MeetingCoachCollapsedBarPresentation(coach: coach, partialText: partialText(), showsTranscript: !transcriptHidden)
     }
 
     var body: some View {

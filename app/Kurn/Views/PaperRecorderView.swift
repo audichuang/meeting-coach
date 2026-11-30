@@ -19,6 +19,9 @@ struct PaperRecorderView: View {
     @State private var canvasController = PaperCanvasController()
     @State private var isPortraitCoachExpanded = false
     @State private var showingTitlePopover = false
+    /// Recording time of the highlight just marked, shown briefly so the button explains itself.
+    @State private var markedHighlightAt: TimeInterval?
+    @AppStorage(MeetingCoachDisplay.panelOnLeadingKey) private var coachOnLeading = false
 
     private var hasRecordingInProgress: Bool {
         vm.state != .idle || vm.isStarting
@@ -34,17 +37,14 @@ struct PaperRecorderView: View {
                 // Keep `paperStage` at a single stable SwiftUI identity across
                 // portrait <-> landscape rotation so `PKCanvasView` and its
                 // undo history are never torn down and recreated on rotate.
+                // The column goes on either side without moving `paperStage` out of the middle slot.
                 HStack(spacing: showsLandscapeSidebar ? 12 : 0) {
+                    if showsLandscapeSidebar, coachOnLeading, let coach = vm.coach {
+                        coachColumn(coach, containerSize: proxy.size)
+                    }
                     paperStage
-                    if showsLandscapeSidebar, let coach = vm.coach {
-                        MeetingCoachPanel(
-                            coach: coach,
-                            partialText: { vm.livePartialText },
-                            style: .adaptive
-                        )
-                        .frame(width: PaperCanvasMetrics.coachColumnWidth(forContainerSize: proxy.size))
-                        .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("coach.landscape.column")
+                    if showsLandscapeSidebar, !coachOnLeading, let coach = vm.coach {
+                        coachColumn(coach, containerSize: proxy.size)
                     }
                 }
                 .padding(.horizontal, showsLandscapeSidebar ? 12 : 8)
@@ -60,6 +60,20 @@ struct PaperRecorderView: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    private func coachColumn(_ coach: MeetingCoachSession, containerSize: CGSize) -> some View {
+        MeetingCoachPanel(
+            coach: coach,
+            partialText: { vm.livePartialText },
+            style: .adaptive,
+            onSwapSide: { withAnimation(.easeInOut(duration: 0.2)) { coachOnLeading.toggle() } }
+        )
+        // With the transcript hidden the panel is just its buttons, so it sits at the top.
+        .frame(width: PaperCanvasMetrics.coachColumnWidth(forContainerSize: containerSize))
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("coach.landscape.column")
     }
 
     @ViewBuilder
@@ -196,6 +210,7 @@ struct PaperRecorderView: View {
         HStack(spacing: 6) {
             Button {
                 vm.markHighlight()
+                markedHighlightAt = vm.elapsed
             } label: {
                 Image(systemName: "bookmark.fill")
                     .font(.system(size: 14, weight: .semibold))
@@ -314,6 +329,22 @@ struct PaperRecorderView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .glassEffect(.regular, in: .capsule)
+        }
+        if let markedHighlightAt {
+            Label(
+                String(format: NSLocalizedString("recorder.highlight.marked", comment: "Marked a highlight at %@; it shows in the transcript after the meeting"), markedHighlightAt.clockDisplay),
+                systemImage: "bookmark.fill"
+            )
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .capsule)
+            .task(id: markedHighlightAt) {
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { self.markedHighlightAt = nil }
+            }
+            .accessibilityIdentifier("recorder.highlight.notice")
         }
         if let message = vm.routeMessage {
             Label(message, systemImage: "exclamationmark.triangle.fill")

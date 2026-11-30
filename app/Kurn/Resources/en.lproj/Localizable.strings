@@ -1168,3 +1168,7 @@
 "detail.coach_cost.chat" = "Questions";
 "detail.coach_cost.expanded" = "Expanded";
 "detail.coach_cost.collapsed" = "Collapsed";
+"coach.transcript.hide" = "Hide transcript";
+"coach.transcript.show" = "Show transcript";
+"coach.panel.swap_side" = "Move to the other side";
+"recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";

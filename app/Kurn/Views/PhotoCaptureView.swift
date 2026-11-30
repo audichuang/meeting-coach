@@ -221,6 +221,11 @@ struct PhotoCaptureView: View {
     // MARK: - Capture
 
     private func updateIconRotation() {
+        // Only a portrait-locked interface needs its icons turned; a rotating one already is upright.
+        guard AppOrientationLock.shared.mask == .portrait else {
+            iconRotation = 0
+            return
+        }
         if let degrees = PhotoControlRotation.degrees(for: UIDevice.current.orientation) {
             iconRotation = degrees
         }
@@ -338,7 +343,9 @@ private struct PhotoCapturePreview: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: PreviewUIView, context: Context) {}
+    func updateUIView(_ uiView: PreviewUIView, context: Context) {
+        uiView.keepLevel(for: controller.device)
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator(controller: controller, focusPoint: $focusPoint)
@@ -390,6 +397,33 @@ private struct PhotoCapturePreview: UIViewRepresentable {
         var videoPreviewLayer: AVCaptureVideoPreviewLayer {
             // swiftlint:disable:next force_cast
             layer as! AVCaptureVideoPreviewLayer
+        }
+
+        private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+        private var rotationObservation: NSKeyValueObservation?
+
+        /// The preview layer never re-derives its angle when the interface rotates (the
+        /// paper recorder turns with the iPad), so it showed the camera sideways in
+        /// landscape. The coordinator reports the angle that keeps the picture level.
+        func keepLevel(for device: AVCaptureDevice?) {
+            guard let device, rotationCoordinator?.device !== device else { return }
+            let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: videoPreviewLayer)
+            rotationCoordinator = coordinator
+            rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.initial, .new]) { [weak self] coordinator, _ in
+                let angle = coordinator.videoRotationAngleForHorizonLevelPreview
+                Task { @MainActor [weak self] in self?.applyPreviewAngle(angle) }
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            // The connection may only exist once the session has started.
+            if let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelPreview { applyPreviewAngle(angle) }
+        }
+
+        private func applyPreviewAngle(_ angle: CGFloat) {
+            guard let connection = videoPreviewLayer.connection, connection.isVideoRotationAngleSupported(angle) else { return }
+            connection.videoRotationAngle = angle
         }
     }
 }

@@ -66,12 +66,12 @@ struct MeetingCoachCollapsedBarPresentation: Equatable, Sendable {
     let accessibilityLabel: String
 
     @MainActor
-    init(coach: MeetingCoachSession, partialText: String) {
+    init(coach: MeetingCoachSession, partialText: String, showsTranscript: Bool = true) {
         self.init(
             status: MeetingCoachStatusPresentation(coach: coach),
             cardText: coach.currentCard?.candidate.shortText,
-            latestSegmentText: coach.segments.last?.text,
-            partialText: partialText
+            latestSegmentText: showsTranscript ? coach.segments.last?.text : nil,
+            partialText: showsTranscript ? partialText : ""
         )
     }
 
@@ -109,6 +109,12 @@ struct MeetingCoachCollapsedBarPresentation: Equatable, Sendable {
             accessibilityLabel = summary
         }
     }
+}
+
+/// Where the coach shows on the recording screen; kept per device, not per meeting.
+enum MeetingCoachDisplay {
+    static let transcriptHiddenKey = "coach.transcriptHidden"
+    static let panelOnLeadingKey = "coach.panelOnLeading"
 }
 
 /// One line of the live transcript, a final segment or an untranscribed gap, in time order.

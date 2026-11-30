@@ -1168,3 +1168,7 @@
 "detail.coach_cost.chat" = "質問";
 "detail.coach_cost.expanded" = "展開";
 "detail.coach_cost.collapsed" = "折りたたみ";
+"coach.transcript.hide" = "字幕を隠す";
+"coach.transcript.show" = "字幕を表示";
+"coach.panel.swap_side" = "反対側に移動";
+"recorder.highlight.marked" = "%@ をマークしました。会議後に文字起こしで確認できます";

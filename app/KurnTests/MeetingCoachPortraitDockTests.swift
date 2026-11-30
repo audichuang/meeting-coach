@@ -149,4 +149,32 @@ struct MeetingCoachPortraitDockTests {
         #expect(withoutCard.icon == "waveform")
         #expect(withoutCard.tone == .active)
     }
+
+    @Test func collapsedBarShowsNoTranscriptTextWhenTheTranscriptIsHidden() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Discreet")
+        context.insert(meeting)
+        let coach = MeetingCoachSession(
+            meeting: meeting,
+            modelContext: context,
+            configuration: MeetingCoachConfiguration(userName: "測試者", budgetUSD: 10, backend: .test),
+            llm: CardThenRefuseLLM(refuseStatus: 402),
+            elapsed: { 30 }
+        )
+        coach.begin(recordingID: UUID())
+        coach.eventSink.yield(.connection(.live))
+        coach.eventSink.yield(.final(LiveTranscriptSegment(start: 0, end: 20, text: "大家好", arrivedAt: 20)))
+        await waitUntil { coach.transcriptAvailable && coach.connection == .live }
+
+        let shown = MeetingCoachCollapsedBarPresentation(coach: coach, partialText: "正在說")
+        let hidden = MeetingCoachCollapsedBarPresentation(coach: coach, partialText: "正在說", showsTranscript: false)
+
+        #expect(shown.text.contains("大家好"))
+        #expect(!hidden.text.contains("大家好"))
+        #expect(!hidden.text.contains("正在說"))
+        #expect(hidden.text == MeetingCoachStatusPresentation(coach: coach).text)
+
+        await coach.finish(at: 40)
+    }
 }
