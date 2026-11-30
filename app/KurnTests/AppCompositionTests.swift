@@ -130,17 +130,20 @@ struct AppCompositionTests {
         #expect(try context.fetch(FetchDescriptor<Summary>()).isEmpty)
     }
 
-    @Test(.timeLimit(.minutes(1)))
-    func cancelAllWorkAlsoStopsPostTranscriptionEnrichment() async {
+    @Test func cancelAllWorkAlsoStopsPostTranscriptionEnrichment() async {
         let container = TestModelContainer.make()
         let coordinator = TranscriptionCoordinator(modelContext: container.mainContext)
         let recordingID = UUID()
-        coordinator.postTranscriptionTasks[recordingID] = Task { try? await Task.sleep(for: .seconds(3_600)) }
+        // Ends at once when cancelled, after 30 s otherwise; a loaded CI runner can take
+        // seconds to schedule anything, so the bound is generous rather than a time limit.
+        coordinator.postTranscriptionTasks[recordingID] = Task { try? await Task.sleep(for: .seconds(30)) }
         coordinator.postTranscriptionPhases[recordingID] = .indexing
 
+        let started = ContinuousClock.now
         coordinator.cancelAllWork()
         await coordinator.postTranscriptionTasks[recordingID]?.value
 
+        #expect(ContinuousClock.now - started < .seconds(25))
         #expect(coordinator.postTranscriptionPhases.isEmpty)
     }
 
