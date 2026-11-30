@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "Speaker tagging model";
 "settings.coach.speaker_model_not_installed" = "Not downloaded";
 "settings.coach.speaker_model_download" = "Download";
-"coach.speaker.download_hint" = "Download the speaker tagging model in Settings to mark \"This is me\"";
+"coach.speaker.download_hint" = "Tippen, um das Sprecher-Modell zu laden. Es gilt ab der nächsten Aufnahme und ermöglicht „Das bin ich“.";
 
 "import_audio.button" = "Import Recording";
 "import_audio.error.unreadable" = "This audio file could not be read.";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"settings.group.recording_playback" = "Aufnahme und Wiedergabe";
+"settings.group.transcripts_models" = "Transkripte und Modelle";
+"settings.group.advanced" = "Erweitert";
+"settings.meeting_coach_signed_out" = "Nicht angemeldet";
+"settings.speaker_labels.title" = "Sprecherkennzeichnung";
+"settings.speaker_labels.live_header" = "Live-Kennzeichnung während der Aufnahme";
+"settings.speaker_labels.live_footer" = "Trennt Sprecher im Live-Transkript und ermöglicht die Markierung „Das bin ich“. Die Aufnahme funktioniert auch ohne; ein neuer Download gilt ab der nächsten Aufnahme.";
+"settings.speaker_labels.post_header" = "Nach der Besprechung";
+"settings.speaker_labels.post_footer" = "Trennt Sprecher in der gespeicherten Aufnahme; die Nachbereitung des Coachs nutzt das. Es ist ein anderes Modell als das Live-Modell.";
+"settings.speaker_labels.engine" = "Aktuelle Engine";
+"speaker.status.not_installed" = "Nicht geladen";
+"speaker.status.downloading" = "Lädt %d %%";
+"speaker.status.installed" = "Installiert";
+"speaker.status.failed" = "Download fehlgeschlagen";
+"speaker.size.unknown" = "Größe erst nach dem Download bekannt";
+"speaker.size.format" = "Größe: %@";
+"speaker.prompt.title" = "Sprecher-Modell laden?";
+"speaker.prompt.body" = "Damit das Live-Transkript Sprecher unterscheidet und Sie „Das bin ich“ markieren können. Für die Aufnahme nicht nötig.";
+"speaker.prompt.download" = "Laden";
+"speaker.prompt.later" = "Später";
+"settings.fluid_audio.unsupported_group" = "Unterstützt %@ nicht";
+"settings.transcription.other_methods" = "Weitere Transkriptionsmethoden";

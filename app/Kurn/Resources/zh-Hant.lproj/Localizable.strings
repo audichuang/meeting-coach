@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "講者標記模型";
 "settings.coach.speaker_model_not_installed" = "未下載";
 "settings.coach.speaker_model_download" = "下載";
-"coach.speaker.download_hint" = "到設定下載講者標記模型，即可標記「這是我」";
+"coach.speaker.download_hint" = "點此下載講者標記模型，下一次錄音起即可標記「這是我」。";
 
 "import_audio.button" = "匯入錄音";
 "import_audio.error.unreadable" = "無法讀取這個音訊檔。";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "顯示字幕";
 "coach.panel.swap_side" = "字幕欄換到另一邊";
 "recorder.highlight.marked" = "已標記 %@ 的重點，會後在逐字稿看得到";
+"settings.group.recording_playback" = "錄音與播放";
+"settings.group.transcripts_models" = "逐字稿與模型";
+"settings.group.advanced" = "進階";
+"settings.meeting_coach_signed_out" = "未登入";
+"settings.speaker_labels.title" = "講者標記";
+"settings.speaker_labels.live_header" = "錄音中的即時標記";
+"settings.speaker_labels.live_footer" = "讓即時逐字稿分出不同講者，並可標記「這是我」。錄音不需要它；新下載的模型從下一次錄音起生效。";
+"settings.speaker_labels.post_header" = "會議後的講者辨識";
+"settings.speaker_labels.post_footer" = "為儲存的錄音分出講者，教練會後整理會用到。這和即時標記是不同的模型。";
+"settings.speaker_labels.engine" = "目前引擎";
+"speaker.status.not_installed" = "未下載";
+"speaker.status.downloading" = "下載中 %d%%";
+"speaker.status.installed" = "已安裝";
+"speaker.status.failed" = "下載失敗";
+"speaker.size.unknown" = "下載前不知道大小";
+"speaker.size.format" = "大小：%@";
+"speaker.prompt.title" = "下載講者標記模型？";
+"speaker.prompt.body" = "讓即時逐字稿分出不同講者，並可標記「這是我」。錄音不需要它。";
+"speaker.prompt.download" = "下載";
+"speaker.prompt.later" = "稍後";
+"settings.fluid_audio.unsupported_group" = "不支援%@";
+"settings.transcription.other_methods" = "其他轉寫方式";

@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "Speaker tagging model";
 "settings.coach.speaker_model_not_installed" = "Not downloaded";
 "settings.coach.speaker_model_download" = "Download";
-"coach.speaker.download_hint" = "Download the speaker tagging model in Settings to mark \"This is me\"";
+"coach.speaker.download_hint" = "Toca para descargar el modelo de hablantes. Se aplica desde la próxima grabación y permite marcar «Soy yo».";
 
 "import_audio.button" = "Import Recording";
 "import_audio.error.unreadable" = "This audio file could not be read.";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"settings.group.recording_playback" = "Grabación y reproducción";
+"settings.group.transcripts_models" = "Transcripciones y modelos";
+"settings.group.advanced" = "Avanzado";
+"settings.meeting_coach_signed_out" = "Sin iniciar sesión";
+"settings.speaker_labels.title" = "Etiquetas de hablantes";
+"settings.speaker_labels.live_header" = "Etiquetas en vivo durante la grabación";
+"settings.speaker_labels.live_footer" = "Separa a los hablantes en la transcripción en vivo y permite marcar «Soy yo». Grabar no lo necesita; una descarga nueva se aplica desde la siguiente grabación.";
+"settings.speaker_labels.post_header" = "Después de la reunión";
+"settings.speaker_labels.post_footer" = "Separa a los hablantes en la grabación guardada, que usa el seguimiento del coach. Es un modelo distinto al de en vivo.";
+"settings.speaker_labels.engine" = "Motor actual";
+"speaker.status.not_installed" = "No descargado";
+"speaker.status.downloading" = "Descargando %d %%";
+"speaker.status.installed" = "Instalado";
+"speaker.status.failed" = "Descarga fallida";
+"speaker.size.unknown" = "Tamaño desconocido hasta descargar";
+"speaker.size.format" = "Tamaño: %@";
+"speaker.prompt.title" = "¿Descargar el modelo de hablantes?";
+"speaker.prompt.body" = "Permite que la transcripción en vivo distinga a los hablantes y que marques «Soy yo». Grabar no lo necesita.";
+"speaker.prompt.download" = "Descargar";
+"speaker.prompt.later" = "Más tarde";
+"settings.fluid_audio.unsupported_group" = "No admite %@";
+"settings.transcription.other_methods" = "Otros métodos de transcripción";

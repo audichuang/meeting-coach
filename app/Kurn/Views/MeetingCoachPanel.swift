@@ -42,9 +42,36 @@ struct MeetingCoachPanel: View {
     /// transcript on the table reads as "this is being recorded" to everyone else.
     @AppStorage(MeetingCoachDisplay.transcriptHiddenKey) private var transcriptHidden = false
 
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
+
     private var primaryText: Color { style == .dark ? .white : Theme.textPrimary }
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
     private var mutedText: Color { style == .dark ? .white.opacity(0.45) : Theme.textTertiary }
+
+    /// Tapping downloads the live speaker model in one step; it applies from the next recording.
+    @ViewBuilder
+    private func speakerHint(_ hint: String) -> some View {
+        if case .downloading(let percent) = downloads?.streamingDiarizationStatus {
+            Text(String(format: NSLocalizedString("speaker.status.downloading", comment: ""), percent))
+                .font(.caption)
+                .foregroundStyle(secondaryText)
+                .accessibilityIdentifier("coach.speaker.hint")
+        } else {
+            Button {
+                if let downloads, let settings { downloads.downloadStreamingDiarizationNow(settings: settings) }
+            } label: {
+                Text(hint)
+                    .font(.caption)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(secondaryText)
+            .underline()
+            .accessibilityIdentifier("coach.speaker.hint")
+        }
+    }
 
     var body: some View {
         let content = VStack(alignment: .leading, spacing: 12) {
@@ -58,11 +85,7 @@ struct MeetingCoachPanel: View {
                 isModelInstalled: coach.isSpeakerModelInstalled,
                 hasLabeledSegments: coach.segments.contains { $0.speakerLabel != nil }
             ) {
-                Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("coach.speaker.hint")
+                speakerHint(hint)
             }
             if !transcriptHidden {
                 transcript

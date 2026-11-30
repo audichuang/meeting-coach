@@ -7,8 +7,9 @@
 //  templates, recording, diagnostics, storage, models and about — which meant a
 //  long undifferentiated scroll that mixed unrelated decisions.
 //
-//  It is now a short list of destinations grouped by subject, each pushing a
-//  focused screen in `Views/Settings/`. What stays here is what has to: the
+//  It is now a short list of destinations grouped by subject (Meeting coach,
+//  Recording and playback, Transcripts and models, Library, Advanced), each
+//  pushing a focused screen in `Views/Settings/`. What stays here is what has to: the
 //  destructive reset. Key status and the provider-selection invariants live in
 //  `AppSettings.credentials` / `AppSettings+ProviderSelection.swift`.
 //
@@ -38,8 +39,102 @@ struct SettingsView: View {
     /// surfaces instead of the wipe silently doing nothing.
     @State var dataError: AppError?
 
+    /// Sign-in state for the first Settings row, so the account is visible without opening it.
+    private var coachStatusText: String {
+        CoachSignIn.isSignedIn(settings: settings)
+            ? CoachSignIn.accountLabel(settings: settings)
+            : NSLocalizedString("settings.meeting_coach_signed_out", comment: "Not signed in to the coach")
+    }
+
     var body: some View {
         Form {
+            Section {
+                link(
+                    NSLocalizedString("settings.meeting_coach", comment: "Meeting coach"),
+                    systemImage: "person.wave.2",
+                    identifier: "settings.link.coach",
+                    detail: coachStatusText
+                ) {
+                    CoachSettingsView()
+                }
+                link(
+                    NSLocalizedString("settings.speaker_labels.title", comment: "Speaker labels"),
+                    systemImage: "person.2.wave.2",
+                    identifier: "settings.link.speakerLabels",
+                    detail: downloads.streamingDiarizationStatus.label
+                ) {
+                    SpeakerLabelsSettingsView()
+                }
+            } header: {
+                Text(NSLocalizedString("settings.meeting_coach", comment: "Meeting coach"))
+            }
+
+            Section {
+                link(
+                    NSLocalizedString("settings.recording", comment: "Recording"),
+                    systemImage: "mic",
+                    identifier: "settings.link.recording"
+                ) {
+                    RecordingSettingsView()
+                }
+            } header: {
+                Text(NSLocalizedString("settings.group.recording_playback", comment: "Recording and playback group"))
+            }
+
+            Section {
+                link(
+                    NSLocalizedString("settings.transcription", comment: "Transcription"),
+                    systemImage: "waveform",
+                    identifier: "settings.link.transcription"
+                ) {
+                    TranscriptionSettingsView()
+                }
+            } header: {
+                Text(NSLocalizedString("settings.group.transcripts_models", comment: "Transcripts and models group"))
+            }
+
+            Section {
+                link(
+                    NSLocalizedString("tag.title", comment: "Tags"),
+                    systemImage: "tag",
+                    identifier: "settings.link.tags"
+                ) {
+                    TagsSettingsView()
+                }
+                link(
+                    NSLocalizedString("settings.library_sync_title", comment: "iCloud Sync"),
+                    systemImage: "icloud",
+                    identifier: "settings.link.librarySync"
+                ) {
+                    LibrarySyncSettingsView()
+                }
+                link(
+                    NSLocalizedString("usage_insights.title", comment: "Usage Insights"),
+                    systemImage: "chart.bar",
+                    identifier: "settings.link.usage"
+                ) {
+                    UsageInsightsView()
+                }
+                link(
+                    NSLocalizedString("settings.storage", comment: "Storage"),
+                    systemImage: "internaldrive",
+                    identifier: "settings.link.storage"
+                ) {
+                    StorageSettingsView()
+                }
+                link(
+                    NSLocalizedString("health.title", comment: "Health & Recovery"),
+                    systemImage: "wrench.and.screwdriver",
+                    identifier: "settings.link.health"
+                ) {
+                    HealthRecoveryView()
+                }
+            } header: {
+                Text(NSLocalizedString("settings.group.library", comment: "Library group"))
+            } footer: {
+                Text(NSLocalizedString("usage_insights.footer", comment: "Explains local-only usage data"))
+            }
+
             Section {
                 link(
                     NSLocalizedString("settings.providers", comment: "AI Providers"),
@@ -76,72 +171,6 @@ struct SettingsView: View {
                 ) {
                     ReadAloudSettingsView()
                 }
-            } header: {
-                Text(NSLocalizedString("settings.group.intelligence", comment: "Intelligence group"))
-            }
-
-            Section {
-                link(
-                    NSLocalizedString("settings.recording", comment: "Recording"),
-                    systemImage: "mic",
-                    identifier: "settings.link.recording"
-                ) {
-                    RecordingSettingsView()
-                }
-                link(
-                    NSLocalizedString("settings.transcription", comment: "Transcription"),
-                    systemImage: "waveform",
-                    identifier: "settings.link.transcription"
-                ) {
-                    TranscriptionSettingsView()
-                }
-            } header: {
-                Text(NSLocalizedString("settings.group.capture", comment: "Capture group"))
-            }
-
-            Section {
-                link(
-                    NSLocalizedString("tag.title", comment: "Tags"),
-                    systemImage: "tag",
-                    identifier: "settings.link.tags"
-                ) {
-                    TagsSettingsView()
-                }
-                link(
-                    NSLocalizedString("settings.library_sync_title", comment: "iCloud Sync"),
-                    systemImage: "icloud",
-                    identifier: "settings.link.librarySync"
-                ) {
-                    LibrarySyncSettingsView()
-                }
-                link(
-                    NSLocalizedString("usage_insights.title", comment: "Usage Insights"),
-                    systemImage: "chart.bar",
-                    identifier: "settings.link.usage"
-                ) {
-                    UsageInsightsView()
-                }
-            } header: {
-                Text(NSLocalizedString("settings.group.library", comment: "Library group"))
-            } footer: {
-                Text(NSLocalizedString("usage_insights.footer", comment: "Explains local-only usage data"))
-            }
-
-            Section {
-                link(
-                    NSLocalizedString("settings.storage", comment: "Storage"),
-                    systemImage: "internaldrive",
-                    identifier: "settings.link.storage"
-                ) {
-                    StorageSettingsView()
-                }
-                link(
-                    NSLocalizedString("health.title", comment: "Health & Recovery"),
-                    systemImage: "wrench.and.screwdriver",
-                    identifier: "settings.link.health"
-                ) {
-                    HealthRecoveryView()
-                }
                 link(
                     NSLocalizedString("settings.diagnostics", comment: "Diagnostics"),
                     systemImage: "stethoscope",
@@ -157,7 +186,7 @@ struct SettingsView: View {
                     AboutSettingsView()
                 }
             } header: {
-                Text(NSLocalizedString("settings.group.system", comment: "System group"))
+                Text(NSLocalizedString("settings.group.advanced", comment: "Advanced group"))
             }
 
             Section {
@@ -177,7 +206,10 @@ struct SettingsView: View {
         // Key writes re-apply this themselves (`AppSettings.credentials`);
         // running it on appear also catches what no write announces, such as
         // the on-device model becoming unavailable.
-        .onAppear { settings.ensureProviderSelectionsAreUsable() }
+        .onAppear {
+            settings.ensureProviderSelectionsAreUsable()
+            downloads.refreshStreamingDiarizationState()
+        }
         .kurnDialog(
             isPresented: $showingDeleteConfirm,
             iconSystemName: "exclamationmark.triangle.fill",
@@ -206,13 +238,21 @@ struct SettingsView: View {
         _ title: String,
         systemImage: String,
         identifier: String,
+        detail: String? = nil,
         @ViewBuilder destination: @escaping () -> Destination
     ) -> some View {
         NavigationLink {
             destination()
                 .environment(downloads)
         } label: {
-            Label(title, systemImage: systemImage)
+            HStack {
+                Label(title, systemImage: systemImage)
+                if let detail {
+                    Spacer()
+                    Text(detail)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+            }
         }
         .accessibilityIdentifier(identifier)
     }

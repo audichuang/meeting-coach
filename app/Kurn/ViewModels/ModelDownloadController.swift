@@ -42,6 +42,9 @@ final class ModelDownloadController {
     /// themselves are set after success, so a failure leaves the feature off and
     /// the consent dialog available to retry.
     var error: AppError?
+    /// The set whose last download failed, so each model row can show "failed"
+    /// without reading the shared `error`. Cleared when any download starts.
+    var failedModelSet: ModelSet?
 
     // MARK: - Consent dialogs
 
@@ -360,6 +363,7 @@ final class ModelDownloadController {
     ) {
         guard !isDownloading else { return }
         downloadingModel = set
+        failedModelSet = nil
         downloadProgress = ModelDownloadStatus(fractionCompleted: 0, phase: .preparing)
         activeDownloadTask = Task { [self] in
             let background = BackgroundActivity()
@@ -397,8 +401,10 @@ final class ModelDownloadController {
                 // restarting from byte zero (H7 PR 15).
             } catch let appError as AppError {
                 self.error = appError
+                failedModelSet = set
             } catch {
                 self.error = .modelDownloadFailed(error.localizedDescription)
+                failedModelSet = set
             }
             cleanup()
             downloadingModel = nil

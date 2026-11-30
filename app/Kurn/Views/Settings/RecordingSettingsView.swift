@@ -3,8 +3,9 @@
 //  Kurn
 //
 //  Capture-time preferences: which microphone and quality to record at, the
-//  opt-in live transcript preview, and the two privacy switches that guard
-//  recordings on device and on the Lock Screen. Split into named sections
+//  opt-in live transcript preview (only while the meeting coach is off), and
+//  the two privacy switches that guard recordings on device and on the Lock
+//  Screen. Split into named sections
 //  (Capture / Live Transcription / Playback / Privacy); where a section has
 //  several controls, each one carries its own explanation under its title
 //  (`SettingsRowLabel`) instead of a footer paragraph per control.
@@ -19,27 +20,20 @@ struct RecordingSettingsView: View {
     /// Pushed from a live-preview model download the large-transfer policy
     /// refused; the switches live on the Transcription screen.
     @State private var showingNetworkSettings = false
-    /// Monthly usage status and sign-out for the coach account.
-    @State private var coachServer = CoachServerSettingsController()
 
     var body: some View {
         Form {
             captureSection
-            meetingCoachSection
-            liveTranscriptionSection
+            // With the coach on, the on-device live preview is a second, competing
+            // transcript: it moves to Transcription > Other transcription methods.
+            if !settings.meetingCoachEnabled {
+                LiveTranscriptionSettingsSection()
+            }
             playbackSection
             privacySection
         }
         .navigationTitle(NSLocalizedString("settings.recording", comment: "Recording"))
-        .onAppear {
-            coachServer.load(settings: settings)
-            downloads.refreshStreamingDiarizationState()
-        }
-        .onDisappear {
-            coachServer.disappear()
-        }
         .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
-        .errorAlert($coachServer.error)
         .navigationDestination(isPresented: $showingNetworkSettings) {
             TranscriptionSettingsView()
         }
@@ -96,141 +90,6 @@ struct RecordingSettingsView: View {
             }
         } header: {
             Text(NSLocalizedString("settings.recording_section_capture", comment: "Capture"))
-        }
-    }
-
-    // MARK: - Meeting coach
-
-    @ViewBuilder
-    private var meetingCoachSection: some View {
-        Section {
-            Toggle(
-                NSLocalizedString("settings.meeting_coach", comment: "Meeting coach"),
-                isOn: Binding(get: { settings.meetingCoachEnabled }, set: { settings.meetingCoachEnabled = $0 })
-            )
-            let signedIn = CoachSignIn.isSignedIn(settings: settings)
-            if signedIn {
-                LabeledContent(
-                    NSLocalizedString("settings.meeting_coach_account", comment: "Who is signed in to the coach"),
-                    value: CoachSignIn.accountLabel(settings: settings)
-                )
-                if let usageText = coachServer.usage.text {
-                    LabeledContent(NSLocalizedString("settings.meeting_coach_usage", comment: "This month's coach spend"), value: usageText)
-                }
-            }
-            // A rejected token (signed out elsewhere, blocked, invite dropped) offers a fresh sign-in.
-            if !signedIn || coachServer.usage == .unauthorized {
-                CoachSignInButton { coachServer.load(settings: settings) }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-            }
-            if signedIn {
-                Button(NSLocalizedString("settings.meeting_coach_sign_out", comment: "Sign out of the coach"), role: .destructive) {
-                    Task { await coachServer.signOut(settings: settings) }
-                }
-            }
-            LabeledContent(NSLocalizedString("settings.meeting_coach_name", comment: "Your name, used by the coach")) {
-                TextField(
-                    NSLocalizedString("settings.meeting_coach_name", comment: "Your name, used by the coach"),
-                    text: Binding(get: { settings.coachUserName }, set: { settings.coachUserName = $0 })
-                )
-                .multilineTextAlignment(.trailing)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            }
-            Stepper(
-                value: Binding(get: { settings.coachBudgetUSD }, set: { settings.coachBudgetUSD = $0 }),
-                in: 1...100,
-                step: 1
-            ) {
-                Text(String(format: NSLocalizedString("settings.meeting_coach_budget", comment: "Spend warning threshold"), settings.coachBudgetUSD))
-            }
-            Stepper(
-                value: Binding(get: { settings.coachCooldownSeconds }, set: { settings.coachCooldownSeconds = $0 }),
-                in: 30...600,
-                step: 30
-            ) {
-                Text(String(format: NSLocalizedString("settings.meeting_coach_cooldown", comment: "Minimum seconds between automatic cards"),
-                            Int(settings.coachCooldownSeconds)))
-            }
-            Stepper(
-                value: Binding(get: { settings.coachMaxCardsPerWindow }, set: { settings.coachMaxCardsPerWindow = $0 }),
-                in: 1...10
-            ) {
-                Text(String(format: NSLocalizedString("settings.meeting_coach_max_cards", comment: "Most automatic cards per 10 minutes"),
-                            settings.coachMaxCardsPerWindow))
-            }
-            coachSpeakerModelRow
-        } header: {
-            Text(NSLocalizedString("settings.meeting_coach", comment: "Meeting coach"))
-        } footer: {
-            Text(NSLocalizedString("settings.meeting_coach_footer", comment: "Explains the coach sends audio through the server"))
-        }
-    }
-
-    @ViewBuilder
-    private var coachSpeakerModelRow: some View {
-        let isDownloadingThis = FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .coach
-        let row = MeetingCoachSpeakerModelRowPresentation(
-            isInstalled: downloads.isStreamingDiarizationReady,
-            installedBytes: downloads.streamingDiarizationBytes,
-            isDownloadingThis: isDownloadingThis,
-            isAnyDownloading: downloads.isDownloading
-        )
-        HStack(spacing: 12) {
-            Text(row.title)
-            Spacer()
-            Text(row.detailText)
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityIdentifier("settings.coach.speaker_model.status")
-            if row.showsDownloadButton {
-                Button(NSLocalizedString("settings.coach.speaker_model_download", comment: "Download")) {
-                    downloads.requestStreamingDiarizationDownload()
-                }
-                .buttonStyle(.borderless)
-                .disabled(!row.isDownloadEnabled)
-                .accessibilityIdentifier("settings.coach.speaker_model.download")
-            } else if row.showsDeleteButton {
-                Button {
-                    downloads.requestDeleteStreamingDiarization()
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.borderless)
-                .tint(.red)
-                .disabled(!row.isDeleteEnabled)
-                .accessibilityLabel(
-                    "\(row.title): \(NSLocalizedString("settings.models.delete", comment: "Delete model"))"
-                )
-                .accessibilityIdentifier("settings.coach.speaker_model.delete")
-            }
-        }
-        .accessibilityElement(children: .contain)
-        if row.showsProgress {
-            ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
-        }
-    }
-
-    // MARK: - Live transcription
-
-    @ViewBuilder
-    private var liveTranscriptionSection: some View {
-        Section {
-            Toggle(
-                NSLocalizedString("settings.live_transcription", comment: "Live transcription"),
-                isOn: Binding(
-                    get: { settings.liveTranscriptionEnabled },
-                    set: { downloads.setLiveTranscriptionEnabled($0, settings: settings) }
-                )
-            )
-            .disabled(downloads.isDownloading)
-            FluidAudioLiveSettingsControls()
-            if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .live {
-                ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
-            }
-        } header: {
-            Text(NSLocalizedString("settings.recording_section_live_transcription", comment: "Live Transcription"))
-        } footer: {
-            Text(NSLocalizedString("settings.live_transcription_footer", comment: "Explains the live transcription preview"))
         }
     }
 

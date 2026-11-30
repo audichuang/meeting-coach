@@ -98,7 +98,8 @@ final class SettingsFlowUITests: FlowUITestCase {
     }
 
     func testDecliningUnifiedLiveModelKeepsAutomaticAndPreviewOff() throws {
-        openSettingsScreen("settings.link.recording")
+        // The live preview sits under Transcription > Other transcription methods while the coach is on.
+        openSettingsScreen("settings.link.transcription")
 
         let preview = app.switches["Live Transcription Preview"]
         XCTAssertTrue(scrollUntilExists(preview))
@@ -122,6 +123,18 @@ final class SettingsFlowUITests: FlowUITestCase {
         XCTAssertEqual(preview.value as? String, "0", "Cancelling model consent must not enable live preview")
         XCTAssertTrue(preview.isEnabled)
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait])
+    }
+
+    // MARK: - Speaker labels
+
+    func testSpeakerLabelsScreenShowsLiveAndPostMeetingStates() {
+        openSettingsScreen("settings.link.speakerLabels")
+
+        XCTAssertTrue(anyElement("settings.coach.speaker_model.status").waitForExistence(timeout: 5), "Live model state is missing")
+        XCTAssertTrue(
+            anyElement("settings.speaker_labels.post_meeting.status").waitForExistence(timeout: 5),
+            "Post-meeting model state is missing"
+        )
     }
 
     // MARK: - Storage / Health & Recovery

@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "Speaker tagging model";
 "settings.coach.speaker_model_not_installed" = "Not downloaded";
 "settings.coach.speaker_model_download" = "Download";
-"coach.speaker.download_hint" = "Download the speaker tagging model in Settings to mark \"This is me\"";
+"coach.speaker.download_hint" = "Toque para baixar o modelo de falantes. Vale a partir da próxima gravação e permite marcar «Sou eu».";
 
 "import_audio.button" = "Import Recording";
 "import_audio.error.unreadable" = "This audio file could not be read.";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"settings.group.recording_playback" = "Gravação e reprodução";
+"settings.group.transcripts_models" = "Transcrições e modelos";
+"settings.group.advanced" = "Avançado";
+"settings.meeting_coach_signed_out" = "Não conectado";
+"settings.speaker_labels.title" = "Rótulos de falantes";
+"settings.speaker_labels.live_header" = "Rótulos ao vivo durante a gravação";
+"settings.speaker_labels.live_footer" = "Separa os falantes na transcrição ao vivo e permite marcar «Sou eu». A gravação funciona sem ele; um novo download vale a partir da próxima gravação.";
+"settings.speaker_labels.post_header" = "Depois da reunião";
+"settings.speaker_labels.post_footer" = "Separa os falantes na gravação salva, usada no acompanhamento do coach. É um modelo diferente do ao vivo.";
+"settings.speaker_labels.engine" = "Mecanismo atual";
+"speaker.status.not_installed" = "Não baixado";
+"speaker.status.downloading" = "Baixando %d%%";
+"speaker.status.installed" = "Instalado";
+"speaker.status.failed" = "Falha no download";
+"speaker.size.unknown" = "Tamanho desconhecido até baixar";
+"speaker.size.format" = "Tamanho: %@";
+"speaker.prompt.title" = "Baixar o modelo de falantes?";
+"speaker.prompt.body" = "Permite que a transcrição ao vivo diferencie os falantes e que você marque «Sou eu». A gravação não precisa dele.";
+"speaker.prompt.download" = "Baixar";
+"speaker.prompt.later" = "Depois";
+"settings.fluid_audio.unsupported_group" = "Não oferece suporte a %@";
+"settings.transcription.other_methods" = "Outros métodos de transcrição";

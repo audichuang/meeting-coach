@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "Speaker tagging model";
 "settings.coach.speaker_model_not_installed" = "Not downloaded";
 "settings.coach.speaker_model_download" = "Download";
-"coach.speaker.download_hint" = "Download the speaker tagging model in Settings to mark \"This is me\"";
+"coach.speaker.download_hint" = "Tocca per scaricare il modello dei relatori. Vale dalla prossima registrazione e abilita «Sono io».";
 
 "import_audio.button" = "Import Recording";
 "import_audio.error.unreadable" = "This audio file could not be read.";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"settings.group.recording_playback" = "Registrazione e riproduzione";
+"settings.group.transcripts_models" = "Trascrizioni e modelli";
+"settings.group.advanced" = "Avanzate";
+"settings.meeting_coach_signed_out" = "Accesso non effettuato";
+"settings.speaker_labels.title" = "Etichette dei relatori";
+"settings.speaker_labels.live_header" = "Etichette in tempo reale durante la registrazione";
+"settings.speaker_labels.live_footer" = "Separa i relatori nella trascrizione in tempo reale e permette di segnare «Sono io». La registrazione non lo richiede; un nuovo download vale dalla registrazione successiva.";
+"settings.speaker_labels.post_header" = "Dopo la riunione";
+"settings.speaker_labels.post_footer" = "Separa i relatori nella registrazione salvata, usata dal follow-up del coach. È un modello diverso da quello in tempo reale.";
+"settings.speaker_labels.engine" = "Motore attuale";
+"speaker.status.not_installed" = "Non scaricato";
+"speaker.status.downloading" = "Download %d%%";
+"speaker.status.installed" = "Installato";
+"speaker.status.failed" = "Download non riuscito";
+"speaker.size.unknown" = "Dimensione nota solo dopo il download";
+"speaker.size.format" = "Dimensione: %@";
+"speaker.prompt.title" = "Scaricare il modello dei relatori?";
+"speaker.prompt.body" = "Permette alla trascrizione in tempo reale di distinguere i relatori e di segnare «Sono io». La registrazione non lo richiede.";
+"speaker.prompt.download" = "Scarica";
+"speaker.prompt.later" = "Più tardi";
+"settings.fluid_audio.unsupported_group" = "Non supporta %@";
+"settings.transcription.other_methods" = "Altri metodi di trascrizione";

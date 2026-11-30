@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "Speaker tagging model";
 "settings.coach.speaker_model_not_installed" = "Not downloaded";
 "settings.coach.speaker_model_download" = "Download";
-"coach.speaker.download_hint" = "Download the speaker tagging model in Settings to mark \"This is me\"";
+"coach.speaker.download_hint" = "Touchez pour télécharger le modèle des intervenants. Il s’applique dès le prochain enregistrement et permet « C’est moi ».";
 
 "import_audio.button" = "Import Recording";
 "import_audio.error.unreadable" = "This audio file could not be read.";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"settings.group.recording_playback" = "Enregistrement et lecture";
+"settings.group.transcripts_models" = "Transcriptions et modèles";
+"settings.group.advanced" = "Avancé";
+"settings.meeting_coach_signed_out" = "Non connecté";
+"settings.speaker_labels.title" = "Étiquettes des intervenants";
+"settings.speaker_labels.live_header" = "Étiquettes en direct pendant l’enregistrement";
+"settings.speaker_labels.live_footer" = "Sépare les intervenants dans la transcription en direct et permet de marquer « C’est moi ». L’enregistrement n’en a pas besoin ; un nouveau téléchargement s’applique dès le prochain enregistrement.";
+"settings.speaker_labels.post_header" = "Après la réunion";
+"settings.speaker_labels.post_footer" = "Sépare les intervenants dans l’enregistrement sauvegardé, utilisé par le suivi du coach. C’est un autre modèle que celui du direct.";
+"settings.speaker_labels.engine" = "Moteur actuel";
+"speaker.status.not_installed" = "Non téléchargé";
+"speaker.status.downloading" = "Téléchargement %d %%";
+"speaker.status.installed" = "Installé";
+"speaker.status.failed" = "Échec du téléchargement";
+"speaker.size.unknown" = "Taille inconnue avant le téléchargement";
+"speaker.size.format" = "Taille : %@";
+"speaker.prompt.title" = "Télécharger le modèle des intervenants ?";
+"speaker.prompt.body" = "Permet à la transcription en direct de distinguer les intervenants et de marquer « C’est moi ». L’enregistrement n’en a pas besoin.";
+"speaker.prompt.download" = "Télécharger";
+"speaker.prompt.later" = "Plus tard";
+"settings.fluid_audio.unsupported_group" = "Ne prend pas en charge %@";
+"settings.transcription.other_methods" = "Autres méthodes de transcription";

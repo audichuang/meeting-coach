@@ -16,6 +16,24 @@ extension ModelDownloadController {
         streamingDiarizationBytes = installed ? streamingDiarizationSizeBytes() : 0
     }
 
+    /// The live speaker model as the user sees it: Settings, the list card and the recorder hint share this.
+    var streamingDiarizationStatus: SpeakerModelStatus {
+        SpeakerModelStatus(
+            isInstalled: isStreamingDiarizationReady,
+            isDownloading: FluidAudioModelPresentation.downloadSection(for: downloadingModel) == .coach,
+            fraction: downloadProgress?.fractionCompleted,
+            hasFailed: FluidAudioModelPresentation.downloadSection(for: failedModelSet) == .coach
+        )
+    }
+
+    /// One-tap download from the list card or the recorder hint: the tap is the consent,
+    /// so the dialog is skipped; the large-transfer policy still applies inside `download`.
+    func downloadStreamingDiarizationNow(settings: AppSettings) {
+        guard !isDownloading, !isStreamingDiarizationReady else { return }
+        error = nil
+        confirmStreamingDiarization(settings: settings)
+    }
+
     func requestStreamingDiarizationDownload() {
         guard !isDownloading, !isStreamingDiarizationReady else { return }
         error = nil

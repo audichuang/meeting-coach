@@ -40,6 +40,7 @@ final class AppSettings {
         static let coachAppleUserID = "settings.coachAppleUserID"
         static let coachAccountLabel = "settings.coachAccountLabel"
         static let coachSignInPromptShown = "settings.coachSignInPromptShown"
+        static let speakerModelPromptDismissed = "settings.speakerModelPromptDismissed"
         static let coachSignOutPending = AppSettings.coachSignOutPendingKey
         static let coachBudgetUSD = "settings.coachBudgetUSD"
         static let coachCooldownSeconds = "settings.coachCooldownSeconds"
@@ -197,6 +198,11 @@ final class AppSettings {
     /// The first-launch sign-in screen has been shown (signed in or skipped).
     var coachSignInPromptShown: Bool {
         didSet { defaults.set(coachSignInPromptShown, forKey: Keys.coachSignInPromptShown) }
+    }
+
+    /// The user chose "Later" on the one-time speaker model download card; it never returns.
+    var speakerModelPromptDismissed: Bool {
+        didSet { defaults.set(speakerModelPromptDismissed, forKey: Keys.speakerModelPromptDismissed) }
     }
 
     /// A coach sign-out could not delete the Worker token from the Keychain. While set,
@@ -715,6 +721,7 @@ final class AppSettings {
         coachAppleUserID = defaults.string(forKey: Keys.coachAppleUserID) ?? ""
         coachAccountLabel = defaults.string(forKey: Keys.coachAccountLabel) ?? ""
         coachSignInPromptShown = defaults.bool(forKey: Keys.coachSignInPromptShown)
+        speakerModelPromptDismissed = defaults.bool(forKey: Keys.speakerModelPromptDismissed)
         coachSignOutPending = defaults.bool(forKey: Keys.coachSignOutPending)
         coachBudgetUSD = (defaults.object(forKey: Keys.coachBudgetUSD) as? Double) ?? 10
         coachCooldownSeconds = (defaults.object(forKey: Keys.coachCooldownSeconds) as? Double) ?? 90

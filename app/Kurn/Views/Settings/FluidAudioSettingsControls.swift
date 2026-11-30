@@ -22,6 +22,16 @@ struct FluidAudioASRSettingsControls: View {
     @Environment(AppSettings.self) private var settings
     @Environment(ModelDownloadController.self) private var downloads
 
+    private func asrModelOption(_ model: FluidAudioASRModel) -> some View {
+        Text(verbatim: FluidAudioModelPresentation.modelLabel(name: model.displayName, approximateBytes: model.approximateBytes))
+            .tag(model)
+            .disabled(!FluidAudioModelPresentation.canSelectASRModel(
+                model,
+                language: settings.defaultLanguage,
+                isDownloading: downloads.isDownloading
+            ))
+    }
+
     var body: some View {
         Picker(
             NSLocalizedString("settings.fluid_audio.asr_model", comment: ""),
@@ -30,14 +40,16 @@ struct FluidAudioASRSettingsControls: View {
                 set: { downloads.selectFluidAudioASRModel($0, settings: settings) }
             )
         ) {
-            ForEach(FluidAudioASRModel.allCases) { model in
-                Text(verbatim: FluidAudioModelPresentation.modelLabel(name: model.displayName, approximateBytes: model.approximateBytes))
-                    .tag(model)
-                    .disabled(!FluidAudioModelPresentation.canSelectASRModel(
-                        model,
-                        language: settings.defaultLanguage,
-                        isDownloading: downloads.isDownloading
-                    ))
+            let groups = ASRModelGrouping.split(FluidAudioASRModel.allCases, language: settings.defaultLanguage)
+            ForEach(groups.supported) { asrModelOption($0) }
+            if !groups.unsupported.isEmpty {
+                // Kept listed (not dropped) so a saved selection stays visible.
+                Section(String(
+                    format: NSLocalizedString("settings.fluid_audio.unsupported_group", comment: "Heading for models that do not support the language"),
+                    settings.defaultLanguage.displayName
+                )) {
+                    ForEach(groups.unsupported) { asrModelOption($0) }
+                }
             }
         }
         .accessibilityIdentifier("settings.fluid_audio.asr_model")

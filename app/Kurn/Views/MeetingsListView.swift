@@ -40,6 +40,7 @@ struct MeetingsListView: View {
     @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
     /// The app-wide recording session the record button starts or re-opens.
     @Environment(RecordingSessionController.self) var recordingSession
+    @Environment(ModelDownloadController.self) private var downloads
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
     @Query private var folders: [Folder]
     @Query(sort: \SmartFolder.name) private var smartFolders: [SmartFolder]
@@ -214,6 +215,16 @@ struct MeetingsListView: View {
         List {
             dateChips
                 .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
+
+            if SpeakerModelPrompt.isVisible(
+                coachSignedIn: CoachSignIn.isSignedIn(settings: settings),
+                modelInstalled: downloads.isStreamingDiarizationReady,
+                dismissed: settings.speakerModelPromptDismissed,
+                isRecording: recordingSession.isActive
+            ) {
+                SpeakerModelPromptCard()
+                    .clearListRow(insets: EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+            }
 
             if filtered.isEmpty {
                 ContentUnavailableView(

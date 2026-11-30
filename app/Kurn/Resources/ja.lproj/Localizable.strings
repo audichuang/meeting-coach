@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "話者ラベルモデル";
 "settings.coach.speaker_model_not_installed" = "未ダウンロード";
 "settings.coach.speaker_model_download" = "ダウンロード";
-"coach.speaker.download_hint" = "設定で話者ラベルモデルをダウンロードすると「これは私」を設定できます";
+"coach.speaker.download_hint" = "タップして話者ラベルのモデルをダウンロード。次の録音から有効になり、「これは自分」を付けられます。";
 
 "import_audio.button" = "録音を読み込む";
 "import_audio.error.unreadable" = "このオーディオファイルを読み込めません。";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "字幕を表示";
 "coach.panel.swap_side" = "反対側に移動";
 "recorder.highlight.marked" = "%@ をマークしました。会議後に文字起こしで確認できます";
+"settings.group.recording_playback" = "録音と再生";
+"settings.group.transcripts_models" = "文字起こしとモデル";
+"settings.group.advanced" = "詳細設定";
+"settings.meeting_coach_signed_out" = "未サインイン";
+"settings.speaker_labels.title" = "話者ラベル";
+"settings.speaker_labels.live_header" = "録音中のリアルタイムラベル";
+"settings.speaker_labels.live_footer" = "リアルタイム文字起こしで話者を分け、「これは自分」を付けられるようにします。録音には不要で、新しくダウンロードしたモデルは次の録音から有効になります。";
+"settings.speaker_labels.post_header" = "会議後の話者識別";
+"settings.speaker_labels.post_footer" = "保存した録音で話者を分けます。コーチの会議後フォローアップが使います。リアルタイム用とは別のモデルです。";
+"settings.speaker_labels.engine" = "現在のエンジン";
+"speaker.status.not_installed" = "未ダウンロード";
+"speaker.status.downloading" = "ダウンロード中 %d%%";
+"speaker.status.installed" = "インストール済み";
+"speaker.status.failed" = "ダウンロード失敗";
+"speaker.size.unknown" = "ダウンロードするまで容量は不明";
+"speaker.size.format" = "サイズ：%@";
+"speaker.prompt.title" = "話者ラベルのモデルをダウンロードしますか？";
+"speaker.prompt.body" = "リアルタイム文字起こしで話者を区別し、「これは自分」を付けられるようになります。録音には不要です。";
+"speaker.prompt.download" = "ダウンロード";
+"speaker.prompt.later" = "あとで";
+"settings.fluid_audio.unsupported_group" = "%@に非対応";
+"settings.transcription.other_methods" = "その他の文字起こし方法";

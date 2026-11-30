@@ -679,7 +679,7 @@ struct MeetingCoachSelfMarkTests {
         #expect(notes.first?.strokeCount == 2)
     }
 
-    @Test func speakerModelInstalledStateDrivesCoachHintAndSettingsRow() async throws {
+    @Test func speakerModelInstalledStateDrivesCoachHint() async throws {
         // 1. Presentation of the hint above the live transcript.
         let hintWhenMissing = MeetingCoachSpeakerHintPresentation.hintText(
             isModelInstalled: false,
@@ -689,39 +689,9 @@ struct MeetingCoachSelfMarkTests {
         #expect(MeetingCoachSpeakerHintPresentation.hintText(isModelInstalled: true, hasLabeledSegments: false) == nil)
         #expect(MeetingCoachSpeakerHintPresentation.hintText(isModelInstalled: false, hasLabeledSegments: true) == nil)
 
-        // 2. Presentation of the Settings row across not-installed, downloading, and installed states.
-        let notInstalledRow = MeetingCoachSpeakerModelRowPresentation(
-            isInstalled: false,
-            installedBytes: 0,
-            isDownloadingThis: false,
-            isAnyDownloading: false
-        )
-        #expect(notInstalledRow.title == NSLocalizedString("settings.coach.speaker_model", comment: ""))
-        #expect(notInstalledRow.detailText == NSLocalizedString("settings.coach.speaker_model_not_installed", comment: ""))
-        #expect(notInstalledRow.showsDownloadButton && notInstalledRow.isDownloadEnabled)
-        #expect(!notInstalledRow.showsProgress && !notInstalledRow.showsDeleteButton)
-
-        let downloadingRow = MeetingCoachSpeakerModelRowPresentation(
-            isInstalled: false,
-            installedBytes: 0,
-            isDownloadingThis: true,
-            isAnyDownloading: true
-        )
-        #expect(!downloadingRow.showsDownloadButton && !downloadingRow.showsDeleteButton)
-        #expect(downloadingRow.showsProgress)
-
         let installedBytes: Int64 = 28_500_000
-        let installedRow = MeetingCoachSpeakerModelRowPresentation(
-            isInstalled: true,
-            installedBytes: installedBytes,
-            isDownloadingThis: false,
-            isAnyDownloading: false
-        )
-        #expect(installedRow.detailText == AudioFileStore.formattedSize(installedBytes))
-        #expect(!installedRow.showsDownloadButton && !installedRow.showsProgress)
-        #expect(installedRow.showsDeleteButton && installedRow.isDeleteEnabled)
 
-        // 3. ModelDownloadController + MeetingCoachSession react to download and delete.
+        // 2. ModelDownloadController + MeetingCoachSession react to download and delete.
         let suiteName = "MeetingCoachSelfMarkTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defaults.removePersistentDomain(forName: suiteName)

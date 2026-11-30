@@ -53,7 +53,7 @@ class FlowUITestCase: XCTestCase {
         // The hub is a lazy `Form`: a row below the fold is not in the
         // hierarchy at all until scrolled to, so wait for the hub itself, then
         // swipe until the row materializes.
-        XCTAssertTrue(app.buttons["settings.link.providers"].waitForExistence(timeout: 10), "Settings hub missing")
+        XCTAssertTrue(app.buttons["settings.link.coach"].waitForExistence(timeout: 10), "Settings hub missing")
         let row = app.buttons[identifier]
         for _ in 0..<6 where !row.exists {
             app.swipeUp()

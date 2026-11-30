@@ -1161,7 +1161,7 @@
 "settings.coach.speaker_model" = "Speaker tagging model";
 "settings.coach.speaker_model_not_installed" = "Not downloaded";
 "settings.coach.speaker_model_download" = "Download";
-"coach.speaker.download_hint" = "Download the speaker tagging model in Settings to mark \"This is me\"";
+"coach.speaker.download_hint" = "点此下载讲者标记模型，下一次录音起即可标记“这是我”。";
 
 "import_audio.button" = "Import Recording";
 "import_audio.error.unreadable" = "This audio file could not be read.";
@@ -1178,3 +1178,25 @@
 "coach.transcript.show" = "显示字幕";
 "coach.panel.swap_side" = "字幕栏换到另一边";
 "recorder.highlight.marked" = "已标记 %@ 的重点，会后在逐字稿中可见";
+"settings.group.recording_playback" = "录音与播放";
+"settings.group.transcripts_models" = "逐字稿与模型";
+"settings.group.advanced" = "高级";
+"settings.meeting_coach_signed_out" = "未登录";
+"settings.speaker_labels.title" = "讲者标记";
+"settings.speaker_labels.live_header" = "录音中的实时标记";
+"settings.speaker_labels.live_footer" = "让实时逐字稿区分不同讲者，并可标记“这是我”。录音不需要它；新下载的模型从下一次录音起生效。";
+"settings.speaker_labels.post_header" = "会议后的讲者识别";
+"settings.speaker_labels.post_footer" = "为已保存的录音区分讲者，教练会后整理会用到。这和实时标记是不同的模型。";
+"settings.speaker_labels.engine" = "当前引擎";
+"speaker.status.not_installed" = "未下载";
+"speaker.status.downloading" = "下载中 %d%%";
+"speaker.status.installed" = "已安装";
+"speaker.status.failed" = "下载失败";
+"speaker.size.unknown" = "下载前不知道大小";
+"speaker.size.format" = "大小：%@";
+"speaker.prompt.title" = "下载讲者标记模型？";
+"speaker.prompt.body" = "让实时逐字稿区分不同讲者，并可标记“这是我”。录音不需要它。";
+"speaker.prompt.download" = "下载";
+"speaker.prompt.later" = "稍后";
+"settings.fluid_audio.unsupported_group" = "不支持%@";
+"settings.transcription.other_methods" = "其他转写方式";

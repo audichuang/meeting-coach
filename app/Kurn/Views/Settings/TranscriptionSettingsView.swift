@@ -46,6 +46,7 @@ struct TranscriptionSettingsView: View {
             networkTransferSection
             pipelineSection
             correctionSection
+            LiveTranscriptionSettingsSection(headerKey: "settings.transcription.other_methods")
         }
         .navigationTitle(NSLocalizedString("settings.transcription", comment: "Transcription"))
         .modelDownloadAlerts(downloads, settings: settings)
