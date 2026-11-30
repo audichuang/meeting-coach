@@ -38,6 +38,33 @@ extension MeetingDetailView {
             .reduce(0) { $0 + $1.duration }
     }
 
+    /// Citation tap in the Chat tab: switch to the transcript and seek the
+    /// source recording to the cited moment (converting the absolute meeting
+    /// timestamp back to recording-relative time).
+    func jumpToCitation(_ hit: SemanticSearchService.Hit) {
+        guard let recording = sortedRecordings.first(where: { $0.id == hit.recordingID }) else { return }
+        jump(to: recording, at: max(0, hit.start - startOffset(of: recording)))
+    }
+
+    /// Shows the transcript at `time` (recording-relative) and plays from there.
+    func jump(to recording: Recording, at time: TimeInterval) {
+        tab = .transcript
+        transcriptScrollTarget = recording.transcript?.segments.segmentID(at: time)
+        seek(recording, to: time)
+    }
+
+    /// Tap on a `[mm:ss]` cited in a full-context answer: find the recording
+    /// whose span contains that absolute meeting time and seek into it.
+    func jumpToTime(_ absolute: TimeInterval) {
+        for recording in sortedRecordings {
+            let offset = startOffset(of: recording)
+            if absolute >= offset && absolute <= offset + recording.duration {
+                jump(to: recording, at: max(0, absolute - offset))
+                return
+            }
+        }
+    }
+
     /// The summary currently shown in the Summary tab — used both for
     /// rendering and for export, so the two can never disagree.
     var selectedSummary: Summary? {

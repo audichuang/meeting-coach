@@ -103,9 +103,9 @@ struct MeetingDetailView: View {
             }
         )
     }
-    @State private var tab: Tab = .recordings
+    @State var tab: Tab = .recordings
     /// Segment a citation jump asked for; the transcript tab scrolls to it once it exists.
-    @State private var transcriptScrollTarget: UUID?
+    @State var transcriptScrollTarget: UUID?
 
     /// Drives the full-screen photo viewer from the Recordings tab's photo
     /// strip — shown there independently of the Transcript tab's inline
@@ -398,33 +398,6 @@ struct MeetingDetailView: View {
             }
         case .chat:
             MeetingChatView(meeting: meeting, onJump: jumpToCitation, onJumpToTime: jumpToTime)
-        }
-    }
-
-    /// Citation tap in the Chat tab: switch to the transcript and seek the
-    /// source recording to the cited moment (converting the absolute meeting
-    /// timestamp back to recording-relative time).
-    private func jumpToCitation(_ hit: SemanticSearchService.Hit) {
-        guard let recording = sortedRecordings.first(where: { $0.id == hit.recordingID }) else { return }
-        jump(to: recording, at: max(0, hit.start - startOffset(of: recording)))
-    }
-
-    /// Shows the transcript at `time` (recording-relative) and plays from there.
-    private func jump(to recording: Recording, at time: TimeInterval) {
-        tab = .transcript
-        transcriptScrollTarget = recording.transcript?.segments.segmentID(at: time)
-        seek(recording, to: time)
-    }
-
-    /// Tap on a `[mm:ss]` cited in a full-context answer: find the recording
-    /// whose span contains that absolute meeting time and seek into it.
-    private func jumpToTime(_ absolute: TimeInterval) {
-        for recording in sortedRecordings {
-            let offset = startOffset(of: recording)
-            if absolute >= offset && absolute <= offset + recording.duration {
-                jump(to: recording, at: max(0, absolute - offset))
-                return
-            }
         }
     }
 
