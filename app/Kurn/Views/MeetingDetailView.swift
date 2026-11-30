@@ -184,7 +184,8 @@ struct MeetingDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
         .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
-        .onDisappear { player.stop() }        .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
+        .onDisappear { player.stop() }
+        .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
         .errorAlert(Binding(get: { enhancement.error }, set: { enhancement.error = $0 }))
         .sheet(isPresented: $showingEdit) {
             NavigationStack { MeetingFormView(meeting: meeting) }

@@ -660,6 +660,85 @@ struct MeetingCoachFollowUpTests {
         for launch in launches { await awaitAllSummaries(launch) }
     }
 
+    @Test func deletingARecordingRerunsTheRunningCoachRecapOnTheTranscriptsLeft() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
+        let summaries = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
+        let library = MeetingLibrary(
+            context: context,
+            onRecordingsDeleted: { _, meetingIDs in summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs) }
+        )
+        let meeting = Meeting(title: "Two segments")
+        context.insert(meeting)
+        let removed = Recording(meeting: meeting, fileName: "removed.m4a", duration: 30, transcriptionStatus: .done)
+        let kept = Recording(meeting: meeting, fileName: "kept.m4a", duration: 30, transcriptionStatus: .done)
+        context.insert(removed)
+        context.insert(kept)
+        insertTranscript("removed segment", on: removed, in: context)
+        insertTranscript("kept segment", on: kept, in: context)
+        context.insert(CoachRecord(meeting: meeting, recordingID: kept.id, userName: "Tester"))
+        try context.save()
+
+        let gated = GatedSummaryLLM()
+        MeetingCoachFollowUp.finishAfterTranscript(
+            meeting: meeting, recording: kept, summaries: summaries, resolveSummaryProvider: { _, _ in gated }
+        )
+        for _ in 0..<2_000 where gated.callCount == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        try library.deleteRecording(removed)
+        await awaitAllSummaries(summaries)
+
+        #expect(gated.callCount == 2)
+        #expect(meeting.summaries.count == 1)
+        #expect(summaries.pendingCoachSummaryMeetingIDs.isEmpty)
+    }
+
+    @Test func deletingARecordingKeepsAQueuedCoachRecap() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
+        let summaries = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
+        let library = MeetingLibrary(
+            context: context,
+            onRecordingsDeleted: { _, meetingIDs in summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs) }
+        )
+        let busy = Meeting(title: "Busy")
+        context.insert(busy)
+        let busyRecording = Recording(meeting: busy, fileName: "busy.m4a", duration: 30, transcriptionStatus: .done)
+        context.insert(busyRecording)
+        insertTranscript("busy transcript", on: busyRecording, in: context)
+        let meeting = Meeting(title: "Queued")
+        context.insert(meeting)
+        let removed = Recording(meeting: meeting, fileName: "removed.m4a", duration: 30, transcriptionStatus: .done)
+        let kept = Recording(meeting: meeting, fileName: "kept.m4a", duration: 30, transcriptionStatus: .done)
+        context.insert(removed)
+        context.insert(kept)
+        insertTranscript("removed segment", on: removed, in: context)
+        insertTranscript("kept segment", on: kept, in: context)
+        try context.save()
+
+        let gated = GatedSummaryLLM()
+        summaries.startSummary(for: busy, provider: .openAI, model: "gpt-4o", template: .general, resolveProvider: { _, _ in gated })
+        for _ in 0..<2_000 where gated.callCount == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        let coachLLM = ScriptedLLMProvider(provider: .meetingCoach)
+        MeetingCoachFollowUp.finishAfterTranscript(
+            meeting: meeting, recording: kept, summaries: summaries, resolveSummaryProvider: { _, _ in coachLLM }
+        )
+
+        try library.deleteRecording(removed)
+        gated.release()
+        await awaitAllSummaries(summaries)
+
+        #expect(coachLLM.summarizeCalls.count == 1)
+        #expect(coachLLM.summarizeCalls.first?.userPrompt.contains("removed segment") == false)
+        #expect(meeting.summaries.count == 1)
+    }
+
     @Test func resumeForgetsRecapsWhoseMeetingIsGone() throws {
         let container = TestModelContainer.make()
         let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))

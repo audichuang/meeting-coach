@@ -190,6 +190,34 @@ struct OpenAILiveTranscriberTests {
         await engine.cleanup()
     }
 
+    @Test func droppedAudioRightAfterACommitStillStartsTheNextSegmentAfterTheGap() async throws {
+        let socket = FakeRealtimeSocket()
+        let log = EventLog()
+        let engine = OpenAILiveTranscriber(makeSocket: { socket }, onEvent: { log.add($0) })
+        try await engine.loadModels()
+        socket.serverSends(#"{"type":"session.created","session":{"expires_at":1}}"#)
+        await waitUntil { log.all.contains(.connection(.live)) }
+
+        // 0.05 s is under the 100 ms a commit needs, so the window cannot be closed normally.
+        try await engine.appendAudio(buffer(seconds: 0.05))
+        try await engine.processBufferedAudio()
+        await engine.skipAudio(frames: 3 * 24_000)
+        #expect(log.gaps == [LiveTranscriptGap(start: 0.05, end: 3.05)])
+
+        try await engine.appendAudio(buffer(seconds: 20))
+        try await engine.processBufferedAudio()
+        await waitUntil { socket.sent.contains(#"{"type":"input_audio_buffer.commit"}"#) }
+        socket.serverSends(#"{"type":"input_audio_buffer.committed","item_id":"i1"}"#)
+        socket.serverSends(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"i1","transcript":"後"}"#)
+        await waitUntil { log.all.contains { if case .final = $0 { return true }; return false } }
+        let first = log.all.compactMap { event -> LiveTranscriptSegment? in
+            if case .final(let segment) = event { return segment }
+            return nil
+        }.first
+        #expect(first?.start == 3.05)
+        await engine.cleanup()
+    }
+
     @Test func audioQueuesWhileTheSocketIsStillOpeningAndAFailedOpenReconnects() async throws {
         let socket = FakeRealtimeSocket()
         let attempts = NSLock()

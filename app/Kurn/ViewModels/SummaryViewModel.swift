@@ -79,6 +79,8 @@ final class SummaryViewModel {
         let resolveProvider: ProviderFactory.LLMResolver?
     }
     private var pendingCoachSummaries: [QueuedCoachSummary] = []
+    /// The coach recap now running, so a recording delete can put it back in the queue.
+    private var activeCoachSummary: QueuedCoachSummary?
     /// Meeting ids of coach recaps queued or running, kept on disk so a recap the
     /// process died before finishing is started again at launch
     /// (`MeetingCoachFollowUp.resumePendingSummaries`). Ids only, no meeting content.
@@ -149,16 +151,6 @@ final class SummaryViewModel {
         resolveProvider: ProviderFactory.LLMResolver? = nil
     ) {
         rememberPendingCoachSummary(meeting.id)
-        guard isSummarizing else {
-            beginSummary(
-                for: meeting,
-                provider: provider,
-                model: model,
-                template: template,
-                resolveProvider: resolveProvider
-            )
-            return
-        }
         let queued = QueuedCoachSummary(
             meetingID: meeting.id,
             provider: provider,
@@ -166,6 +158,17 @@ final class SummaryViewModel {
             template: template,
             resolveProvider: resolveProvider
         )
+        guard isSummarizing else {
+            beginSummary(
+                for: meeting,
+                provider: provider,
+                model: model,
+                template: template,
+                resolveProvider: resolveProvider,
+                coachRequest: queued
+            )
+            return
+        }
         if let index = pendingCoachSummaries.firstIndex(where: { $0.meetingID == meeting.id }) {
             pendingCoachSummaries[index] = queued
         } else {
@@ -178,11 +181,13 @@ final class SummaryViewModel {
         provider: AIProvider,
         model: String,
         template: SummaryTemplate,
-        resolveProvider: ProviderFactory.LLMResolver?
+        resolveProvider: ProviderFactory.LLMResolver?,
+        coachRequest: QueuedCoachSummary? = nil
     ) {
         isSummarizing = true
         isCancellingSummary = false
         activeSummaryMeetingID = meeting.id
+        activeCoachSummary = coachRequest
         summaryProgress = nil
         resetSummaryDraft()
         summaryRequestStartedAt = Date()
@@ -206,7 +211,8 @@ final class SummaryViewModel {
                 provider: next.provider,
                 model: next.model,
                 template: next.template,
-                resolveProvider: next.resolveProvider
+                resolveProvider: next.resolveProvider,
+                coachRequest: next
             )
             return
         }
@@ -230,6 +236,19 @@ final class SummaryViewModel {
         if let activeTranslationID = activeTranslationMeetingID, meetingIDs.contains(activeTranslationID) {
             cancelTranslateSummary()
         }
+    }
+
+    /// A recording of these meetings was deleted. A summary already running may have read its
+    /// transcript, so it stops; a coach recap goes back to the front of the queue to rerun on
+    /// the transcripts left, and queued recaps stay (they read transcripts only when they start).
+    func restartSummaries(afterRecordingDeletedIn meetingIDs: Set<UUID>) {
+        guard let activeID = activeSummaryMeetingID, meetingIDs.contains(activeID) else { return }
+        if let coach = activeCoachSummary,
+           existingMeeting(id: activeID)?.hasAnyTranscript == true,
+           !pendingCoachSummaries.contains(where: { $0.meetingID == activeID }) {
+            pendingCoachSummaries.insert(coach, at: 0)
+        }
+        cancelSummary()
     }
 
     /// Cancels every running and queued summary or translation (e.g. Delete All Data).
@@ -302,6 +321,7 @@ final class SummaryViewModel {
             isSummarizing = false
             isCancellingSummary = false
             activeSummaryMeetingID = nil
+            activeCoachSummary = nil
             summaryProgress = nil
             resetSummaryDraft()
             summaryTask = nil

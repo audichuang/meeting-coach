@@ -219,6 +219,10 @@ actor OpenAILiveTranscriber: StreamingAsrManager, LiveAudioDropReporting {
         if !pending.isEmpty { send(pending); pending.removeAll() }
         if let connection, connection.isLive, tracker.commit() {
             connection.outbox.yield(#"{"type":"input_audio_buffer.commit"}"#)
+        } else {
+            // Too little audio to commit, or no live session yet: end the window here anyway,
+            // or the next segment's time range would stretch across the dropped span.
+            _ = tracker.abandonWindow()
         }
         let start = tracker.now
         tracker.dropped(frames)

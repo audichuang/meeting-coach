@@ -114,8 +114,7 @@ final class AppComposition {
             },
             onRecordingsDeleted: { recordingIDs, meetingIDs in
                 transcription.cancelWork(forDeletedRecordings: recordingIDs)
-                // A summary already reading the deleted recording's transcript would keep its content.
-                summaries.cancelSummaries(for: meetingIDs)
+                summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs)
             }
         )
         return AppEnvironment(
