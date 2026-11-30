@@ -59,8 +59,26 @@ final class AVFoundationCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
         Task { try? await AudioSessionActivation.setActive(true) }
     }
 
+    func activateSessionForResume() async -> Bool {
+        do {
+            try await CaptureAudioSession.activate(AVAudioSession.sharedInstance())
+            return true
+        } catch {
+            AppLog.recorder.atError.error("activateSessionForResume: failed code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
+            return false
+        }
+    }
+
     func deactivateSession() {
         Task { await AudioRecorderEngineSupport.deactivateSession() }
+    }
+
+    func setPrefersNoInterruptionsFromSystemAlerts(_ prefers: Bool) {
+        do {
+            try AVAudioSession.sharedInstance().setPrefersNoInterruptionsFromSystemAlerts(prefers)
+        } catch {
+            AppLog.recorder.atError.error("setPrefersNoInterruptionsFromSystemAlerts(\(prefers, privacy: .public)): failed code=\(error.publicLogCode, privacy: .public)")
+        }
     }
 
     func openOutputFile(at url: URL, bitRate: Int) throws -> any AudioFileWriting {
@@ -97,11 +115,31 @@ final class AVFoundationCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
 
     private func registerNotifications() {
         let center = NotificationCenter.default
-        observers.append(center.addObserver(
-            forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
-        ) { [weak self] note in
-            self?.handleInterruption(note)
-        })
+        if #available(iOS 27, *) {
+            // iOS 27 deprecates `interruptionNotification` for this pair. Only one
+            // set is observed: a second `interruptionBegan` while already paused
+            // would make the recorder forget it was recording and never resume.
+            observers.append(center.addObserver(
+                forName: AVAudioSession.didBecomeInactiveNotification, object: nil, queue: nil
+            ) { [weak self] note in
+                let context = note.userInfo?[AVAudioSession.deactivationContextKey] as? AVAudioSession.DeactivationContext
+                AppLog.recorder.atNotice.notice("handleDidBecomeInactive: source=\(context.map { String(describing: $0.source.rawValue) } ?? "nil", privacy: .public)")
+                if let event = AudioCaptureEvent.deactivation(source: context?.source) { self?.emit(event) }
+            })
+            observers.append(center.addObserver(
+                forName: AVAudioSession.resumptionRecommendationNotification, object: nil, queue: nil
+            ) { [weak self] note in
+                let context = note.userInfo?[AVAudioSession.resumptionContextKey] as? AVAudioSession.ResumptionContext
+                AppLog.recorder.atNotice.notice("handleResumptionRecommendation: recommendation=\(context.map { String(describing: $0.recommendation.rawValue) } ?? "nil", privacy: .public)")
+                if let event = AudioCaptureEvent.resumption(recommendation: context?.recommendation) { self?.emit(event) }
+            })
+        } else {
+            observers.append(center.addObserver(
+                forName: AVAudioSession.interruptionNotification, object: nil, queue: nil
+            ) { [weak self] note in
+                self?.handleInterruption(note)
+            })
+        }
         observers.append(center.addObserver(
             forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
         ) { [weak self] note in

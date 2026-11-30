@@ -59,7 +59,8 @@ struct AudioRecorderServiceCaptureTests {
         #expect(harness.engine.isTapInstalled)
         #expect(harness.sink.openCount == 1)
         #expect(harness.engine.calls == [
-            .configureSession, .disableVoiceProcessing, .openOutputFile, .installTap, .prepare, .start
+            .configureSession, .prefersNoInterruptionsFromSystemAlerts(true),
+            .disableVoiceProcessing, .openOutputFile, .installTap, .prepare, .start
         ])
         #expect(transitions.values == [.recording])
         #expect(harness.recorder.captureFailure == nil)
@@ -274,10 +275,84 @@ struct AudioRecorderServiceCaptureTests {
         harness.recorder.handleCaptureEvent(.interruptionBegan)
         harness.engine.stopBehindTheRecordersBack()
         harness.recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        await harness.recorder.interruptionResumeTask?.value
 
         #expect(harness.recorder.state == .recording)
         #expect(harness.engine.isRunning)
         #expect(harness.engine.count(.reactivateSession) >= 1)
+    }
+
+    @Test func interruptionResumeStartsTheEngineOnlyAfterTheSessionReactivates() async throws {
+        let harness = Harness()
+        defer { harness.cleanUp() }
+        try await harness.start()
+        harness.recorder.handleCaptureEvent(.interruptionBegan)
+        harness.engine.stopBehindTheRecordersBack()
+        harness.engine.holdActivation()
+
+        harness.recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        for _ in 0..<10 { await Task.yield() }
+        #expect(harness.engine.count(.start) == 1)
+        #expect(harness.recorder.state == .paused)
+
+        harness.engine.releaseActivation()
+        await harness.recorder.interruptionResumeTask?.value
+
+        #expect(harness.engine.count(.start) == 2)
+        #expect(harness.recorder.state == .recording)
+        #expect(harness.recorder.lastResumeOutcome == .autoResumed)
+    }
+
+    @Test func failedReactivationAfterAnInterruptionStaysPausedAndReportsIt() async throws {
+        let harness = Harness()
+        defer { harness.cleanUp() }
+        try await harness.start()
+        var outcomes: [AudioRecorderResumeOutcome] = []
+        harness.recorder.onResumeAttempted = { outcomes.append($0) }
+        harness.recorder.handleCaptureEvent(.interruptionBegan)
+        harness.engine.stopBehindTheRecordersBack()
+        harness.engine.failNextActivations(1)
+
+        harness.recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        await harness.recorder.interruptionResumeTask?.value
+
+        #expect(harness.recorder.state == .paused)
+        #expect(harness.recorder.pauseReason == .audioInterruption)
+        #expect(harness.engine.count(.start) == 1)
+        #expect(outcomes == [.autoResumeFailed])
+    }
+
+    @Test func aUserPauseDuringReactivationIsNotOverriddenByTheAutoResume() async throws {
+        let harness = Harness()
+        defer { harness.cleanUp() }
+        try await harness.start()
+        harness.recorder.handleCaptureEvent(.interruptionBegan)
+        harness.engine.stopBehindTheRecordersBack()
+        harness.engine.holdActivation()
+        harness.recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+
+        harness.recorder.resume()
+        harness.recorder.pause(reason: .userToggle)
+        harness.engine.releaseActivation()
+        await harness.recorder.interruptionResumeTask?.value
+
+        #expect(harness.recorder.state == .paused)
+        #expect(harness.recorder.pauseReason == .userToggle)
+        #expect(harness.recorder.lastResumeOutcome == nil)
+    }
+
+    @Test func recordingPrefersNoSystemAlertInterruptionsUntilItEnds() async throws {
+        let harness = Harness()
+        defer { harness.cleanUp() }
+        try await harness.start()
+        #expect(harness.engine.calls.contains(.prefersNoInterruptionsFromSystemAlerts(true)))
+        #expect(!harness.engine.calls.contains(.prefersNoInterruptionsFromSystemAlerts(false)))
+
+        _ = harness.recorder.stop()
+
+        #expect(Array(harness.engine.calls.suffix(2)) == [
+            .prefersNoInterruptionsFromSystemAlerts(false), .deactivateSession
+        ])
     }
 
     @Test func interruptionWhilePausedByTheUserDoesNotResumeOnItsOwn() async throws {

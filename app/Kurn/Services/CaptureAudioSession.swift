@@ -61,7 +61,7 @@ enum CaptureAudioSession {
 
     /// Activate the session, retrying through a Bluetooth profile switch
     /// (`SessionActivationRetry`).
-    private static func activate(_ session: AVAudioSession) async throws {
+    static func activate(_ session: AVAudioSession) async throws {
         try await SessionActivationRetry.run {
             try session.setActive(true)
         } onRetry: { attempt, error in

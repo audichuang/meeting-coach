@@ -1203,6 +1203,8 @@
 "chat.index_pending.subtitle" = "Your transcript is ready, but the search index for it has not been built yet.";
 "chat.index_pending.action" = "Build index";
 "recorder.notification.interrupted" = "Recording paused: audio was interrupted. Tap to return to Meeting Coach and resume.";
+"recorder.live_activity.alert.title" = "Recording paused";
+"recorder.live_activity.alert.body" = "Audio was interrupted. Return to Meeting Coach to resume.";
 "recorder.banner.interrupted_at" = "Recording interrupted at %@ — paused";
 "recorder.banner.interrupted" = "Recording interrupted — paused";
 "recorder.banner.route_lost_at" = "Recording paused at %@: audio input changed";

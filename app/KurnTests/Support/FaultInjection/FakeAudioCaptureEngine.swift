@@ -17,6 +17,7 @@ final class FakeAudioCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
         case configureSession
         case reactivateSession
         case deactivateSession
+        case prefersNoInterruptionsFromSystemAlerts(Bool)
         case openOutputFile
         case installTap
         case removeTap
@@ -37,6 +38,9 @@ final class FakeAudioCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
     private var tapInstalled = false
     private var sessionFailure: Error?
     private var startFailures = 0
+    private var activationFailures = 0
+    private var holdingActivation = false
+    private var activationGate: CheckedContinuation<Void, Never>?
     private var eventHandler: (@Sendable (AudioCaptureEvent) -> Void)?
     private var recordedCalls: [Call] = []
 
@@ -59,6 +63,25 @@ final class FakeAudioCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
     /// The next `count` calls to `start()` throw.
     func failNextStarts(_ count: Int) {
         lock.withLock { startFailures = count }
+    }
+
+    /// The next `count` calls to `activateSessionForResume()` report failure.
+    func failNextActivations(_ count: Int) {
+        lock.withLock { activationFailures = count }
+    }
+
+    /// Make `activateSessionForResume()` suspend until `releaseActivation()`.
+    func holdActivation() {
+        lock.withLock { holdingActivation = true }
+    }
+
+    func releaseActivation() {
+        let gate = lock.withLock {
+            holdingActivation = false
+            defer { activationGate = nil }
+            return activationGate
+        }
+        gate?.resume()
     }
 
     /// Replace the format sequence, e.g. after a route change.
@@ -146,8 +169,36 @@ final class FakeAudioCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
         lock.withLock { recordedCalls.append(.reactivateSession) }
     }
 
+    func activateSessionForResume() async -> Bool {
+        let hold = lock.withLock {
+            recordedCalls.append(.reactivateSession)
+            return holdingActivation
+        }
+        if hold {
+            await withCheckedContinuation { continuation in
+                let alreadyReleased = lock.withLock {
+                    if holdingActivation {
+                        activationGate = continuation
+                        return false
+                    }
+                    return true
+                }
+                if alreadyReleased { continuation.resume() }
+            }
+        }
+        return lock.withLock {
+            guard activationFailures > 0 else { return true }
+            activationFailures -= 1
+            return false
+        }
+    }
+
     func deactivateSession() {
         lock.withLock { recordedCalls.append(.deactivateSession) }
+    }
+
+    func setPrefersNoInterruptionsFromSystemAlerts(_ prefers: Bool) {
+        lock.withLock { recordedCalls.append(.prefersNoInterruptionsFromSystemAlerts(prefers)) }
     }
 
     func openOutputFile(at url: URL, bitRate: Int) throws -> any AudioFileWriting {

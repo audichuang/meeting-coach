@@ -100,11 +100,32 @@ final class LockScreenRecordingController {
         }
     }
 
-    func update(state: AudioRecorderService.State, elapsed: TimeInterval, highlightCount: Int) {
+    func update(
+        state: AudioRecorderService.State,
+        elapsed: TimeInterval,
+        highlightCount: Int,
+        pauseReason: AudioRecorderPauseReason? = nil
+    ) {
         guard isActive else { return }
         let staleDate = RecordingSurfacePayloads.activityStaleDate(for: state)
-        pushUpdate(state: state, elapsed: elapsed, highlightCount: highlightCount, staleDate: staleDate)
+        let alert = Self.shouldAlert(state: state, pauseReason: pauseReason) ? Self.interruptionAlert : nil
+        pushUpdate(state: state, elapsed: elapsed, highlightCount: highlightCount, staleDate: staleDate, alert: alert)
     }
+
+    /// An involuntary pause re-presents the activity as a banner on devices
+    /// without a Dynamic Island (iPad), where it is otherwise only on the Lock
+    /// Screen; the user's own pause stays quiet.
+    nonisolated static func shouldAlert(state: AudioRecorderService.State, pauseReason: AudioRecorderPauseReason?) -> Bool {
+        state == .paused && pauseReason?.isInvoluntary == true
+    }
+
+    // No meeting title: the banner can show on a locked or shared screen.
+    // ActivityKit has no silent `AlertSound`, so this uses the default one.
+    private static let interruptionAlert = AlertConfiguration(
+        title: "recorder.live_activity.alert.title",
+        body: "recorder.live_activity.alert.body",
+        sound: .default
+    )
 
     /// Updates highlight metadata without extending the existing freshness deadline.
     func updateHighlightCount(state: AudioRecorderService.State, elapsed: TimeInterval, highlightCount: Int) {
@@ -161,7 +182,8 @@ final class LockScreenRecordingController {
         state: AudioRecorderService.State,
         elapsed: TimeInterval,
         highlightCount: Int,
-        staleDate: Date?
+        staleDate: Date?,
+        alert: AlertConfiguration? = nil
     ) {
         self.state = state
         self.elapsed = elapsed
@@ -179,7 +201,11 @@ final class LockScreenRecordingController {
 
         ActivityUpdateChain.shared.enqueue { [weak self] in
             guard let self, self.runID == id, self.updateSequence.shouldApply(ticket) else { return }
-            if let sink = self.applyUpdate { await sink(content) } else { await self.activity?.update(content) }
+            if let sink = self.applyUpdate {
+                await sink(content)
+            } else {
+                await self.activity?.update(content, alertConfiguration: alert)
+            }
         }
     }
 

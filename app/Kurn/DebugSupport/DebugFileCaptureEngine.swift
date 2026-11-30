@@ -53,7 +53,9 @@ final class DebugFileCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
 
     func configureSession(pickup: MicPickup, forceBuiltIn: Bool, preferredInputUID: String?) async throws {}
     func reactivateSession() {}
+    func activateSessionForResume() async -> Bool { true }
     func deactivateSession() {}
+    func setPrefersNoInterruptionsFromSystemAlerts(_ prefers: Bool) {}
 
     func openOutputFile(at url: URL, bitRate: Int) throws -> any AudioFileWriting {
         try CaptureOutputFile.openJournaled(at: url, bitRate: bitRate)

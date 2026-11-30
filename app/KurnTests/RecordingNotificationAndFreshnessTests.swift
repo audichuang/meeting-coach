@@ -193,6 +193,19 @@ struct RecordingNotificationAndFreshnessTests {
         }
     }
 
+    @Test func liveActivityAlertsOnlyForAnInvoluntaryPause() {
+        let involuntary: [AudioRecorderPauseReason] = [
+            .audioInterruption, .routeChanged, .captureStalled, .sinkFailure, .engineRecoveryFailed, .engineRestartFailed
+        ]
+        for reason in involuntary {
+            #expect(LockScreenRecordingController.shouldAlert(state: .paused, pauseReason: reason), "\(reason.rawValue)")
+        }
+        #expect(!LockScreenRecordingController.shouldAlert(state: .paused, pauseReason: .userToggle))
+        #expect(!LockScreenRecordingController.shouldAlert(state: .paused, pauseReason: nil))
+        #expect(!LockScreenRecordingController.shouldAlert(state: .recording, pauseReason: nil))
+        #expect(!LockScreenRecordingController.shouldAlert(state: .idle, pauseReason: .audioInterruption))
+    }
+
     @Test func failedResumeAfterUserPauseNotifiesInBackgroundAndReturningToForegroundRemovesIt() {
         var policy = RecordingNotificationPolicy()
         guard case .post = policy.evaluate(

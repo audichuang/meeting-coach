@@ -1203,6 +1203,8 @@
 "chat.index_pending.subtitle" = "逐字稿已備妥，但還沒建立搜尋索引。";
 "chat.index_pending.action" = "建立索引";
 "recorder.notification.interrupted" = "錄音已暫停：音訊被中斷。點這裡回到 Meeting Coach 繼續錄音。";
+"recorder.live_activity.alert.title" = "錄音已暫停";
+"recorder.live_activity.alert.body" = "音訊被中斷。回到 Meeting Coach 繼續錄音。";
 "recorder.banner.interrupted_at" = "錄音在 %@ 被中斷，已暫停";
 "recorder.banner.interrupted" = "錄音被中斷，已暫停";
 "recorder.banner.route_lost_at" = "錄音在 %@ 因音訊裝置變更而暫停";

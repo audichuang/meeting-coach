@@ -121,6 +121,9 @@ final class AudioRecorderService: NSObject {
     /// Whether the user was recording when an interruption began, so we can
     /// decide whether to auto-resume when it ends.
     private var wasRecordingBeforeInterruption = false
+    /// Reactivating the session and auto-resuming after an interruption ends;
+    /// a new interruption, a stop or a cancel cancels it. Read by tests to await it.
+    @ObservationIgnored private(set) var interruptionResumeTask: Task<Void, Never>?
 
     init(
         engine: any AudioCaptureEngine = AVFoundationCaptureEngine(),
@@ -261,6 +264,7 @@ final class AudioRecorderService: NSObject {
             forceBuiltIn: forceBuiltIn,
             preferredInputUID: preferredInputUID
         )
+        engine.setPrefersNoInterruptionsFromSystemAlerts(true)
         try Task.checkCancellation()
         try await beginEngine(writingTo: url, bitRate: bitRate)
         try Task.checkCancellation()
@@ -270,7 +274,7 @@ final class AudioRecorderService: NSObject {
         teardownEngine()
         AudioFileStore.delete(fileName: fileName)
         resetRuntimeState()
-        engine.deactivateSession()
+        releaseAudioSession()
     }
 
     typealias PauseReason = AudioRecorderPauseReason
@@ -404,7 +408,7 @@ final class AudioRecorderService: NSObject {
         let outcome = finalCaptureFailure == nil ? "ready" : "partial"
         AppLog.recorder.atNotice.notice("stop: outcome=\(outcome, privacy: .public) file=\(fileName, privacy: .public) duration=\(duration, privacy: .public)s highlights=\(capturedHighlights.count, privacy: .public) photos=\(capturedPhotos.count, privacy: .public)")
         resetRuntimeState()
-        engine.deactivateSession()
+        releaseAudioSession()
         return AudioRecordingResult(
             fileName: fileName,
             duration: duration,
@@ -429,7 +433,7 @@ final class AudioRecorderService: NSObject {
             PhotoFileStore.delete(fileName: photo.fileName)
         }
         resetRuntimeState()
-        engine.deactivateSession()
+        releaseAudioSession()
     }
 
     private func resetRuntimeState() {
@@ -445,6 +449,8 @@ final class AudioRecorderService: NSObject {
         pausedAt = nil
         lastResumeOutcome = nil
         wasRecordingBeforeInterruption = false
+        interruptionResumeTask?.cancel()
+        interruptionResumeTask = nil
         freshnessTracker.clear()
         notifyStateChanged()
     }
@@ -688,41 +694,7 @@ final class AudioRecorderService: NSObject {
         onStateChanged?(state, elapsed)
     }
 
-    // MARK: - System events
-
-    /// Apply a system event reported by the capture engine. Interruptions and
-    /// route loss pause; a stopped engine after a reconfiguration is restarted
-    /// in place when possible (see `recoverEngineIfNeeded`).
-    func handleCaptureEvent(_ event: AudioCaptureEvent) {
-        switch event {
-        case .interruptionBegan:
-            wasRecordingBeforeInterruption = (state == .recording)
-            if state == .recording { pause(reason: .audioInterruption) }
-        case .interruptionEnded(let shouldResume):
-            let wasRecording = wasRecordingBeforeInterruption
-            wasRecordingBeforeInterruption = false
-            if wasRecording, shouldResume, state == .paused {
-                engine.reactivateSession()
-                if attemptResume(automatic: true) {
-                    AppLog.recorder.atNotice.notice("handleInterruption: auto-resumed after interruption ended")
-                } else {
-                    AppLog.recorder.atError.error("handleInterruption: auto-resume failed after interruption ended")
-                }
-            }
-        case .inputRouteLost:
-            guard state == .recording else { return }
-            routeChangeMessage = NSLocalizedString(
-                "recorder.route_changed",
-                comment: "Recording paused after audio route change"
-            )
-            AppLog.recorder.atInfo.info("routeChangeMessage: \(self.routeChangeMessage ?? "nil", privacy: .public)")
-            pause(reason: .routeChanged)
-        case .configurationChanged:
-            recoverEngineIfNeeded(reason: "configuration change")
-        case .mediaServicesReset:
-            recoverEngineIfNeeded(reason: "media services reset")
-        }
-    }
+    // MARK: - Engine recovery
 
     /// Restart an engine that stopped mid-recording. When the input format is
     /// unchanged (the common case: the system bounced the engine around a
@@ -795,5 +767,66 @@ final class AudioRecorderService: NSObject {
         tapInstalled = true
         tapFormat = format
         return true
+    }
+}
+
+// MARK: - System events
+
+extension AudioRecorderService {
+    /// Apply a system event reported by the capture engine. Interruptions and
+    /// route loss pause; a stopped engine after a reconfiguration is restarted
+    /// in place when possible (see `recoverEngineIfNeeded`).
+    func handleCaptureEvent(_ event: AudioCaptureEvent) {
+        switch event {
+        case .interruptionBegan:
+            interruptionResumeTask?.cancel()
+            interruptionResumeTask = nil
+            wasRecordingBeforeInterruption = (state == .recording)
+            if state == .recording { pause(reason: .audioInterruption) }
+        case .interruptionEnded(let shouldResume):
+            let wasRecording = wasRecordingBeforeInterruption
+            wasRecordingBeforeInterruption = false
+            if wasRecording, shouldResume, state == .paused {
+                interruptionResumeTask = Task { await resumeAfterInterruption() }
+            }
+        case .inputRouteLost:
+            guard state == .recording else { return }
+            routeChangeMessage = NSLocalizedString(
+                "recorder.route_changed",
+                comment: "Recording paused after audio route change"
+            )
+            AppLog.recorder.atInfo.info("routeChangeMessage: \(self.routeChangeMessage ?? "nil", privacy: .public)")
+            pause(reason: .routeChanged)
+        case .configurationChanged:
+            recoverEngineIfNeeded(reason: "configuration change")
+        case .mediaServicesReset:
+            recoverEngineIfNeeded(reason: "media services reset")
+        }
+    }
+
+    /// Restart the engine only once the session is active again; a failed
+    /// reactivation stays paused and is reported like any failed auto-resume.
+    private func resumeAfterInterruption() async {
+        let activated = await engine.activateSessionForResume()
+        // Whatever happened meanwhile (a new interruption, the user resuming,
+        // pausing or stopping) owns the recording now.
+        guard !Task.isCancelled, state == .paused, pauseReason == .audioInterruption else { return }
+        guard activated else {
+            AppLog.recorder.atError.error("handleInterruption: session did not reactivate after interruption ended")
+            recordResumeFailure(automatic: true)
+            return
+        }
+        if attemptResume(automatic: true) {
+            AppLog.recorder.atNotice.notice("handleInterruption: auto-resumed after interruption ended")
+        } else {
+            AppLog.recorder.atError.error("handleInterruption: auto-resume failed after interruption ended")
+        }
+    }
+
+    /// The recording is over: drop the system-alert preference (the session is
+    /// shared with playback), then release the session.
+    private func releaseAudioSession() {
+        engine.setPrefersNoInterruptionsFromSystemAlerts(false)
+        engine.deactivateSession()
     }
 }

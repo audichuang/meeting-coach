@@ -28,6 +28,17 @@ struct AudioCaptureEventDecodingTests {
         #expect(AudioCaptureEvent.interruption(userInfo: resume) == .interruptionEnded(shouldResume: true))
     }
 
+    @Test func iOS27LifecycleNotificationsMapToTheSameEvents() {
+        guard #available(iOS 27, *) else { return }
+        #expect(AudioCaptureEvent.deactivation(source: .system) == .interruptionBegan)
+        // The app deactivating its own session (after a stop) is not an interruption.
+        #expect(AudioCaptureEvent.deactivation(source: .app) == nil)
+        #expect(AudioCaptureEvent.deactivation(source: nil) == nil)
+        #expect(AudioCaptureEvent.resumption(recommendation: .shouldResume) == .interruptionEnded(shouldResume: true))
+        #expect(AudioCaptureEvent.resumption(recommendation: .shouldNotResume) == .interruptionEnded(shouldResume: false))
+        #expect(AudioCaptureEvent.resumption(recommendation: nil) == nil)
+    }
+
     @Test func endedWithoutOptionsNeverResumes() {
         let ended: [AnyHashable: Any] = [
             AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.ended.rawValue

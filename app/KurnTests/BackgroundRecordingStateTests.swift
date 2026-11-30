@@ -78,6 +78,7 @@ struct BackgroundRecordingStateTests {
         engine.stopBehindTheRecordersBack()
         engine.failNextStarts(1)
         recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        await recorder.interruptionResumeTask?.value
         #expect(recorder.state == .paused)
         #expect(recorder.pauseReason == .audioInterruption)
         #expect(recorder.pausedAt == interruptionTime)
@@ -103,6 +104,7 @@ struct BackgroundRecordingStateTests {
         recorder.handleCaptureEvent(.interruptionBegan)
         engine.stopBehindTheRecordersBack()
         recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        await recorder.interruptionResumeTask?.value
         #expect(recorder.state == .recording)
         #expect(recorder.pauseReason == nil)
         #expect(recorder.pausedAt == nil)

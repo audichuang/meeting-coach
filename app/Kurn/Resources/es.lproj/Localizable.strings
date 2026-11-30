@@ -1203,6 +1203,8 @@
 "chat.index_pending.subtitle" = "La transcripción está lista, pero aún no se ha creado el índice de búsqueda.";
 "chat.index_pending.action" = "Crear índice";
 "recorder.notification.interrupted" = "Grabación en pausa: el audio se interrumpió. Toca para volver a Meeting Coach y reanudar.";
+"recorder.live_activity.alert.title" = "Grabación en pausa";
+"recorder.live_activity.alert.body" = "El audio se interrumpió. Vuelve a Meeting Coach para reanudar.";
 "recorder.banner.interrupted_at" = "Grabación interrumpida a las %@ — en pausa";
 "recorder.banner.interrupted" = "Grabación interrumpida — en pausa";
 "recorder.banner.route_lost_at" = "Grabación en pausa a las %@: cambió la entrada de audio";

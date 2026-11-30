@@ -1203,6 +1203,8 @@
 "chat.index_pending.subtitle" = "文字起こしは用意できていますが、検索インデックスがまだ作成されていません。";
 "chat.index_pending.action" = "インデックスを作成";
 "recorder.notification.interrupted" = "録音が一時停止されました：オーディオが中断されました。タップして Meeting Coach に戻り、録音を再開してください。";
+"recorder.live_activity.alert.title" = "録音が一時停止されました";
+"recorder.live_activity.alert.body" = "オーディオが中断されました。Meeting Coach に戻って録音を再開してください。";
 "recorder.banner.interrupted_at" = "%@ に録音が中断され、一時停止しました";
 "recorder.banner.interrupted" = "録音が中断され、一時停止しました";
 "recorder.banner.route_lost_at" = "%@ にオーディオ入力の変更により録音が一時停止しました";

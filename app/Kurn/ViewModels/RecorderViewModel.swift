@@ -137,7 +137,12 @@ final class RecorderViewModel {
             if state == .paused {
                 self.paperNotes.requestFlush()
             }
-            self.lockScreenController.update(state: state, elapsed: elapsed, highlightCount: self.recorder.highlights.count)
+            self.lockScreenController.update(
+                state: state,
+                elapsed: elapsed,
+                highlightCount: self.recorder.highlights.count,
+                pauseReason: self.recorder.pauseReason
+            )
             self.pushWatchState(state: state, elapsed: elapsed)
             self.syncInterruptionNotification()
         }

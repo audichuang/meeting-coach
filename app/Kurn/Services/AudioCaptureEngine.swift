@@ -42,7 +42,14 @@ protocol AudioCaptureEngine: AnyObject, Sendable {
     func configureSession(pickup: MicPickup, forceBuiltIn: Bool, preferredInputUID: String?) async throws
     /// Best-effort `setActive(true)` used before restarting a stopped engine.
     func reactivateSession()
+    /// `setActive(true)` with the Bluetooth-switch retries, awaited: whether the
+    /// session is active again. Resuming after an interruption waits on this so
+    /// `start()` never races a session that has not come back yet.
+    func activateSessionForResume() async -> Bool
     func deactivateSession()
+    /// While recording, ask that an incoming-call banner silence its ringtone
+    /// instead of interrupting the session (has no effect on full-screen calls).
+    func setPrefersNoInterruptionsFromSystemAlerts(_ prefers: Bool)
 
     /// Open the encoded output file the sink writes to.
     func openOutputFile(at url: URL, bitRate: Int) throws -> any AudioFileWriting
@@ -72,6 +79,20 @@ extension AudioCaptureEvent {
         @unknown default:
             return nil
         }
+    }
+
+    /// iOS 27's `didBecomeInactiveNotification`: only a system deactivation is
+    /// an interruption; the app deactivating its own session is not.
+    @available(iOS 27, *)
+    static func deactivation(source: AVAudioSession.DeactivationSource?) -> AudioCaptureEvent? {
+        source == .system ? .interruptionBegan : nil
+    }
+
+    /// iOS 27's `resumptionRecommendationNotification`: the end of an
+    /// interruption, resuming only when the system recommends it.
+    @available(iOS 27, *)
+    static func resumption(recommendation: AVAudioSession.ResumptionRecommendation?) -> AudioCaptureEvent? {
+        recommendation.map { .interruptionEnded(shouldResume: $0 == .shouldResume) }
     }
 
     /// The event an `AVAudioSession.routeChangeNotification` carries: only a
