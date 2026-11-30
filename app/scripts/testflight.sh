@@ -2,13 +2,15 @@
 # Archive and upload to TestFlight. Signing uses the Apple account logged into Xcode
 # (an API key failed with "bearer token" on Xcode 27.2 in another app, 2026-11-15).
 # App Store Connect app id 6840169416. Build number is required:
-#   BUILD_NUMBER=$(tf next-build --app 6840169416) ./scripts/testflight.sh
+#   export ASC_BYPASS_KEYCHAIN=1; BUILD_NUMBER=$(tf next-build --app 6840169416) ./scripts/testflight.sh
 set -euo pipefail
 cd "${0:A:h}/.."
 # exportArchive needs the system rsync; Homebrew rsync makes it fail with "Copy failed".
 export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
 
 : "${BUILD_NUMBER:?set BUILD_NUMBER (use: tf next-build --app 6840169416)}"
+# A stuck `tf` once handed over its error text as the build number and the archive still started.
+[[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || { echo "BUILD_NUMBER 不是整數：$BUILD_NUMBER" >&2; exit 1; }
 MARKETING_VERSION="${MARKETING_VERSION:-1.0.0}"
 OUT="build/testflight-${BUILD_NUMBER}"
 mkdir -p "$OUT"

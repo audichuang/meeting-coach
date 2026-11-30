@@ -18,6 +18,7 @@ struct LibrarySyncBadge: View {
                     ProgressView().controlSize(.mini)
                 } else {
                     Image(systemName: content.symbol)
+                        .accessibilityHidden(true)
                 }
                 Text(content.text)
                     .lineLimit(1)
