@@ -197,9 +197,11 @@ extension MeetingDetailView {
         settings.playbackEnhancementEnabled = wantEnhanced
 
         guard wantEnhanced else {
+            enhancement.setSwapFailed(false, for: recording)
             applyEnhancement(false, to: recording)
             return
         }
+        enhancement.setSwapFailed(false, for: recording)
         enhancement.ensureEnhancedAudio(for: recording) {
             applyEnhancement(true, to: recording)
         }
@@ -210,9 +212,13 @@ extension MeetingDetailView {
         Task {
             do {
                 try await player.reload(enhanced: enhanced, ifLoaded: recording.fileName)
+            } catch is CancellationError {
+                // Overtaken by stop() or another load: nothing failed.
             } catch {
-                // A failed swap leaves the previous variant playing; the mini player shows this.
-                reportPlaybackFailure(error, for: recording)
+                // The old player keeps playing: say so, and keep the saved preference
+                // matching what is actually audible.
+                settings.playbackEnhancementEnabled = player.isPlayingEnhanced
+                enhancement.setSwapFailed(true, for: recording)
             }
         }
     }

@@ -34,6 +34,8 @@ final class NowPlayingController {
         var toggle: () -> Void
         var skip: (TimeInterval) -> Void
         var seek: (TimeInterval) -> Void
+        /// Nil for owners without a speed (read-aloud): the Lock Screen then shows no speed control.
+        var setRate: ((Float) -> Void)?
     }
 
     /// Matches the skip interval the in-app transport offers, and is what the
@@ -54,6 +56,7 @@ final class NowPlayingController {
 
     func activate(handlers: Handlers) {
         self.handlers = handlers
+        MPRemoteCommandCenter.shared().changePlaybackRateCommand.isEnabled = handlers.setRate != nil
         guard !isActive else { return }
         isActive = true
 
@@ -100,6 +103,15 @@ final class NowPlayingController {
             return .success
         }
 
+        center.changePlaybackRateCommand.supportedPlaybackRates = AudioPlayerService.rateOptions.map { NSNumber(value: $0) }
+        register(center.changePlaybackRateCommand) { [weak self] event in
+            guard let rate = (event as? MPChangePlaybackRateCommandEvent)?.playbackRate else {
+                return .commandFailed
+            }
+            Task { @MainActor in self?.handlers?.setRate?(rate) }
+            return .success
+        }
+
         for command in [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand] {
             command.isEnabled = true
         }
@@ -126,6 +138,7 @@ final class NowPlayingController {
             target.command.removeTarget(target.token)
         }
         targets.removeAll()
+        MPRemoteCommandCenter.shared().changePlaybackRateCommand.isEnabled = false
     }
 
     /// `addTarget`, remembering the token so `deactivate` can remove it.

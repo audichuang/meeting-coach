@@ -1251,5 +1251,7 @@
 "player.enhancement.processing" = "Processing %d%%";
 "player.enhancement.on" = "Enhanced";
 "player.enhancement.failed" = "Failed";
+"player.enhancement.swap_failed" = "Couldn't switch voice enhancement. Still playing the previous audio.";
+"player.prepare_failed" = "This audio couldn't be prepared for playback.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Voice Enhancement is remembered and applies to recordings you play next.";

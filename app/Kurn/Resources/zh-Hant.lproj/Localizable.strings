@@ -1251,5 +1251,7 @@
 "player.enhancement.processing" = "處理中 %d%%";
 "player.enhancement.on" = "增強";
 "player.enhancement.failed" = "失敗";
+"player.enhancement.swap_failed" = "語音增強切換失敗，仍在播放原聲";
+"player.prepare_failed" = "無法準備這段音訊進行播放";
 "player.enhancement.original" = "原聲";
 "player.enhancement.footnote" = "語音增強的開關會記住，之後播放的錄音也會套用。";
