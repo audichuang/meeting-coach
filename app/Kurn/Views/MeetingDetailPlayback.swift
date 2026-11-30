@@ -67,6 +67,20 @@ extension MeetingDetailView {
         }
     }
 
+    /// Full-width fade behind the mini player, so content scrolling under it
+    /// fades out instead of showing through around and below the capsule.
+    var miniPlayerFade: some View {
+        LinearGradient(
+            stops: [.init(color: Theme.background.opacity(0), location: 0),
+                    .init(color: Theme.background.opacity(0.9), location: 0.45),
+                    .init(color: Theme.background, location: 1)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
+    }
+
     @ViewBuilder
     var nowPlayingSheet: some View {
         if let context = nowPlayingContext {

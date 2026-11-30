@@ -188,9 +188,7 @@ struct MeetingDetailView: View {
             tabContent.readingColumn()
         }
         // Every section but Chat, which stacks the player above its composer.
-        .safeAreaBar(edge: .bottom) { if tab != .chat { miniPlayer } }
-        // Content scrolling under the player fades out instead of showing through around it.
-        .scrollEdgeEffectStyle(.hard, for: .bottom)
+        .safeAreaBar(edge: .bottom) { if tab != .chat { miniPlayer.background { miniPlayerFade } } }
         // The Chat tab sits on the system background so the keyboard blends
         // with it (see `MeetingChatView`); the header follows so the two
         // don't meet in a visible seam at the divider.

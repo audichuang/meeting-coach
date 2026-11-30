@@ -25,7 +25,9 @@ extension ScreenshotSeedData {
             meeting: meeting,
             fileName: AudioFileStore.fileName(meetingID: meeting.id),
             duration: duration,
-            transcriptionStatus: .done
+            transcriptionStatus: .done,
+            // A close cluster and a spread, to check the player's marks merge and place.
+            highlights: [12, 40, 41, 43, 600, 1800, 1805, 3600, 5400, 7000].map { Highlight(timestamp: $0) }
         )
         context.insert(recording)
         writeSilentAudio(fileName: recording.fileName, seconds: Int(duration))

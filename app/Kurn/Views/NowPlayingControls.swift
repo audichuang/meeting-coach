@@ -159,7 +159,10 @@ private struct NowPlayingScrubber: View {
                         }
                 )
                 .overlay(alignment: .top) {
-                    if isDragging { bubble(width: width) }
+                    // A zero-height anchor at the bar's top edge, so the bubble sits above it.
+                    Color.clear.frame(height: 0).overlay(alignment: .bottom) {
+                        if isDragging { bubble(width: width).padding(.bottom, 2) }
+                    }
                 }
             }
             .frame(height: 44)
@@ -207,7 +210,6 @@ private struct NowPlayingScrubber: View {
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .shadow(color: .black.opacity(0.2), radius: 6, y: 2)
         .fixedSize(horizontal: false, vertical: true)
-        .alignmentGuide(.top) { $0[.bottom] + 6 }
         .offset(x: centre - width / 2)
         .allowsHitTesting(false)
     }
