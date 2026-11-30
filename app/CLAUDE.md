@@ -214,6 +214,9 @@ How coverage was raised to target, and how to keep it there:
   model or the microphone.
 - **A test that only touches KurnCore types lives in `Packages/KurnCore/Tests`**,
   not `KurnTests`, so it runs on Linux next to the code it tests.
+- **Never bound a test by time** (`.timeLimit`, an elapsed-time `#expect`): CI runs
+  2,100+ tests at once and can keep the main actor busy for over a minute, which failed
+  a correct test twice. Assert the event itself, e.g. that the task saw cancellation.
 - **Never construct `AVSpeechSynthesizer` or `AVAudioPlayer` in a test**: on the
   CI simulator they hang and take the whole test process down
   (`ReadAloudEngineTests` records why).
