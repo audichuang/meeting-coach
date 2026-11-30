@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
 "share.handwriting.title" = "All handwritten pages";
 "share.handwriting.subtitle" = "Always shared as PDF";
-"coach.portrait.expand" = "Expand meeting coach";
-"coach.portrait.collapse" = "Collapse meeting coach";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "This is me";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "Collapsed";
 "coach.transcript.hide" = "Hide transcript";
 "coach.transcript.show" = "Show transcript";
-"coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
 "settings.group.recording_playback" = "Enregistrement et lecture";
 "settings.group.transcripts_models" = "Transcriptions et modèles";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "Impossible de reprendre l'enregistrement — réessayez";
 "settings.notify_recording_interruption" = "Notifier en cas d'interruption de l'enregistrement";
 "settings.notify_recording_interruption_footer" = "Envoie une notification locale si l'enregistrement se met en pause en arrière-plan, sans titre ni contenu.";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "Terminer";
+"recorder.status.recording_accessibility" = "Enregistrement %@";
+"recorder.status.paused_accessibility" = "En pause %@";
+"coach.cost.estimate" = "Estim. US$%.2f";
+"settings.meeting_coach_show_live_cost" = "Afficher le coût de l'IA pendant l'enregistrement";
+"coach.grip.label" = "Poignée de la colonne du coach";
+"coach.grip.hint" = "Faites glisser pour agrandir ou changer de côté";
+"coach.grip.expand" = "Agrandir";
+"coach.grip.collapse" = "Réduire";
+"coach.grip.move_left" = "Déplacer à gauche";
+"coach.grip.move_right" = "Déplacer à droite";
+"coach.transcript.latest" = "Aller au plus récent";
+"coach.card.ready" = "Suggestion prête";
+"paper.tool.color" = "Couleur";
+"paper.tool.more" = "Plus d'outils";
+"paper.tool.size" = "Épaisseur";
 "materials.highlights" = "Repères";
 "materials.paper" = "Écriture";
 "detail.add_recording" = "Ajouter un enregistrement";

@@ -70,6 +70,11 @@ struct CoachSettingsView: View {
             ) {
                 Text(String(format: NSLocalizedString("settings.meeting_coach_budget", comment: "Spend warning threshold"), settings.coachBudgetUSD))
             }
+            Toggle(
+                NSLocalizedString("settings.meeting_coach_show_live_cost", comment: "Show the estimated AI spend while recording"),
+                isOn: Binding(get: { settings.coachShowsLiveCost }, set: { settings.coachShowsLiveCost = $0 })
+            )
+            .accessibilityIdentifier("settings.coach.showLiveCost")
             Stepper(
                 value: Binding(get: { settings.coachCooldownSeconds }, set: { settings.coachCooldownSeconds = $0 }),
                 in: 30...600,

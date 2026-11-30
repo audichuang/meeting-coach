@@ -214,13 +214,31 @@ final class PaperCanvasContainerView: UIView {
         let fitScale = PaperCanvasMetrics.displayScale(forViewportWidth: bounds.width, pageWidth: pageWidth)
         let widthChanged = abs(bounds.width - lastViewportWidth) > 0.5
         if widthChanged {
+            let previousWidth = lastViewportWidth
             lastViewportWidth = bounds.width
+            // First layout and a page-width change snap to fit; later width changes keep the user's zoom and place.
+            let oldZoom = canvasView.zoomScale
+            let oldOffset = canvasView.contentOffset
+            let oldFit = PaperCanvasMetrics.displayScale(forViewportWidth: previousWidth, pageWidth: pageWidth)
+            let zoom = previousWidth > 0
+                ? PaperCanvasMetrics.preservedViewport(
+                    oldZoom: oldZoom, oldFit: oldFit, newFit: fitScale, oldOffset: oldOffset,
+                    newContentSize: .zero, newViewportSize: bounds.size
+                ).zoom
+                : fitScale
             // Update contentSize before zoomScale so PencilKit's tiled view
             // recomputes its tile grid cleanly when rotating orientations.
-            updateContentSize(forScale: fitScale)
+            updateContentSize(forScale: zoom)
             canvasView.minimumZoomScale = fitScale
             canvasView.maximumZoomScale = max(fitScale * 3.0, 3.0)
-            canvasView.setZoomScale(fitScale, animated: false)
+            canvasView.setZoomScale(zoom, animated: false)
+            // Zooming keeps the scroll view's centre, which would open a fresh page scrolled down.
+            canvasView.contentOffset = previousWidth > 0
+                ? PaperCanvasMetrics.preservedViewport(
+                    oldZoom: oldZoom, oldFit: oldFit, newFit: fitScale, oldOffset: oldOffset,
+                    newContentSize: canvasView.contentSize, newViewportSize: bounds.size
+                ).offset
+                : .zero
             syncRuledOverlay()
         } else {
             updateContentSizeForDrawing()

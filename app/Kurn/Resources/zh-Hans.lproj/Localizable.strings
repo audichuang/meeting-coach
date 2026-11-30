@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
 "share.handwriting.title" = "All handwritten pages";
 "share.handwriting.subtitle" = "Always shared as PDF";
-"coach.portrait.expand" = "Expand meeting coach";
-"coach.portrait.collapse" = "Collapse meeting coach";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "This is me";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "Collapsed";
 "coach.transcript.hide" = "收起字幕";
 "coach.transcript.show" = "显示字幕";
-"coach.panel.swap_side" = "字幕栏换到另一边";
 "recorder.highlight.marked" = "已标记 %@ 的重点，会后在逐字稿中可见";
 "settings.group.recording_playback" = "录音与播放";
 "settings.group.transcripts_models" = "逐字稿与模型";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "无法继续录音，请重试";
 "settings.notify_recording_interruption" = "录音中断时通知我";
 "settings.notify_recording_interruption_footer" = "在后台录音意外暂停时发送本地通知提醒，不含会议标题或内容。";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "结束";
+"recorder.status.recording_accessibility" = "录音中 %@";
+"recorder.status.paused_accessibility" = "已暂停 %@";
+"coach.cost.estimate" = "估算 US$%.2f";
+"settings.meeting_coach_show_live_cost" = "录音时显示 AI 花费";
+"coach.grip.label" = "教练栏把手";
+"coach.grip.hint" = "拖这条可以展开或换边";
+"coach.grip.expand" = "展开";
+"coach.grip.collapse" = "收合";
+"coach.grip.move_left" = "移到左侧";
+"coach.grip.move_right" = "移到右侧";
+"coach.transcript.latest" = "回到最新";
+"coach.card.ready" = "有新的建议";
+"paper.tool.color" = "颜色";
+"paper.tool.more" = "更多工具";
+"paper.tool.size" = "笔宽";
 "materials.highlights" = "重点";
 "materials.paper" = "手写";
 "detail.add_recording" = "新增录音";

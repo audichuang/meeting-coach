@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
 "share.handwriting.title" = "All handwritten pages";
 "share.handwriting.subtitle" = "Always shared as PDF";
-"coach.portrait.expand" = "Expand meeting coach";
-"coach.portrait.collapse" = "Collapse meeting coach";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "This is me";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "Collapsed";
 "coach.transcript.hide" = "Hide transcript";
 "coach.transcript.show" = "Show transcript";
-"coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
 "settings.group.recording_playback" = "Aufnahme und Wiedergabe";
 "settings.group.transcripts_models" = "Transkripte und Modelle";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "Aufnahme konnte nicht fortgesetzt werden – erneut versuchen";
 "settings.notify_recording_interruption" = "Bei Aufnahmeunterbrechung benachrichtigen";
 "settings.notify_recording_interruption_footer" = "Sendet eine lokale Mitteilung, wenn die Aufnahme im Hintergrund unerwartet pausiert – ohne Titel oder Inhalt.";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "Beenden";
+"recorder.status.recording_accessibility" = "Aufnahme %@";
+"recorder.status.paused_accessibility" = "Pausiert %@";
+"coach.cost.estimate" = "Geschätzt US$%.2f";
+"settings.meeting_coach_show_live_cost" = "KI-Kosten während der Aufnahme anzeigen";
+"coach.grip.label" = "Griff der Coach-Spalte";
+"coach.grip.hint" = "Ziehen zum Erweitern oder Seitenwechsel";
+"coach.grip.expand" = "Erweitern";
+"coach.grip.collapse" = "Einklappen";
+"coach.grip.move_left" = "Nach links verschieben";
+"coach.grip.move_right" = "Nach rechts verschieben";
+"coach.transcript.latest" = "Zum Neuesten";
+"coach.card.ready" = "Vorschlag bereit";
+"paper.tool.color" = "Farbe";
+"paper.tool.more" = "Weitere Werkzeuge";
+"paper.tool.size" = "Strichstärke";
 "materials.highlights" = "Markierungen";
 "materials.paper" = "Handschrift";
 "detail.add_recording" = "Aufnahme hinzufügen";

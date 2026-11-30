@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
 "share.handwriting.title" = "All handwritten pages";
 "share.handwriting.subtitle" = "Always shared as PDF";
-"coach.portrait.expand" = "Expand meeting coach";
-"coach.portrait.collapse" = "Collapse meeting coach";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "This is me";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "Collapsed";
 "coach.transcript.hide" = "Hide transcript";
 "coach.transcript.show" = "Show transcript";
-"coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
 "settings.group.recording_playback" = "Grabación y reproducción";
 "settings.group.transcripts_models" = "Transcripciones y modelos";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "No se pudo reanudar la grabación — inténtalo de nuevo";
 "settings.notify_recording_interruption" = "Avisar si se interrumpe la grabación";
 "settings.notify_recording_interruption_footer" = "Envía una notificación local si la grabación se pausa inesperadamente en segundo plano, sin título ni contenido.";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "Terminar";
+"recorder.status.recording_accessibility" = "Grabando %@";
+"recorder.status.paused_accessibility" = "En pausa %@";
+"coach.cost.estimate" = "Est. US$%.2f";
+"settings.meeting_coach_show_live_cost" = "Mostrar gasto de IA al grabar";
+"coach.grip.label" = "Asa de la columna del coach";
+"coach.grip.hint" = "Arrastra para expandir o cambiar de lado";
+"coach.grip.expand" = "Expandir";
+"coach.grip.collapse" = "Contraer";
+"coach.grip.move_left" = "Mover a la izquierda";
+"coach.grip.move_right" = "Mover a la derecha";
+"coach.transcript.latest" = "Ir a lo último";
+"coach.card.ready" = "Sugerencia lista";
+"paper.tool.color" = "Color";
+"paper.tool.more" = "Más herramientas";
+"paper.tool.size" = "Grosor";
 "materials.highlights" = "Destacados";
 "materials.paper" = "Escritura a mano";
 "detail.add_recording" = "Añadir grabación";

@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "還在錄音中，停止後才能編輯";
 "share.handwriting.title" = "所有手寫頁";
 "share.handwriting.subtitle" = "一律以 PDF 分享";
-"coach.portrait.expand" = "展開會議教練";
-"coach.portrait.collapse" = "收合會議教練";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "這是我";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "已收合";
 "coach.transcript.hide" = "收起字幕";
 "coach.transcript.show" = "顯示字幕";
-"coach.panel.swap_side" = "字幕欄換到另一邊";
 "recorder.highlight.marked" = "已標記 %@ 的重點，會後在逐字稿看得到";
 "settings.group.recording_playback" = "錄音與播放";
 "settings.group.transcripts_models" = "逐字稿與模型";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "無法繼續錄音，請再試一次";
 "settings.notify_recording_interruption" = "錄音中斷時通知我";
 "settings.notify_recording_interruption_footer" = "在背景錄音意外暫停時發送本機通知提醒，不含會議標題或內容。";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "結束";
+"recorder.status.recording_accessibility" = "錄音中 %@";
+"recorder.status.paused_accessibility" = "已暫停 %@";
+"coach.cost.estimate" = "估算 US$%.2f";
+"settings.meeting_coach_show_live_cost" = "錄音時顯示 AI 花費";
+"coach.grip.label" = "教練欄把手";
+"coach.grip.hint" = "拖這條可以展開或換邊";
+"coach.grip.expand" = "展開";
+"coach.grip.collapse" = "收合";
+"coach.grip.move_left" = "移到左側";
+"coach.grip.move_right" = "移到右側";
+"coach.transcript.latest" = "回到最新";
+"coach.card.ready" = "有新的建議";
+"paper.tool.color" = "顏色";
+"paper.tool.more" = "更多工具";
+"paper.tool.size" = "筆寬";
 "materials.highlights" = "重點";
 "materials.paper" = "手寫";
 "detail.add_recording" = "新增錄音";

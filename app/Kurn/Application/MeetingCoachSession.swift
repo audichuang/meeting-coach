@@ -540,12 +540,16 @@ final class MeetingCoachSession {
 
     // MARK: Card interactions
 
-    func expandCurrentCard() { appendToCurrent(.expanded, closesCard: false) }
-    func dismissCurrentCard() { appendToCurrent(.dismissed, closesCard: true) }
-    func feedbackOnCurrentCard(useful: Bool) { appendToCurrent(.feedback(value: useful ? "useful" : "inaccurate"), closesCard: false) }
+    // Each takes the id of the card the user sees: a newer card may have replaced it meanwhile.
+    func expandCard(id: UUID) { append(.expanded, toCard: id) }
+    func feedbackOnCard(id: UUID, useful: Bool) { append(.feedback(value: useful ? "useful" : "inaccurate"), toCard: id) }
+    func dismissCard(id: UUID) {
+        append(.dismissed, toCard: id)
+        if currentCardID == id { currentCardID = nil }
+    }
 
-    private func appendToCurrent(_ kind: SuggestionEventKind, closesCard: Bool) {
-        guard let id = currentCardID, let index = ledgers.firstIndex(where: { $0.candidate.id == id }) else { return }
+    private func append(_ kind: SuggestionEventKind, toCard id: UUID) {
+        guard let index = ledgers.firstIndex(where: { $0.candidate.id == id }) else { return }
         do {
             var ledger = try SuggestionLedger(candidate: ledgers[index].candidate, restoring: ledgers[index].events)
             let offset = max(elapsed(), ledger.events.last?.meetingOffset ?? 0)
@@ -555,7 +559,6 @@ final class MeetingCoachSession {
         } catch {
             AppLog.generation.atError.error("MeetingCoachSession: card event rejected code=\(error.publicLogCode, privacy: .public)")
         }
-        if closesCard { currentCardID = nil }
     }
 
     // MARK: Persistence and accounting

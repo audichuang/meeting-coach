@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
 "share.handwriting.title" = "All handwritten pages";
 "share.handwriting.subtitle" = "Always shared as PDF";
-"coach.portrait.expand" = "Expand meeting coach";
-"coach.portrait.collapse" = "Collapse meeting coach";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "This is me";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "Collapsed";
 "coach.transcript.hide" = "Hide transcript";
 "coach.transcript.show" = "Show transcript";
-"coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
 "settings.group.recording_playback" = "Gravação e reprodução";
 "settings.group.transcripts_models" = "Transcrições e modelos";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "Não foi possível retomar a gravação — tente novamente";
 "settings.notify_recording_interruption" = "Notificar quando a gravação for interrompida";
 "settings.notify_recording_interruption_footer" = "Envia uma notificação local se a gravação pausar inesperadamente em segundo plano, sem título nem conteúdo.";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "Encerrar";
+"recorder.status.recording_accessibility" = "Gravando %@";
+"recorder.status.paused_accessibility" = "Pausado %@";
+"coach.cost.estimate" = "Est. US$%.2f";
+"settings.meeting_coach_show_live_cost" = "Mostrar gasto de IA ao gravar";
+"coach.grip.label" = "Alça da coluna do coach";
+"coach.grip.hint" = "Arraste para expandir ou trocar de lado";
+"coach.grip.expand" = "Expandir";
+"coach.grip.collapse" = "Recolher";
+"coach.grip.move_left" = "Mover para a esquerda";
+"coach.grip.move_right" = "Mover para a direita";
+"coach.transcript.latest" = "Ir para o mais recente";
+"coach.card.ready" = "Sugestão pronta";
+"paper.tool.color" = "Cor";
+"paper.tool.more" = "Mais ferramentas";
+"paper.tool.size" = "Espessura";
 "materials.highlights" = "Destaques";
 "materials.paper" = "Manuscrito";
 "detail.add_recording" = "Adicionar gravação";

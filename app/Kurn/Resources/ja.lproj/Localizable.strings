@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "録音中です。停止後に編集できます";
 "share.handwriting.title" = "すべての手書きページ";
 "share.handwriting.subtitle" = "常にPDFで共有";
-"coach.portrait.expand" = "会議コーチを展開";
-"coach.portrait.collapse" = "会議コーチを折りたたむ";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "これは私";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "折りたたみ";
 "coach.transcript.hide" = "字幕を隠す";
 "coach.transcript.show" = "字幕を表示";
-"coach.panel.swap_side" = "反対側に移動";
 "recorder.highlight.marked" = "%@ をマークしました。会議後に文字起こしで確認できます";
 "settings.group.recording_playback" = "録音と再生";
 "settings.group.transcripts_models" = "文字起こしとモデル";
@@ -1217,6 +1214,24 @@
 "recorder.banner.resume_failed" = "録音を再開できませんでした。もう一度お試しください";
 "settings.notify_recording_interruption" = "録音の中断時に通知";
 "settings.notify_recording_interruption_footer" = "バックグラウンド録音中に意図せず一時停止した場合、会議タイトルや内容を含まないローカル通知を送ります。";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "終了";
+"recorder.status.recording_accessibility" = "録音中 %@";
+"recorder.status.paused_accessibility" = "一時停止中 %@";
+"coach.cost.estimate" = "推定 US$%.2f";
+"settings.meeting_coach_show_live_cost" = "録音中にAI費用を表示";
+"coach.grip.label" = "コーチ欄のハンドル";
+"coach.grip.hint" = "ドラッグで展開・左右の切り替え";
+"coach.grip.expand" = "展開";
+"coach.grip.collapse" = "折りたたむ";
+"coach.grip.move_left" = "左側へ移動";
+"coach.grip.move_right" = "右側へ移動";
+"coach.transcript.latest" = "最新へ";
+"coach.card.ready" = "提案があります";
+"paper.tool.color" = "色";
+"paper.tool.more" = "その他のツール";
+"paper.tool.size" = "線の太さ";
 "materials.highlights" = "ハイライト";
 "materials.paper" = "手書き";
 "detail.add_recording" = "録音を追加";
