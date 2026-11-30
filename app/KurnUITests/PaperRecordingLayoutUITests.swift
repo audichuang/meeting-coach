@@ -119,6 +119,14 @@ final class PaperRecordingLayoutUITests: XCTestCase {
         collapseButton.tap()
         XCTAssertTrue(app.buttons["coach.portrait.expand"].firstMatch.waitForExistence(timeout: 5), "The transcript should fold away again")
 
+        // 收尾 opens one wrap-up sheet from the bar (the preview answers it locally).
+        app.buttons["coach.wrapup"].firstMatch.tap()
+        let wrapUpBar = app.navigationBars["收尾"]
+        XCTAssertTrue(wrapUpBar.waitForExistence(timeout: 10), "收尾 should open the wrap-up sheet")
+        XCTAssertEqual(app.navigationBars.matching(identifier: "收尾").count, 1, "Exactly one wrap-up sheet")
+        wrapUpBar.buttons.firstMatch.tap()
+        XCTAssertTrue(wrapUpBar.waitForNonExistence(timeout: 5), "Done should close the wrap-up sheet")
+
         // Rotate to landscape: the coach is a rail beside the paper.
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 1.0)

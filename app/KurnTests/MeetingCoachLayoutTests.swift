@@ -100,6 +100,25 @@ struct MeetingCoachLayoutTests {
         #expect(abs(result.offset.y - 800) < 0.0001)
     }
 
+    @MainActor
+    @Test func paperOpensAtTheTopAndKeepsTheUsersZoomWhenItsWidthChanges() {
+        let container = PaperCanvasContainerView(pageWidth: 744)
+        container.frame = CGRect(x: 0, y: 0, width: 1_050, height: 700)
+        container.layoutIfNeeded()
+        let canvas = container.canvasView
+        let fit = PaperCanvasMetrics.displayScale(forViewportWidth: 1_050, pageWidth: 744)
+        #expect(abs(canvas.zoomScale - fit) < 0.001)
+        #expect(canvas.contentOffset == .zero)
+
+        canvas.setZoomScale(fit * 2, animated: false)
+        canvas.contentOffset = CGPoint(x: 120, y: 300)
+        container.frame.size.width = 700   // the coach column expands
+        container.layoutIfNeeded()
+        let newFit = PaperCanvasMetrics.displayScale(forViewportWidth: 700, pageWidth: 744)
+        #expect(abs(canvas.zoomScale - newFit * 2) < 0.001)
+        #expect(abs(canvas.contentOffset.y - 300 * newFit / fit) < 1)
+    }
+
     @Test func widthChangeAtFitStaysAtFitAndClampsTheOffset() {
         let result = PaperCanvasMetrics.preservedViewport(
             oldZoom: 0.8, oldFit: 0.8, newFit: 1.0,

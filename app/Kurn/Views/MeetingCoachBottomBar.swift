@@ -23,6 +23,7 @@ struct MeetingCoachBottomBar: View {
         let presentation = MeetingCoachBarPresentation(coach: coach)
         VStack(alignment: .leading, spacing: 10) {
             if showsTranscript {
+                MeetingCoachSpeakerHint(coach: coach)
                 LiveTranscriptList(coach: coach, partialText: partialText, style: .adaptive, maxHeight: maxTranscriptHeight)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("coach.portrait.drawer")
@@ -51,6 +52,7 @@ struct MeetingCoachBottomBar: View {
                 )
         )
         .kurnAnimation(.easeOut(duration: 0.25), value: coach.currentCardID)
+        .onAppear { coach.refreshSpeakerModelAvailability() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("coach.portrait.bar")
     }

@@ -26,6 +26,8 @@ final class MeetingCoachLandscapeUITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         // Skip the first-launch Sign in with Apple screen.
         app.launchArguments += ["-settings.coachSignInPromptShown", "YES"]
+        // The buttons and transcript queried below are in the expanded column.
+        app.launchArguments += ["-coach.columnRail", "NO", "-coach.gripHintShown", "YES"]
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
 

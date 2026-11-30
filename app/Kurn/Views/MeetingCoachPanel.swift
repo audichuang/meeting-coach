@@ -30,34 +30,8 @@ struct MeetingCoachPanel: View {
     var embedsModals: Bool = true
 
     @Environment(AppSettings.self) private var settings: AppSettings?
-    @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
 
-    private var primaryText: Color { style == .dark ? .white : Theme.textPrimary }
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
-
-    /// Tapping downloads the live speaker model in one step; it applies from the next recording.
-    @ViewBuilder
-    private func speakerHint(_ hint: String) -> some View {
-        if case .downloading(let percent) = downloads?.streamingDiarizationStatus {
-            Text(String(format: NSLocalizedString("speaker.status.downloading", comment: ""), percent))
-                .font(.caption)
-                .foregroundStyle(secondaryText)
-                .accessibilityIdentifier("coach.speaker.hint")
-        } else {
-            Button {
-                if let downloads, let settings { downloads.downloadStreamingDiarizationNow(settings: settings) }
-            } label: {
-                Text(hint)
-                    .font(.caption)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(secondaryText)
-            .underline()
-            .accessibilityIdentifier("coach.speaker.hint")
-        }
-    }
 
     var body: some View {
         let content = VStack(alignment: .leading, spacing: 12) {
@@ -67,12 +41,7 @@ struct MeetingCoachPanel: View {
                     .id(card.candidate.id)
                     .transition(.opacity)
             }
-            if let hint = MeetingCoachSpeakerHintPresentation.hintText(
-                isModelInstalled: coach.isSpeakerModelInstalled,
-                hasLabeledSegments: coach.segments.contains { $0.speakerLabel != nil }
-            ) {
-                speakerHint(hint)
-            }
+            MeetingCoachSpeakerHint(coach: coach, textColor: secondaryText)
             LiveTranscriptList(coach: coach, partialText: partialText, style: style)
         }
         .padding(14)
@@ -126,6 +95,43 @@ struct MeetingCoachPanel: View {
                 if coach.isAsking || coach.isWrappingUp {
                     ProgressView().tint(.white).offset(y: 24)
                 }
+            }
+        }
+    }
+}
+
+/// Above the live transcript while the speaker model is missing; tapping downloads it in one
+/// step (it applies from the next recording).
+struct MeetingCoachSpeakerHint: View {
+    let coach: MeetingCoachSession
+    var textColor: Color = Theme.textSecondary
+
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
+
+    var body: some View {
+        if let hint = MeetingCoachSpeakerHintPresentation.hintText(
+            isModelInstalled: coach.isSpeakerModelInstalled,
+            hasLabeledSegments: coach.segments.contains { $0.speakerLabel != nil }
+        ) {
+            if case .downloading(let percent) = downloads?.streamingDiarizationStatus {
+                Text(String(format: NSLocalizedString("speaker.status.downloading", comment: ""), percent))
+                    .font(.caption)
+                    .foregroundStyle(textColor)
+                    .accessibilityIdentifier("coach.speaker.hint")
+            } else {
+                Button {
+                    if let downloads, let settings { downloads.downloadStreamingDiarizationNow(settings: settings) }
+                } label: {
+                    Text(hint)
+                        .font(.caption)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(textColor)
+                .underline()
+                .accessibilityIdentifier("coach.speaker.hint")
             }
         }
     }
@@ -229,6 +235,8 @@ struct LiveTranscriptList: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
             .frame(height: maxHeight.map { min(contentHeight, $0) })
+            // Opening the column or panel mid-meeting starts at the newest line.
+            .defaultScrollAnchor(.bottom)
             // Only the user's own scrolling changes whether we follow; new lines growing the
             // content would otherwise read as "not at the bottom" before we scroll to them.
             .onScrollPhaseChange { oldPhase, newPhase, context in

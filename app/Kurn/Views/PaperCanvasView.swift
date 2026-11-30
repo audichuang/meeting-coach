@@ -232,12 +232,13 @@ final class PaperCanvasContainerView: UIView {
             canvasView.minimumZoomScale = fitScale
             canvasView.maximumZoomScale = max(fitScale * 3.0, 3.0)
             canvasView.setZoomScale(zoom, animated: false)
-            if previousWidth > 0 {
-                canvasView.contentOffset = PaperCanvasMetrics.preservedViewport(
+            // Zooming keeps the scroll view's centre, which would open a fresh page scrolled down.
+            canvasView.contentOffset = previousWidth > 0
+                ? PaperCanvasMetrics.preservedViewport(
                     oldZoom: oldZoom, oldFit: oldFit, newFit: fitScale, oldOffset: oldOffset,
                     newContentSize: canvasView.contentSize, newViewportSize: bounds.size
                 ).offset
-            }
+                : .zero
             syncRuledOverlay()
         } else {
             updateContentSizeForDrawing()

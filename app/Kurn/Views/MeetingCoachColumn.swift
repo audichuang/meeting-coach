@@ -24,11 +24,10 @@ struct MeetingCoachColumn: View {
     /// True while a drag would move the column; the screen draws the drop zone.
     @Binding var showsDropZone: Bool
 
-    @State private var dragOffset: CGFloat = 0
+    /// Resets by itself when the drag is cancelled (rotation, a system gesture), unlike @State.
+    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.35))) private var dragOffset: CGFloat = 0
     @AppStorage(MeetingCoachDisplay.gripHintShownKey) private var gripHintShown = false
     @State private var gripHintWidth: CGFloat = 0
-    /// Long-press menu. Not `.contextMenu`: its UIKit interaction swallows the grip's drag.
-    @State private var showsGripMenu = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -46,6 +45,7 @@ struct MeetingCoachColumn: View {
             if onLeading { grip }
         }
         .offset(x: dragOffset)
+        .onChange(of: dragOffset == 0) { if dragOffset == 0 { showsDropZone = false } }
         .sensoryFeedback(.selection, trigger: isRail)
         .sensoryFeedback(.selection, trigger: onLeading)
         .accessibilityElement(children: .contain)
@@ -67,11 +67,10 @@ struct MeetingCoachColumn: View {
                 }
             }
             .onTapGesture { commit(isRail: !isRail, onLeading: onLeading) }
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in showsGripMenu = true })
             .highPriorityGesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
+                    .updating($dragOffset) { value, offset, _ in offset = value.translation.width }
                     .onChanged { value in
-                        dragOffset = value.translation.width
                         showsDropZone = MeetingCoachLayout.crossesMidline(
                             locationX: value.location.x, onLeading: onLeading, containerWidth: containerWidth
                         )
@@ -87,10 +86,7 @@ struct MeetingCoachColumn: View {
                         commit(isRail: drop.isRail, onLeading: drop.onLeading)
                     }
             )
-            .confirmationDialog(
-                NSLocalizedString("coach.grip.label", comment: "Handle of the coach column"),
-                isPresented: $showsGripMenu
-            ) { gripActions }
+            .contextMenu { gripActions }
             .accessibilityElement()
             .accessibilityLabel(NSLocalizedString("coach.grip.label", comment: "Handle of the coach column"))
             .accessibilityHint(NSLocalizedString("coach.grip.hint", comment: "Drag this to expand or move the coach"))
@@ -128,6 +124,7 @@ struct MeetingCoachColumn: View {
             .glassEffect(.regular, in: .capsule)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gripHintWidth = $0 }
             .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme)
+            .allowsHitTesting(false)
             .accessibilityHidden(true)
             .transition(.opacity)
     }
@@ -148,7 +145,6 @@ struct MeetingCoachColumn: View {
         showsDropZone = false
         gripHintShown = true
         withAnimation(.spring(duration: 0.35)) {
-            dragOffset = 0
             isRail = newRail
             onLeading = newLeading
         }

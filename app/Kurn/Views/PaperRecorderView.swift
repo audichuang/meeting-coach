@@ -348,7 +348,7 @@ struct PaperRecorderView: View {
                     .foregroundStyle(Theme.warning)
             } else {
                 Circle()
-                    .fill(Theme.record)
+                    .fill(vm.state == .recording ? Theme.record : Theme.textTertiary)
                     .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
             }
@@ -358,14 +358,21 @@ struct PaperRecorderView: View {
                 .contentTransition(.numericText())
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(
-            format: NSLocalizedString(
-                isPaused ? "recorder.status.paused_accessibility" : "recorder.status.recording_accessibility",
-                comment: "VoiceOver status with elapsed time, e.g. 錄音中 12:34"
-            ),
-            vm.elapsed.clockDisplay
-        ))
+        .accessibilityLabel(statusAccessibilityLabel)
         .accessibilityIdentifier("recorder.timer")
+    }
+
+    /// 「錄音中 12:34」 only once audio is actually being recorded.
+    private var statusAccessibilityLabel: String {
+        let time = vm.elapsed.clockDisplay
+        switch vm.state {
+        case .recording:
+            return String(format: NSLocalizedString("recorder.status.recording_accessibility", comment: "VoiceOver: recording, e.g. 錄音中 12:34"), time)
+        case .paused:
+            return String(format: NSLocalizedString("recorder.status.paused_accessibility", comment: "VoiceOver: paused, e.g. 已暫停 12:34"), time)
+        default:
+            return time
+        }
     }
 
     @ViewBuilder
