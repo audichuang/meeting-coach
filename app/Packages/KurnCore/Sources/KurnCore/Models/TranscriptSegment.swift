@@ -35,3 +35,11 @@ public struct TranscriptSegment: Codable, Identifiable, Hashable, Sendable {
 
     public var duration: TimeInterval { max(0, endTime - startTime) }
 }
+
+extension Array where Element == TranscriptSegment {
+    /// The segment to scroll to for a jump to `time` (same timeline as `startTime`): the last
+    /// one starting at or before it, else the first. Segments are in time order.
+    public func segmentID(at time: TimeInterval) -> UUID? {
+        (last { $0.startTime <= time } ?? first)?.id
+    }
+}

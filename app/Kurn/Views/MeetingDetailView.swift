@@ -104,6 +104,8 @@ struct MeetingDetailView: View {
         )
     }
     @State private var tab: Tab = .recordings
+    /// Segment a citation jump asked for; the transcript tab scrolls to it once it exists.
+    @State private var transcriptScrollTarget: UUID?
 
     /// Drives the full-screen photo viewer from the Recordings tab's photo
     /// strip — shown there independently of the Transcript tab's inline
@@ -182,8 +184,7 @@ struct MeetingDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
         .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
-        .onDisappear { player.stop() }
-        .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
+        .onDisappear { player.stop() }        .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
         .errorAlert(Binding(get: { enhancement.error }, set: { enhancement.error = $0 }))
         .sheet(isPresented: $showingEdit) {
             NavigationStack { MeetingFormView(meeting: meeting) }
@@ -354,10 +355,19 @@ struct MeetingDetailView: View {
         case .recordings:
             recordingsList
         case .transcript:
-            ScrollView {
-                transcriptTab.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    transcriptTab.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
+                }
+                .safeAreaInset(edge: .bottom) { transcriptPlaybackBar }
+                // `task`, not `onChange`: a jump from the Chat tab sets the target in the same
+                // update that creates this view, which `onChange` would never see.
+                .task(id: transcriptScrollTarget) {
+                    guard let target = transcriptScrollTarget else { return }
+                    proxy.scrollTo(target, anchor: .top)
+                    transcriptScrollTarget = nil
+                }
             }
-            .safeAreaInset(edge: .bottom) { transcriptPlaybackBar }
         case .summary:
             ScrollView {
                 SummaryTab(
@@ -396,8 +406,14 @@ struct MeetingDetailView: View {
     /// timestamp back to recording-relative time).
     private func jumpToCitation(_ hit: SemanticSearchService.Hit) {
         guard let recording = sortedRecordings.first(where: { $0.id == hit.recordingID }) else { return }
+        jump(to: recording, at: max(0, hit.start - startOffset(of: recording)))
+    }
+
+    /// Shows the transcript at `time` (recording-relative) and plays from there.
+    private func jump(to recording: Recording, at time: TimeInterval) {
         tab = .transcript
-        seek(recording, to: max(0, hit.start - startOffset(of: recording)))
+        transcriptScrollTarget = recording.transcript?.segments.segmentID(at: time)
+        seek(recording, to: time)
     }
 
     /// Tap on a `[mm:ss]` cited in a full-context answer: find the recording
@@ -406,8 +422,7 @@ struct MeetingDetailView: View {
         for recording in sortedRecordings {
             let offset = startOffset(of: recording)
             if absolute >= offset && absolute <= offset + recording.duration {
-                tab = .transcript
-                seek(recording, to: max(0, absolute - offset))
+                jump(to: recording, at: max(0, absolute - offset))
                 return
             }
         }
