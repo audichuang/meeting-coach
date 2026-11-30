@@ -97,8 +97,10 @@ struct MiniPlayerBar: View {
         .overlay(alignment: .bottom) {
             GeometryReader { proxy in
                 Capsule()
-                    .fill(Theme.textSecondary)
-                    .frame(width: proxy.size.width * layout.fraction, height: 2)
+                    .fill(Theme.fill)
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Theme.textSecondary).frame(width: proxy.size.width * layout.fraction)
+                    }
             }
             .frame(height: 2)
             .padding(.horizontal, 22)

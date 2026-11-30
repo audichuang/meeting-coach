@@ -68,13 +68,20 @@ struct MeetingChatView: View {
         // translucent when there's content behind it). This VStack still
         // respects the keyboard safe area, so the bottom-aligned overlay
         // rides up with it for free.
+        // Without a composer the player takes its own room, so it never
+        // covers an empty state's action.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !canChat, let playerAccessory { playerAccessory }
+        }
         .overlay(alignment: .bottom) {
-            VStack(spacing: 0) {
-                if let playerAccessory, !inputFocused { playerAccessory }
-                // Empty states carry their own action; a disabled composer over them is noise.
-                if canChat { composer }
+            // Empty states carry their own action; a disabled composer over them is noise.
+            if canChat {
+                VStack(spacing: 0) {
+                    if let playerAccessory, !inputFocused { playerAccessory }
+                    composer
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
         }
         .errorAlert(Binding(get: { vm.error }, set: { vm.error = $0 }))
         .toolbar { historyToolbar }

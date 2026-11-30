@@ -247,6 +247,8 @@ struct PaperNoteEditorView: View {
                 .accessibilityIdentifier("paper.editor.playback.blocked_notice")
         } else if recordingSession?.isActive != true, let context = playback() {
             MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play")
+                // The page is always light paper; dark-scheme glass text would vanish on it.
+                .environment(\.colorScheme, .light)
         } else if canSeek {
             hint(NSLocalizedString("paper.notes.seek_hint", comment: "Tap ink to play from when it was written"))
         } else if isBeingRecorded {

@@ -51,7 +51,6 @@ struct NowPlayingView: View {
         .presentationSizing(.page)
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
-        .accessibilityIdentifier("player.now_playing")
     }
 
     private var header: some View {
@@ -106,6 +105,13 @@ struct NowPlayingView: View {
                     .padding(.horizontal, 20)
                     .padding(.vertical, 12)
                 }
+                // Lines fade into the edges like Music's lyrics instead of being cut.
+                .mask(LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.05),
+                            .init(color: .black, location: 0.95), .init(color: .clear, location: 1)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ))
                 .onScrollPhaseChange { _, phase in
                     if phase == .interacting { isFollowing = false }
                 }
