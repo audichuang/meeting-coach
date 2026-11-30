@@ -32,6 +32,13 @@ private final class HoldingSummaryLLM: LLMProvider, @unchecked Sendable {
     }
 }
 
+private final class LockedFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+    var isSet: Bool { lock.withLock { value } }
+    func set() { lock.withLock { value = true } }
+}
+
 @MainActor
 struct AppCompositionTests {
 
@@ -134,16 +141,19 @@ struct AppCompositionTests {
         let container = TestModelContainer.make()
         let coordinator = TranscriptionCoordinator(modelContext: container.mainContext)
         let recordingID = UUID()
-        // Ends at once when cancelled, after 30 s otherwise; a loaded CI runner can take
-        // seconds to schedule anything, so the bound is generous rather than a time limit.
-        coordinator.postTranscriptionTasks[recordingID] = Task { try? await Task.sleep(for: .seconds(30)) }
+        // Asserts on the cancellation itself, not on timing: a loaded CI runner can keep the
+        // main actor busy for longer than any bound worth waiting for.
+        let sawCancellation = LockedFlag()
+        coordinator.postTranscriptionTasks[recordingID] = Task {
+            try? await Task.sleep(for: .seconds(30))
+            if Task.isCancelled { sawCancellation.set() }
+        }
         coordinator.postTranscriptionPhases[recordingID] = .indexing
 
-        let started = ContinuousClock.now
         coordinator.cancelAllWork()
         await coordinator.postTranscriptionTasks[recordingID]?.value
 
-        #expect(ContinuousClock.now - started < .seconds(25))
+        #expect(sawCancellation.isSet)
         #expect(coordinator.postTranscriptionPhases.isEmpty)
     }
 
