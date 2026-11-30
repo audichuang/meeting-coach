@@ -302,7 +302,8 @@ struct PlaybackReliabilityTests {
         var activities = ["old"]
         // Hold the chain so the end waits behind it.
         let gate = ActivityUpdateChain.shared.enqueue { for _ in 0..<5 { await Task.yield() } }
-        let end = Task { @MainActor in
+        // Captured now, as the intent does before entering the chain.
+        let end = Task { @MainActor [activities] in
             await ActivityUpdateChain.shared.run(on: activities) { log.entries.append(contentsOf: $0) }
         }
         await Task.yield()
