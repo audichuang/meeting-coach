@@ -42,10 +42,11 @@ struct MicInputOption: Identifiable, Equatable, Sendable {
 @Observable
 final class RecorderViewModel {
     let recorder: AudioRecorderService
-    let liveTranscription: LiveTranscriptionService
-    let liveDiarizer: LiveSpeakerDiarizationService?
-    let coach: MeetingCoachSession?
-    let paperNotes: PaperNoteSession
+    let companions: RecordingCompanions
+    var liveTranscription: LiveTranscriptionService { companions.liveTranscription }
+    var liveDiarizer: LiveSpeakerDiarizationService? { companions.liveDiarizer }
+    var coach: MeetingCoachSession? { companions.coach }
+    var paperNotes: PaperNoteSession { companions.paperNotes }
 
     var error: AppError?
     var permissionDenied = false
@@ -65,10 +66,6 @@ final class RecorderViewModel {
     private let modelContext: ModelContext
     private let defaultMode: TranscriptionMode
     private let alwaysUseBuiltInMic: Bool
-    private let liveTranscriptionEnabled: Bool
-    private let liveTranscriptionModelsConsented: Bool
-    private let liveTranscriptionModel: FluidAudioLiveModel
-    private let largeTransferPolicy: LargeTransferPolicy
     private let hideLiveActivityMeetingTitle: Bool
     private let fileFinalizer: any RecordingFileFinalizing
     private let lifecycleSaver: any RecordingLifecycleSaving
@@ -101,42 +98,19 @@ final class RecorderViewModel {
         self.modelContext = modelContext
         self.defaultMode = defaultMode
         self.recorder = recorder
-        self.paperNotes = paperNoteSession ?? PaperNoteSession(
+        self.companions = RecordingCompanions(
             meeting: meeting,
             modelContext: modelContext,
-            elapsed: { [weak recorder] in recorder?.elapsed ?? 0 }
+            options: options,
+            recorder: recorder,
+            liveTranscription: liveTranscription,
+            liveDiarizer: liveDiarizer,
+            coachSession: coachSession,
+            paperNoteSession: paperNoteSession
         )
-        let hasCoach = coachSession != nil || options.coach != nil
-        if let coachSession {
-            self.coach = coachSession
-            self.liveTranscription = liveTranscription ?? coachSession.makeLiveTranscription()
-            self.liveDiarizer = liveDiarizer
-        } else if let coachConfiguration = options.coach {
-            let diarizer = liveDiarizer ?? LiveSpeakerDiarizationService()
-            let session = MeetingCoachSession(
-                meeting: meeting,
-                modelContext: modelContext,
-                configuration: coachConfiguration,
-                speakerLookup: { [weak diarizer] start, end in
-                    diarizer?.dominantSpeaker(from: start, to: end)
-                },
-                elapsed: { [weak recorder] in recorder?.elapsed ?? 0 }
-            )
-            self.coach = session
-            self.liveTranscription = liveTranscription ?? session.makeLiveTranscription()
-            self.liveDiarizer = diarizer
-        } else {
-            self.coach = nil
-            self.liveTranscription = liveTranscription ?? LiveTranscriptionService()
-            self.liveDiarizer = nil
-        }
         self.fileFinalizer = fileFinalizer
         self.lifecycleSaver = lifecycleSaver
         self.alwaysUseBuiltInMic = options.alwaysUseBuiltInMic
-        self.liveTranscriptionEnabled = options.liveTranscriptionEnabled || hasCoach
-        self.liveTranscriptionModelsConsented = options.liveTranscriptionModelsConsented || hasCoach
-        self.liveTranscriptionModel = hasCoach ? .automatic : options.liveTranscriptionModel
-        self.largeTransferPolicy = options.largeTransferPolicy
         self.hideLiveActivityMeetingTitle = options.hideLiveActivityMeetingTitle
         self.onRecordingSaved = onRecordingSaved
         self.recorder.micPickup = options.micPickup
@@ -162,18 +136,6 @@ final class RecorderViewModel {
             )
             self.pushWatchState(state: self.recorder.state, elapsed: self.recorder.elapsed)
         }
-        if liveTranscriptionEnabled {
-            // Capture the services directly (not via `self`) so this closure,
-            // invoked on the tap's real-time render thread, isn't inferred as
-            // main-actor isolated — `append` is `nonisolated` precisely so it
-            // can be called from there.
-            let live = self.liveTranscription
-            let diarizer = self.liveDiarizer
-            self.recorder.onAudioBuffer = { buffer in
-                live.append(buffer)
-                diarizer?.append(buffer)
-            }
-        }
     }
 
     var livePartialText: String { liveTranscription.partialText }
@@ -183,7 +145,7 @@ final class RecorderViewModel {
     /// True whenever the recorder was launched with the live preview enabled —
     /// drives whether the UI reserves space for the preview area (loading,
     /// listening, or unavailable messages) even before models finish loading.
-    var isLiveTranscriptionRequested: Bool { liveTranscriptionEnabled }
+    var isLiveTranscriptionRequested: Bool { companions.isLiveTranscriptionEnabled }
 
     private func pushWatchState(state: AudioRecorderService.State, elapsed: TimeInterval) {
         PhoneSessionController.shared.pushState(
@@ -350,26 +312,7 @@ final class RecorderViewModel {
         defer { isStarting = false }
         guard let recording = prepareCaptureOwnershipOrPresentError() else { return }
         let fileName = recording.fileName
-        coach?.begin(recordingID: recording.id)
-        paperNotes.begin(recordingID: recording.id)
-
-        let liveLanguage = meeting.language
-        let liveStartTask: Task<Void, Never>? = liveTranscriptionEnabled && liveTranscriptionModelsConsented
-            ? Task { @MainActor [weak self] in
-                guard let self else { return }
-                let coachSession = self.coach
-                async let liveStart: Void = liveTranscription.start(
-                    language: liveLanguage,
-                    modelsConsented: liveTranscriptionModelsConsented,
-                    policy: largeTransferPolicy,
-                    model: liveTranscriptionModel
-                )
-                async let diarizerStart: Void = liveDiarizer?.start(onUpdate: { [weak coachSession] in
-                    coachSession?.refreshUnlabeledSegments()
-                }) ?? ()
-                _ = await (liveStart, diarizerStart)
-            }
-            : nil
+        companions.begin(recordingID: recording.id, language: meeting.language)
         do {
             try await recorder.start(fileName: fileName)
             recording.captureState = .recording
@@ -396,7 +339,7 @@ final class RecorderViewModel {
                 onStop: { [weak self] in self?.stopAndSave() ?? false },
                 onHighlight: { [weak self] in self?.markHighlight() }
             )
-            await liveStartTask?.value
+            await companions.awaitLiveStart()
             AppLog.recorderUI.atInfo.info("startRecording: done, state=\(String(describing: self.recorder.state), privacy: .public)")
         } catch let appError as AppError {
             if cancellationRequested { return }
@@ -406,16 +349,16 @@ final class RecorderViewModel {
             // must not reach a `.public` log line unredacted.
             AppLog.recorderUI.atError.error("startRecording: AppError code=\(appError.logCode, privacy: .public) detail=\(appError.privateContext ?? "", privacy: .private)")
             recoverFailedStart(recording)
-            await stopLiveAfterFailedStart(liveStartTask: liveStartTask)
+            await companions.finishAfterFailedStart()
             if error == nil { error = appError }
         } catch is CancellationError {
             if !cancellationRequested { recoverFailedStart(recording) }
-            await stopLiveAfterFailedStart(liveStartTask: liveStartTask)
+            await companions.finishAfterFailedStart()
         } catch {
             if cancellationRequested { return }
             AppLog.recorderUI.atError.error("startRecording: error code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
             recoverFailedStart(recording)
-            await stopLiveAfterFailedStart(liveStartTask: liveStartTask)
+            await companions.finishAfterFailedStart()
             if self.error == nil { self.error = .audioError(error.localizedDescription) }
         }
     }
@@ -492,50 +435,6 @@ final class RecorderViewModel {
         }
     }
 
-    /// Stop the optional live-transcription preview. Fired from the synchronous
-    /// teardown paths (`stopAndSave`/`cancel`), which the Watch / Live Activity
-    /// command router invokes through a non-async closure, so the stop can't be
-    /// awaited here. It captures the service directly — not `self` — so finishing
-    /// the ASR engine never keeps the whole view model (and its model context and
-    /// recorder) alive past teardown; only the small preview service is retained
-    /// until it finishes. The finalized preview text isn't persisted (the real
-    /// transcript comes from the full pipeline later), so not awaiting is safe.
-    private func stopLiveAfterFailedStart(liveStartTask: Task<Void, Never>?) async {
-        let discarding = coach?.isCancelled ?? true
-        if liveTranscriptionEnabled {
-            await liveTranscription.stop(discarding: discarding)
-            await liveDiarizer?.stop(discarding: discarding)
-        }
-        await liveStartTask?.value
-        if liveTranscriptionEnabled {
-            await liveTranscription.stop(discarding: discarding)
-            await liveDiarizer?.stop(discarding: discarding)
-        }
-        if !discarding { await coach?.finish(at: recorder.elapsed) }
-    }
-
-    private func stopLiveTranscription(at end: TimeInterval, discarding: Bool = false) {
-        guard liveTranscriptionEnabled else { return }
-        let live = liveTranscription
-        let diarizer = liveDiarizer
-        if discarding {
-            // Coach work was already cancelled synchronously; only tear down the live engines.
-            Task {
-                await live.stop(discarding: true)
-                await diarizer?.stop(discarding: true)
-            }
-            return
-        }
-        let coach = self.coach
-        Task {
-            await diarizer?.stop(discarding: false, onUpdate: { [weak coach] in
-                coach?.refreshUnlabeledSegments()
-            })
-            await live.stop()
-            await coach?.finish(at: end, discarding: false)
-        }
-    }
-
     /// Stop, save the segment to SwiftData, and flag completion. Returns
     /// whether the recording was durably finalized to disk — `false` for a
     /// recovery-needed outcome or a persistence failure, `true` otherwise
@@ -548,7 +447,7 @@ final class RecorderViewModel {
         AppLog.recorderUI.atNotice.notice("stopAndSave: called state=\(String(describing: self.recorder.state), privacy: .public)")
         let end = recorder.elapsed
         guard let recording = activeRecording else {
-            stopLiveTranscription(at: end)
+            companions.stopLiveOnly(at: end)
             finishExternalRecordingState()
             return true
         }
@@ -560,8 +459,7 @@ final class RecorderViewModel {
         }
         let result = recorder.stop()
         let finalized = finalizeCapture(recording, result: result)
-        paperNotes.finishInBackground()
-        stopLiveTranscription(at: end, discarding: coach?.isCancelled ?? false)
+        companions.finish(at: end)
         finishExternalRecordingState()
         return finalized
     }
@@ -626,8 +524,7 @@ final class RecorderViewModel {
 
     @discardableResult
     private func discardShortRecording(_ recording: Recording, result: AudioRecordingResult?) -> Bool {
-        coach?.cancel()
-        paperNotes.cancel()
+        companions.discard()
         AudioFileStore.delete(fileName: recording.fileName)
         for capturedPhoto in result?.photos ?? [] {
             PhotoFileStore.delete(fileName: capturedPhoto.fileName)
@@ -647,8 +544,7 @@ final class RecorderViewModel {
     private func recoverFailedStart(_ recording: Recording) {
         guard recording.captureState == .preparing || recording.captureState == .recording else { return }
         if AudioFileStore.byteSize(fileName: recording.fileName) == 0 {
-            coach?.cancel()
-            paperNotes.cancel()
+            companions.discard()
             AudioFileStore.delete(fileName: recording.fileName)
             MeetingLibrary.deleteRecordingRows(recording, in: modelContext)
             do {
@@ -677,9 +573,7 @@ final class RecorderViewModel {
 
     func cancel() {
         cancellationRequested = true
-        coach?.cancel()
-        paperNotes.cancel()
-        stopLiveTranscription(at: recorder.elapsed, discarding: true)
+        companions.cancel(at: recorder.elapsed)
         recorder.cancel()
         if let recording = activeRecording {
             MeetingLibrary.deleteRecordingRows(recording, in: modelContext)
