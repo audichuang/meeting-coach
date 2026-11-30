@@ -127,17 +127,26 @@ final class RecordingSessionController {
         }
     }
 
-    /// Brings the recorder forward when it needs the user — an error or a
-    /// permission denial is presented by the full-screen recorder, which a
-    /// minimized session would otherwise leave invisible.
+    /// Brings the recorder forward when it needs the user — an error, a
+    /// permission denial, or an involuntary pause is presented by the
+    /// full-screen recorder, which a minimized session would otherwise hide.
     func surfaceIfNeeded() {
-        guard let viewModel, viewModel.error != nil || viewModel.permissionDenied else { return }
+        guard let viewModel,
+              viewModel.error != nil || viewModel.permissionDenied || viewModel.hasInvoluntaryPause else { return }
         isExpanded = true
     }
 
-    /// Flushes any unsaved handwritten notes when the app moves to the background.
+    /// Flushes any unsaved handwritten notes and updates interruption
+    /// notification state when the app moves to the background.
     func handleSceneDidEnterBackground() {
-        viewModel?.paperNotes.flushForBackground()
+        viewModel?.handleSceneDidEnterBackground()
+    }
+
+    /// Clears delivered background-interruption alerts and surfaces an
+    /// involuntarily paused session when the user returns to the app.
+    func handleSceneDidBecomeActive() {
+        viewModel?.handleSceneDidBecomeActive()
+        surfaceIfNeeded()
     }
 
     /// Discards the session: deletes the in-progress recording (if any) and
@@ -190,6 +199,7 @@ final class RecordingSessionController {
                 liveTranscriptionModelsConsented: settings.selectedFluidAudioLiveModelsConsented,
                 largeTransferPolicy: settings.largeTransferPolicy,
                 hideLiveActivityMeetingTitle: settings.hideLiveActivityMeetingTitle,
+                notifyOnRecordingInterruption: settings.notifyOnRecordingInterruption,
                 liveTranscriptionModel: settings.fluidAudioLiveModel,
                 coach: debugPreview == nil ? MeetingCoachConfiguration.resolve(settings: settings) : nil
             ),
@@ -212,6 +222,7 @@ final class RecordingSessionController {
                 liveTranscriptionModelsConsented: settings.selectedFluidAudioLiveModelsConsented,
                 largeTransferPolicy: settings.largeTransferPolicy,
                 hideLiveActivityMeetingTitle: settings.hideLiveActivityMeetingTitle,
+                notifyOnRecordingInterruption: settings.notifyOnRecordingInterruption,
                 liveTranscriptionModel: settings.fluidAudioLiveModel,
                 coach: MeetingCoachConfiguration.resolve(settings: settings)
             ),

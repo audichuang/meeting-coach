@@ -1183,3 +1183,15 @@
 "chat.index_pending.title" = "Index non prêt";
 "chat.index_pending.subtitle" = "La transcription est prête, mais l’index de recherche n’a pas encore été créé.";
 "chat.index_pending.action" = "Créer l’index";
+"recorder.notification.interrupted" = "Enregistrement en pause : l'audio a été interrompu. Touchez pour revenir à Meeting Coach et reprendre.";
+"recorder.banner.interrupted_at" = "Enregistrement interrompu à %@ — en pause";
+"recorder.banner.interrupted" = "Enregistrement interrompu — en pause";
+"recorder.banner.route_lost_at" = "Enregistrement en pause à %@ : l'entrée audio a changé";
+"recorder.banner.engine_stalled_at" = "Enregistrement en pause à %@ : le système a arrêté la capture";
+"recorder.banner.capture_stalled_at" = "Enregistrement en pause à %@ : l'écriture audio s'est arrêtée";
+"recorder.banner.auto_resume_failed_at" = "Enregistrement interrompu à %@ ; reprise automatique impossible";
+"recorder.banner.auto_resume_failed" = "Enregistrement interrompu ; reprise automatique impossible";
+"recorder.banner.resume_failed_at" = "Enregistrement en pause à %@ — reprise impossible";
+"recorder.banner.resume_failed" = "Impossible de reprendre l'enregistrement — réessayez";
+"settings.notify_recording_interruption" = "Notifier en cas d'interruption de l'enregistrement";
+"settings.notify_recording_interruption_footer" = "Envoie une notification locale si l'enregistrement se met en pause en arrière-plan, sans titre ni contenu.";

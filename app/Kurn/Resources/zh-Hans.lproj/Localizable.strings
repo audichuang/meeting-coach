@@ -1183,3 +1183,15 @@
 "chat.index_pending.title" = "索引尚未就绪";
 "chat.index_pending.subtitle" = "逐字稿已备妥，但还没建立搜索索引。";
 "chat.index_pending.action" = "建立索引";
+"recorder.notification.interrupted" = "录音已暂停：音频被中断。点此返回 Meeting Coach 继续录音。";
+"recorder.banner.interrupted_at" = "录音在 %@ 被中断，已暂停";
+"recorder.banner.interrupted" = "录音被中断，已暂停";
+"recorder.banner.route_lost_at" = "录音在 %@ 因音频设备变更而暂停";
+"recorder.banner.engine_stalled_at" = "录音在 %@ 因系统停止收音而暂停";
+"recorder.banner.capture_stalled_at" = "录音在 %@ 因收音中断而暂停";
+"recorder.banner.auto_resume_failed_at" = "录音在 %@ 被中断，无法自动恢复，已暂停";
+"recorder.banner.auto_resume_failed" = "录音被中断且无法自动恢复，已暂停";
+"recorder.banner.resume_failed_at" = "录音在 %@ 暂停，恢复失败";
+"recorder.banner.resume_failed" = "无法继续录音，请重试";
+"settings.notify_recording_interruption" = "录音中断时通知我";
+"settings.notify_recording_interruption_footer" = "在后台录音意外暂停时发送本地通知提醒，不含会议标题或内容。";

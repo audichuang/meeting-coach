@@ -4,7 +4,7 @@
 //
 //  Owns the ActivityKit lifecycle for an active recording. The Widget Extension
 //  renders the Lock Screen / Dynamic Island UI; the app keeps this activity in
-//  sync with the recorder state.
+//  sync with the recorder state and renews `staleDate` as written frames advance.
 //
 
 import ActivityKit
@@ -12,53 +12,19 @@ import Foundation
 
 @MainActor
 final class LockScreenRecordingController {
-    // H8 PR 18 audit: this `nonisolated(unsafe)` was checked and kept, not
-    // removed. The whole type is `@MainActor` and every access site is
-    // already serialized through it (`start`/`update`/`end` all run inside
-    // a `Task { }`/`Task { @MainActor in }` that inherits the creating
-    // method's `@MainActor` isolation, not `.detached`), so the annotation
-    // was never guarding against real concurrent *access* — but removing it
-    // fails the build: `Activity<T>.update(_:)`/`.end(_:dismissalPolicy:)`
-    // are `nonisolated` async methods in ActivityKit's own API, and passing
-    // a main-actor-isolated value into a `nonisolated` call is exactly what
-    // Swift 6's region-based "sending" check exists to catch, regardless of
-    // whether the value is genuinely raced on. Confirmed by CI, which is
-    // the point of this audit item: this one is load-bearing, kept as-is.
+    // H8 PR 18: `Activity<T>.update`/`end` are `nonisolated` async methods in
+    // ActivityKit, so passing a `@MainActor`-isolated property triggers Swift 6's
+    // region check even though every call site is serialized on `@MainActor`.
     private nonisolated(unsafe) var activity: Activity<RecordingActivityAttributes>?
 
     private var title = ""
     private var state: AudioRecorderService.State = .idle
     private var elapsed: TimeInterval = 0
     private var highlightCount = 0
+    private var currentStaleDate: Date?
     private var isActive = false
-
-    // H8 PR 19: `start()` used to fire an untracked `Task` that, once
-    // scheduled, always ran to completion and unconditionally set
-    // `activity` — including after an immediate `end()` had already run,
-    // found `activity` still `nil` (the start `Task` hadn't executed yet),
-    // and done nothing. `Activity.request` is `throws` but not `async`, so
-    // once its `Task` actually starts running there is no `await` between
-    // then and `activity = try Activity.request(...)` for anything else to
-    // interleave on — the only race is *scheduling order* between the
-    // start and end `Task`s themselves, which Swift's concurrency model
-    // does not guarantee to match call order for independently-created
-    // unstructured tasks. If `end()`'s task happened to run first, the
-    // later-running `start()` task would still create a real Live Activity
-    // and store it — one `end()` already decided nothing needed ending,
-    // so nothing would ever end it: an orphan on the Lock Screen/Dynamic
-    // Island until the system eventually evicts it.
-    //
-    // `runID` closes that hole: every `start()`/`end()` bumps it, and the
-    // start task captures the id current when it was scheduled and checks
-    // it again — synchronously, with no intervening `await` — right before
-    // creating anything. An `end()` that ran first already moved `runID`
-    // on, so a start task that (however it got scheduled) runs after it
-    // sees the mismatch and skips creating an activity nothing would
-    // manage, rather than creating one and only then discovering it's
-    // orphaned. `startTask` is retained so `end()` can also explicitly
-    // cancel it — belt-and-suspenders alongside `runID`, since a bare
-    // `Task.cancel()` can't interrupt `Activity.request` itself (a foreign
-    // synchronous call), only signal intent for code that checks it.
+    // H8 PR 19: `runID` + `startTask` keep an `end()` that runs before the
+    // unstructured `start()` task from leaving an orphaned Live Activity behind.
     private var runID = UUID()
     private var startTask: Task<Void, Never>?
 
@@ -72,6 +38,8 @@ final class LockScreenRecordingController {
         self.state = state
         self.elapsed = elapsed
         self.highlightCount = highlightCount
+        let staleDate = RecordingSurfacePayloads.activityStaleDate(for: state)
+        self.currentStaleDate = staleDate
         self.isActive = true
         let id = UUID()
         runID = id
@@ -90,7 +58,7 @@ final class LockScreenRecordingController {
                 let attributes = RecordingActivityAttributes(meetingTitle: title)
                 let content = ActivityContent(
                     state: self.contentState(state: state, elapsed: elapsed, highlightCount: highlightCount),
-                    staleDate: nil
+                    staleDate: staleDate
                 )
                 self.activity = try Activity.request(
                     attributes: attributes,
@@ -107,23 +75,22 @@ final class LockScreenRecordingController {
 
     func update(state: AudioRecorderService.State, elapsed: TimeInterval, highlightCount: Int) {
         guard isActive else { return }
+        let staleDate = RecordingSurfacePayloads.activityStaleDate(for: state)
+        pushUpdate(state: state, elapsed: elapsed, highlightCount: highlightCount, staleDate: staleDate)
+    }
 
-        self.state = state
-        self.elapsed = elapsed
-        self.highlightCount = highlightCount
+    /// Updates highlight metadata without extending the existing freshness deadline.
+    func updateHighlightCount(state: AudioRecorderService.State, elapsed: TimeInterval, highlightCount: Int) {
+        guard isActive else { return }
+        let staleDate = state == .recording ? currentStaleDate : nil
+        pushUpdate(state: state, elapsed: elapsed, highlightCount: highlightCount, staleDate: staleDate)
+    }
 
-        AppLog.recorderUI.atDebug.debug("LockScreenRecordingController: update state=\(String(describing: state), privacy: .public)")
-
-        let content = ActivityContent(
-            state: contentState(state: state, elapsed: elapsed, highlightCount: highlightCount),
-            staleDate: nil
-        )
-        let id = runID
-
-        Task { @MainActor [weak self] in
-            guard let self, self.runID == id else { return }
-            await self.activity?.update(content)
-        }
+    /// Extends `staleDate` only when the recorder's watchdog confirms written
+    /// output frames have advanced.
+    func renewFreshness(elapsed: TimeInterval, highlightCount: Int, staleDate: Date) {
+        guard isActive, state == .recording else { return }
+        pushUpdate(state: .recording, elapsed: elapsed, highlightCount: highlightCount, staleDate: staleDate)
     }
 
     func end() {
@@ -140,10 +107,8 @@ final class LockScreenRecordingController {
         state = .idle
         elapsed = 0
         highlightCount = 0
+        currentStaleDate = nil
         isActive = false
-        // Supersedes the current run: a start task still waiting to run
-        // will see this and skip creating an activity; `startTask.cancel()`
-        // is the same signal for anything that checks `Task.isCancelled`.
         runID = UUID()
         startTask?.cancel()
         startTask = nil
@@ -152,6 +117,31 @@ final class LockScreenRecordingController {
             // Strong on purpose: the recorder session can be released right after a stop.
             await self.activity?.end(finalContent, dismissalPolicy: .immediate)
             self.activity = nil
+        }
+    }
+
+    private func pushUpdate(
+        state: AudioRecorderService.State,
+        elapsed: TimeInterval,
+        highlightCount: Int,
+        staleDate: Date?
+    ) {
+        self.state = state
+        self.elapsed = elapsed
+        self.highlightCount = highlightCount
+        self.currentStaleDate = staleDate
+
+        AppLog.recorderUI.atDebug.debug("LockScreenRecordingController: update state=\(String(describing: state), privacy: .public)")
+
+        let content = ActivityContent(
+            state: contentState(state: state, elapsed: elapsed, highlightCount: highlightCount),
+            staleDate: staleDate
+        )
+        let id = runID
+
+        Task { @MainActor [weak self] in
+            guard let self, self.runID == id else { return }
+            await self.activity?.update(content)
         }
     }
 

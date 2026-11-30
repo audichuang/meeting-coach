@@ -38,14 +38,9 @@ struct RecordingLiveActivityWidget: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        elapsedText(context)
-                            .font(.system(size: 17, weight: .light, design: .rounded).monospacedDigit())
-                            .foregroundStyle(.white)
-                        if context.state.highlightCount > 0 {
-                            highlightCountBadge(context)
-                        }
-                    }
+                    elapsedText(context)
+                        .font(.system(size: 17, weight: .light, design: .rounded).monospacedDigit())
+                        .foregroundStyle(.white)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     commandButtons(context, height: 34)
@@ -59,13 +54,21 @@ struct RecordingLiveActivityWidget: Widget {
                     .clipShape(Circle())
                     .padding(.leading, 2)
             } compactTrailing: {
-                // Timer in accent color mirrors the phone-call trailing (one icon, one text).
-                elapsedText(context)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(context.state.isPaused ? Color.kurnPaused : Color.kurnAccent)
-                    .frame(width: 44)
-                    .minimumScaleFactor(0.8)
-                    .padding(.trailing, 2)
+                if context.isStale {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color.kurnPaused)
+                        .accessibilityLabel(Text("live_activity.stale"))
+                        .padding(.trailing, 2)
+                } else {
+                    // Timer in accent color mirrors the phone-call trailing (one icon, one text).
+                    elapsedText(context)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                        .foregroundStyle(context.state.isPaused ? Color.kurnPaused : Color.kurnAccent)
+                        .frame(width: 44)
+                        .minimumScaleFactor(0.8)
+                        .padding(.trailing, 2)
+                }
             } minimal: {
                 // Circular icon keeps the minimal indicator on-brand.
                 KurnLogo(size: 16)
@@ -96,19 +99,14 @@ private struct LockScreenRecordingView: View {
                             .foregroundStyle(.white.opacity(0.55))
                         Text(statusText(context))
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.8))
-                            .lineLimit(1)
+                            .foregroundStyle(context.isStale ? Color.kurnPaused : .white.opacity(0.8))
+                            .lineLimit(context.isStale ? 2 : 1)
                     }
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    elapsedText(context)
-                        .font(.system(size: 22, weight: .light, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.white)
-                    if context.state.highlightCount > 0 {
-                        highlightCountBadge(context)
-                    }
-                }
+                elapsedText(context)
+                    .font(.system(size: 22, weight: .light, design: .rounded).monospacedDigit())
+                    .foregroundStyle(.white)
             }
 
             commandButtons(context, height: 44)
@@ -117,7 +115,7 @@ private struct LockScreenRecordingView: View {
         .padding(.horizontal, 16)
         .overlay(alignment: .top) {
             LinearGradient(
-                colors: [.clear, Color.kurnAccent.opacity(0.65), .clear],
+                colors: [.clear, (context.isStale ? Color.kurnPaused : Color.kurnAccent).opacity(0.65), .clear],
                 startPoint: .leading, endPoint: .trailing
             )
             .frame(height: 2)
@@ -131,12 +129,12 @@ private struct RecordingStatusBadge: View {
     var body: some View {
         HStack(spacing: 5) {
             Circle()
-                .fill(context.state.isPaused ? Color.kurnPaused : Color.kurnAccent)
+                .fill((context.isStale || context.state.isPaused) ? Color.kurnPaused : Color.kurnAccent)
                 .frame(width: 6, height: 6)
             Text(statusText(context))
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.7))
-                .lineLimit(1)
+                .foregroundStyle(context.isStale ? Color.kurnPaused : .white.opacity(0.7))
+                .lineLimit(context.isStale ? 2 : 1)
         }
     }
 }
@@ -188,7 +186,7 @@ private func commandButtons(
         )
         // Icon-only, fixed width rather than a third full-width text pill,
         // which would crowd "Pause"/"Stop" labels in longer languages.
-        if !context.state.isPaused {
+        if !context.state.isPaused && !context.isStale {
             Button(intent: RecordingControlIntent(.highlight)) {
                 Image(systemName: "bookmark.fill")
                     .font(.system(size: height < 40 ? 13 : 15, weight: .bold))
@@ -204,19 +202,8 @@ private func commandButtons(
 }
 
 @ViewBuilder
-private func highlightCountBadge(_ context: ActivityViewContext<RecordingActivityAttributes>) -> some View {
-    HStack(spacing: 3) {
-        Image(systemName: "bookmark.fill")
-            .font(.system(size: 10, weight: .bold))
-        Text("\(context.state.highlightCount)")
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
-    }
-    .foregroundStyle(Color.kurnHighlight)
-}
-
-@ViewBuilder
 private func elapsedText(_ context: ActivityViewContext<RecordingActivityAttributes>) -> some View {
-    if context.state.isPaused {
+    if context.isStale || context.state.isPaused {
         Text(context.state.elapsed.clockDisplay)
     } else {
         Text(context.state.referenceDate.addingTimeInterval(-context.state.elapsed), style: .timer)
@@ -225,7 +212,10 @@ private func elapsedText(_ context: ActivityViewContext<RecordingActivityAttribu
 }
 
 private func statusText(_ context: ActivityViewContext<RecordingActivityAttributes>) -> LocalizedStringKey {
-    context.state.isPaused ? "live_activity.paused" : "live_activity.recording"
+    if context.isStale {
+        return "live_activity.stale"
+    }
+    return context.state.isPaused ? "live_activity.paused" : "live_activity.recording"
 }
 
 @MainActor
@@ -279,8 +269,6 @@ extension Color {
     static let kurnAccent = Color(red: 1.0, green: 0.231, blue: 0.188)
     static let kurnPaused = Color(red: 1.0, green: 0.624, blue: 0.039)
     static let kurnStop = Color(red: 1.0, green: 0.231, blue: 0.188)
-    /// Matches `Theme.warning` in the app target: orange = user-marked.
-    static let kurnHighlight = Color(red: 1.0, green: 0.624, blue: 0.039)
 }
 
 private extension TimeInterval {

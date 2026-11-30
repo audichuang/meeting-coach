@@ -375,12 +375,8 @@ private struct RecorderContent: View {
 
     @ViewBuilder
     private var routeMessage: some View {
-        if let message = vm.routeMessage {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(Theme.warning)
-                .multilineTextAlignment(.center)
-                .padding(.top, 16)
+        if let banner = vm.pauseBanner {
+            PauseBannerView(banner: banner, onResume: vm.togglePause)
         }
     }
 
@@ -539,5 +535,30 @@ private extension View {
             primaryAction: onConfirm,
             secondaryTitle: NSLocalizedString("common.cancel", comment: "Cancel")
         )
+    }
+}
+
+/// Pause reason shown under the timer, with a resume action when the pause was not the user's.
+private struct PauseBannerView: View {
+    let banner: RecordingPauseBanner
+    let onResume: () -> Void
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Label(banner.message, systemImage: "exclamationmark.triangle.fill")
+                .font(.footnote)
+                .foregroundStyle(Theme.warning)
+                .multilineTextAlignment(.center)
+            if banner.showsResumeAction {
+                Button(NSLocalizedString("recorder.resume", comment: "Resume"), action: onResume)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("recorder.banner.resume")
+            }
+        }
+        .padding(.top, 16)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("recorder.pause.banner")
     }
 }

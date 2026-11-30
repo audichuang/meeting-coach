@@ -367,13 +367,26 @@ struct PaperRecorderView: View {
             }
             .accessibilityIdentifier("recorder.highlight.notice")
         }
-        if let message = vm.routeMessage {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.warning)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .glassEffect(.regular, in: .capsule)
+        if let banner = vm.pauseBanner {
+            HStack(spacing: 10) {
+                Label(banner.message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.warning)
+                if banner.showsResumeAction {
+                    Button(NSLocalizedString("recorder.resume", comment: "Resume")) {
+                        vm.togglePause()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("recorder.banner.resume")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("recorder.pause.banner")
         }
     }
 

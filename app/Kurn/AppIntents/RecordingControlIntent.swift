@@ -38,11 +38,18 @@ enum RecordingControlAction: String, Sendable, CaseIterable {
     case highlight
 }
 
+/// Post-action result handed back from the live recorder to `RecordingControlIntent`.
+/// Carrying the actual `ContentState` avoids guessing a toggle when resume fails
+/// and preserves a valid `staleDate` while recording.
+struct RecordingControlOutcome: Equatable, Sendable {
+    let handled: Bool
+    let activityState: RecordingActivityAttributes.ContentState?
+}
+
 /// The app-side receiver for `RecordingControlIntent`. `nil` in the widget
-/// extension's process, where there is no recorder to reach. Returns whether
-/// a live recorder handled the action.
+/// extension's process, where there is no recorder to reach.
 enum RecordingControlRouting {
-    @MainActor static var handler: ((RecordingControlAction) -> Bool)?
+    @MainActor static var handler: ((RecordingControlAction) -> RecordingControlOutcome)?
 }
 
 struct RecordingControlIntent: LiveActivityIntent {
@@ -63,30 +70,31 @@ struct RecordingControlIntent: LiveActivityIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         guard let action = RecordingControlAction(rawValue: actionRawValue) else { return .result() }
-        // Read before the recorder acts, so a recorder update that lands
-        // while this intent awaits cannot be toggled a second time.
-        let toggled = Self.currentActivityState()?.togglingPause()
-        let handled = RecordingControlRouting.handler?(action) ?? false
+        let outcome = RecordingControlRouting.handler?(action)
+            ?? RecordingControlOutcome(handled: false, activityState: nil)
         switch action {
         case .stop:
             await Self.endRecordingActivities()
         case .togglePause:
-            if handled, let toggled { await Self.updateRecordingActivities(to: toggled) }
+            if outcome.handled, let state = outcome.activityState {
+                await Self.updateRecordingActivities(to: state)
+            }
         case .highlight:
             break
         }
         return .result()
     }
 
-    private nonisolated static func currentActivityState() -> RecordingActivityAttributes.ContentState? {
-        Activity<RecordingActivityAttributes>.activities.first?.content.state
-    }
-
     private nonisolated static func updateRecordingActivities(
         to state: RecordingActivityAttributes.ContentState
     ) async {
+        let staleDate = RecordingActivityAttributes.staleDate(
+            isPaused: state.isPaused,
+            from: state.referenceDate
+        )
+        let content = ActivityContent(state: state, staleDate: staleDate)
         for activity in Activity<RecordingActivityAttributes>.activities {
-            await activity.update(ActivityContent(state: state, staleDate: nil))
+            await activity.update(content)
         }
     }
 

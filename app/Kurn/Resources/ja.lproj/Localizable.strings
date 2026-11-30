@@ -1183,3 +1183,15 @@
 "chat.index_pending.title" = "インデックス未作成";
 "chat.index_pending.subtitle" = "文字起こしは用意できていますが、検索インデックスがまだ作成されていません。";
 "chat.index_pending.action" = "インデックスを作成";
+"recorder.notification.interrupted" = "録音が一時停止されました：オーディオが中断されました。タップして Meeting Coach に戻り、録音を再開してください。";
+"recorder.banner.interrupted_at" = "%@ に録音が中断され、一時停止しました";
+"recorder.banner.interrupted" = "録音が中断され、一時停止しました";
+"recorder.banner.route_lost_at" = "%@ にオーディオ入力の変更により録音が一時停止しました";
+"recorder.banner.engine_stalled_at" = "%@ にシステムが音声収録を停止したため一時停止しました";
+"recorder.banner.capture_stalled_at" = "%@ にファイルへの書き込みが停止したため一時停止しました";
+"recorder.banner.auto_resume_failed_at" = "%@ に録音が中断され、自動再開できませんでした";
+"recorder.banner.auto_resume_failed" = "録音が中断され、自動再開できませんでした";
+"recorder.banner.resume_failed_at" = "%@ に一時停止された録音を再開できませんでした";
+"recorder.banner.resume_failed" = "録音を再開できませんでした。もう一度お試しください";
+"settings.notify_recording_interruption" = "録音の中断時に通知";
+"settings.notify_recording_interruption_footer" = "バックグラウンド録音中に意図せず一時停止した場合、会議タイトルや内容を含まないローカル通知を送ります。";

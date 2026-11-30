@@ -20,3 +20,4 @@
 /* Live Activity button intent (hidden from Shortcuts) */
 "intent.recordingControl.title" = "控制錄音";
 "intent.recordingControl.action" = "操作";
+"live_activity.stale" = "狀態未更新，請打開 App 確認";

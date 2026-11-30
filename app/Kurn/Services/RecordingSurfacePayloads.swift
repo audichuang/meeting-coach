@@ -31,6 +31,15 @@ enum RecordingSurfacePayloads {
         )
     }
 
+    /// Freshness deadline matching `activityState`: ~90 s ahead while actively
+    /// recording, `nil` when paused or idle so a paused timer does not go stale.
+    static func activityStaleDate(
+        for state: AudioRecorderService.State,
+        now: Date = Date()
+    ) -> Date? {
+        RecordingActivityAttributes.staleDate(isPaused: state != .recording, from: now)
+    }
+
     // MARK: - Watch application context
 
     static func watchState(_ state: AudioRecorderService.State) -> String {

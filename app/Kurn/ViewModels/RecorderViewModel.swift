@@ -12,6 +12,7 @@ import KurnCore
 import Observation
 import os
 import SwiftData
+import UIKit
 
 /// Recording-preference bundle for `RecorderViewModel.init`, grouping
 /// settings-derived options so the initializer doesn't accumulate a
@@ -24,6 +25,7 @@ struct RecorderOptions {
     var liveTranscriptionModelsConsented: Bool = false
     var largeTransferPolicy: LargeTransferPolicy = .wifiOnly
     var hideLiveActivityMeetingTitle: Bool = true
+    var notifyOnRecordingInterruption: Bool = true
     var liveTranscriptionModel: FluidAudioLiveModel = .default
     /// Set when the meeting coach runs: it replaces the on-device live preview
     /// with the cloud transcriber.
@@ -67,8 +69,11 @@ final class RecorderViewModel {
     private let defaultMode: TranscriptionMode
     private let alwaysUseBuiltInMic: Bool
     private let hideLiveActivityMeetingTitle: Bool
+    private let notifyOnRecordingInterruption: Bool
     private let fileFinalizer: any RecordingFileFinalizing
     private let lifecycleSaver: any RecordingLifecycleSaving
+    private let notificationCoordinator: RecordingNotificationCoordinator
+    private let isInBackground: @MainActor () -> Bool
     private let photoWriter: (Data, UUID) throws -> String
     private let photoDeleter: (String) -> Void
     private var activeRecording: Recording?
@@ -94,6 +99,8 @@ final class RecorderViewModel {
         paperNoteSession: PaperNoteSession? = nil,
         fileFinalizer: any RecordingFileFinalizing = RecordingFileFinalizer(),
         lifecycleSaver: any RecordingLifecycleSaving = ModelContextRecordingLifecycleSaver(),
+        notificationCoordinator: RecordingNotificationCoordinator = RecordingNotificationCoordinator(),
+        isInBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
         photoWriter: @escaping (Data, UUID) throws -> String = { try PhotoFileStore.write($0, recordingID: $1) },
         photoDeleter: @escaping (String) -> Void = PhotoFileStore.delete,
         onRecordingSaved: @escaping () -> Void = {}
@@ -114,10 +121,13 @@ final class RecorderViewModel {
         )
         self.fileFinalizer = fileFinalizer
         self.lifecycleSaver = lifecycleSaver
+        self.notificationCoordinator = notificationCoordinator
+        self.isInBackground = isInBackground
         self.photoWriter = photoWriter
         self.photoDeleter = photoDeleter
         self.alwaysUseBuiltInMic = options.alwaysUseBuiltInMic
         self.hideLiveActivityMeetingTitle = options.hideLiveActivityMeetingTitle
+        self.notifyOnRecordingInterruption = options.notifyOnRecordingInterruption
         self.onRecordingSaved = onRecordingSaved
         self.recorder.micPickup = options.micPickup
         self.recorder.audioBitRate = options.audioQuality.bitRate
@@ -129,13 +139,25 @@ final class RecorderViewModel {
             }
             self.lockScreenController.update(state: state, elapsed: elapsed, highlightCount: self.recorder.highlights.count)
             self.pushWatchState(state: state, elapsed: elapsed)
+            self.syncInterruptionNotification()
+        }
+        self.recorder.onResumeAttempted = { [weak self] _ in
+            self?.syncInterruptionNotification()
+        }
+        self.recorder.onFreshnessRenewed = { [weak self] staleDate in
+            guard let self else { return }
+            self.lockScreenController.renewFreshness(
+                elapsed: self.recorder.elapsed,
+                highlightCount: self.recorder.highlights.count,
+                staleDate: staleDate
+            )
         }
         // Marking a highlight doesn't change `state`/`elapsed`, so
         // `onStateChanged` above never fires for it — this is the only signal
         // that re-pushes the updated count to the Lock Screen and the Watch.
         self.recorder.onHighlightAdded = { [weak self] _ in
             guard let self else { return }
-            self.lockScreenController.update(
+            self.lockScreenController.updateHighlightCount(
                 state: self.recorder.state,
                 elapsed: self.recorder.elapsed,
                 highlightCount: self.recorder.highlights.count
@@ -176,7 +198,24 @@ final class RecorderViewModel {
     var state: AudioRecorderService.State { recorder.state }
     var level: Float { recorder.level }
     var elapsed: TimeInterval { recorder.elapsed }
-    var routeMessage: String? { recorder.routeChangeMessage ?? recorder.storageState.userMessage }
+    var pauseReason: AudioRecorderPauseReason? { recorder.pauseReason }
+    var pausedAt: Date? { recorder.pausedAt }
+    var lastResumeOutcome: AudioRecorderResumeOutcome? { recorder.lastResumeOutcome }
+    var hasInvoluntaryPause: Bool {
+        recorder.state == .paused
+            && (recorder.pauseReason?.isInvoluntary == true || recorder.lastResumeOutcome?.didFail == true)
+    }
+    var pauseBanner: RecordingPauseBanner? {
+        RecordingPauseBanner.resolve(RecordingPauseBanner.Input(
+            state: recorder.state,
+            pauseReason: recorder.pauseReason,
+            pausedAt: recorder.pausedAt,
+            lastResumeOutcome: recorder.lastResumeOutcome,
+            routeChangeMessage: recorder.routeChangeMessage,
+            storageMessage: recorder.storageState.userMessage
+        ))
+    }
+    var routeMessage: String? { pauseBanner?.message ?? recorder.routeChangeMessage ?? recorder.storageState.userMessage }
     var highlightCount: Int { recorder.highlights.count }
 
     /// Editable meeting title, surfaced as the recorder's "Add title…" field.
@@ -341,10 +380,20 @@ final class RecorderViewModel {
                     AppLog.recorderUI.atNotice.notice("onPause: Watch-issued pause invoked directly")
                     self?.recorder.pause(reason: .watchCommand)
                 },
-                onResume: { [weak self] in self?.recorder.resume() },
+                onResume: { [weak self] in _ = self?.recorder.resume() },
                 onStop: { [weak self] in self?.stopAndSave() ?? false },
-                onHighlight: { [weak self] in self?.markHighlight() }
+                onHighlight: { [weak self] in self?.markHighlight() },
+                activityState: { [weak self] in
+                    guard let self else { return nil }
+                    return RecordingSurfacePayloads.activityState(
+                        for: self.recorder.state,
+                        elapsed: self.recorder.elapsed,
+                        highlightCount: self.recorder.highlights.count
+                    )
+                }
             )
+            // Non-blocking: request notification authorization only after capture is running.
+            notificationCoordinator.requestPermissionIfNeeded(isEnabled: notifyOnRecordingInterruption)
             await companions.awaitLiveStart()
             AppLog.recorderUI.atInfo.info("startRecording: done, state=\(String(describing: self.recorder.state), privacy: .public)")
         } catch let appError as AppError {
@@ -563,10 +612,30 @@ final class RecorderViewModel {
         finalizeCapture(recording, result: nil, forcedReason: .interruptedBeforeStart)
     }
 
+    func handleSceneDidEnterBackground() {
+        paperNotes.flushForBackground()
+        syncInterruptionNotification(isInBackground: true)
+    }
+
+    func handleSceneDidBecomeActive() {
+        syncInterruptionNotification(isInBackground: false)
+    }
+
+    private func syncInterruptionNotification(isInBackground backgroundOverride: Bool? = nil) {
+        notificationCoordinator.sync(RecordingNotificationSnapshot(
+            state: recorder.state,
+            pauseReason: recorder.pauseReason,
+            lastResumeOutcome: recorder.lastResumeOutcome,
+            isInBackground: backgroundOverride ?? isInBackground(),
+            isEnabledInSettings: notifyOnRecordingInterruption
+        ))
+    }
+
     private func finishExternalRecordingState() {
         lockScreenController.end()
         RecordingCommandRouter.shared.unregister()
         PhoneSessionController.shared.notifyEnded()
+        syncInterruptionNotification(isInBackground: false)
     }
 
     func dismissError() {

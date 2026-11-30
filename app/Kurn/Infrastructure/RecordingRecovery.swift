@@ -129,7 +129,7 @@ enum RecordingRecovery {
     /// so it forms a disconnected region that can be sent into the ending task
     /// (capturing it from a `@MainActor` caller instead trips Swift 6's
     /// region-based data-race check on the non-Sendable activities).
-    private static func endOrphanedActivities() {
+    static func endOrphanedActivities() {
         let orphaned = orphanedActivities()
         guard !orphaned.isEmpty else { return }
         Task {
