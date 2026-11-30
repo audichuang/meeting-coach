@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "Completato con avvisi in: %@";
 "detail.summary.empty.title" = "Ancora nessun riassunto";
 "detail.section" = "Sezione";
-"tab.recordings" = "Registrazioni";
+"tab.recordings" = "Materiali";
 "tab.transcript" = "Trascrizione";
 "tab.summary" = "Riassunto";
 "quality.high" = "Alta";
@@ -1217,3 +1217,7 @@
 "recorder.banner.resume_failed" = "Impossibile riprendere la registrazione — riprova";
 "settings.notify_recording_interruption" = "Avvisa se la registrazione viene interrotta";
 "settings.notify_recording_interruption_footer" = "Invia una notifica locale se la registrazione va in pausa in background, senza titolo né contenuto.";
+"materials.highlights" = "Evidenziazioni";
+"materials.paper" = "Scrittura a mano";
+"detail.add_recording" = "Aggiungi registrazione";
+"detail.recording_actions" = "Altre azioni";

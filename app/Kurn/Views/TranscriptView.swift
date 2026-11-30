@@ -33,6 +33,12 @@ struct TranscriptView: View {
     /// need to pass this either.
     var onShowPhoto: ((MeetingPhoto) -> Void)?
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var speakerNames: [(label: String, name: String)] {
+        speakers.map { ($0.label, $0.displayName) }
+    }
+
     var body: some View {
         // Lazy: a two-hour meeting has well over a thousand segments.
         LazyVStack(alignment: .leading, spacing: 12) {
@@ -50,6 +56,7 @@ struct TranscriptView: View {
         let speaker = speakers.first { $0.label == segment.speakerLabel }
         let name = speaker?.displayName ?? segment.speakerLabel
         let color = Color(hex: speaker?.color ?? "#888888")
+        let badge = SpeakerBadge.text(for: name, label: segment.speakerLabel, among: speakerNames)
         let isActive = activeTime.map { $0 >= segment.startTime && $0 < segment.endTime } ?? false
         let matchingHighlights = highlights.filter { $0.timestamp >= segment.startTime && $0.timestamp < segment.endTime }
         let matchingPhotos = photos.filter { $0.capturedAt >= segment.startTime && $0.capturedAt < segment.endTime }
@@ -59,9 +66,12 @@ struct TranscriptView: View {
                 ZStack {
                     Circle().fill(color.opacity(0.2)).frame(width: 26, height: 26)
                     // Fixed size to fit the fixed 26x26 avatar circle.
-                    Text(String(name.prefix(1)).uppercased())
+                    Text(badge)
                         .font(.system(size: 11, weight: .bold))
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
                         .foregroundStyle(color)
+                        .frame(width: 24)
                 }
                 Text(name)
                     .font(Theme.footnoteEmphasized)
@@ -97,17 +107,18 @@ struct TranscriptView: View {
                 .font(Theme.subheadline)
                 .foregroundStyle(Theme.textPrimary.opacity(0.85))
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 34)
+                .padding(.leading, horizontalSizeClass == .compact ? 0 : 34)
         }
         .padding(10)
         .background(
-            isActive ? AnyShapeStyle(color.opacity(0.12)) : AnyShapeStyle(.clear),
+            isActive ? AnyShapeStyle(color.opacity(0.08)) : AnyShapeStyle(.clear),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(isActive ? color.opacity(0.6) : .clear, lineWidth: 1.5)
-        )
+        .overlay(alignment: .leading) {
+            if isActive {
+                Capsule().fill(color).frame(width: 3).padding(.vertical, 6)
+            }
+        }
     }
 }
 

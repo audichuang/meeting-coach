@@ -26,6 +26,7 @@ struct TranscriptTab: View {
 
     @State private var selectedSpeaker: String?
     @State private var presentedPhoto: MeetingPhoto?
+    @State private var showingSpeakerEditor = false
 
     /// Labels that actually say something in the transcripts on screen.
     ///
@@ -49,20 +50,53 @@ struct TranscriptTab: View {
         let sortedSpeakers = sortedSpeakers(spokenIn: decoded)
         LazyVStack(alignment: .leading, spacing: 16) {
             if !sortedSpeakers.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        FilterChip(title: NSLocalizedString("filter.all", comment: "All"),
-                                   isSelected: selectedSpeaker == nil) { selectedSpeaker = nil }
-                        ForEach(sortedSpeakers) { speaker in
-                            FilterChip(
-                                title: speaker.displayName,
-                                isSelected: selectedSpeaker == speaker.label,
-                                tint: Color(hex: speaker.color)
-                            ) {
-                                selectedSpeaker = (selectedSpeaker == speaker.label) ? nil : speaker.label
+                HStack(spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            FilterChip(title: NSLocalizedString("filter.all", comment: "All"),
+                                       isSelected: selectedSpeaker == nil) { selectedSpeaker = nil }
+                            ForEach(sortedSpeakers) { speaker in
+                                FilterChip(
+                                    title: speaker.displayName,
+                                    isSelected: selectedSpeaker == speaker.label,
+                                    tint: Color(hex: speaker.color)
+                                ) {
+                                    selectedSpeaker = (selectedSpeaker == speaker.label) ? nil : speaker.label
+                                }
                             }
                         }
                     }
+                    Button { showingSpeakerEditor = true } label: {
+                        Label(NSLocalizedString("detail.speakers", comment: "Speakers"), systemImage: "person.2")
+                            .font(Theme.footnoteEmphasized)
+                            .lineLimit(1)
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("transcript.speakers")
+                }
+                .sheet(isPresented: $showingSpeakerEditor) {
+                    NavigationStack {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(sortedSpeakers) { speaker in
+                                    SpeakerRow(speaker: speaker, onCommit: onRenameCommit)
+                                }
+                                Text(NSLocalizedString("detail.speakers.note", comment: "Auto-detected note"))
+                                    .font(.footnote).foregroundStyle(Theme.textTertiary)
+                            }
+                            .padding(20)
+                        }
+                        .background(Theme.background)
+                        .navigationTitle(NSLocalizedString("detail.speakers", comment: "Speakers"))
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(NSLocalizedString("common.done", comment: "Done")) { showingSpeakerEditor = false }
+                            }
+                        }
+                    }
+                    .presentationDetents([.medium, .large])
                 }
             }
 
@@ -79,18 +113,6 @@ struct TranscriptTab: View {
                     onSeek: { time in onSeek(recording, time) },
                     onShowPhoto: { presentedPhoto = $0 }
                 )
-            }
-
-            if !sortedSpeakers.isEmpty {
-                Divider().overlay(Theme.separator).padding(.vertical, 4)
-                Text(NSLocalizedString("detail.speakers", comment: "Speakers").uppercased())
-                    .font(Theme.caption2Emphasized).tracking(0.8)
-                    .foregroundStyle(Theme.textTertiary)
-                ForEach(sortedSpeakers) { speaker in
-                    SpeakerRow(speaker: speaker, onCommit: onRenameCommit)
-                }
-                Text(NSLocalizedString("detail.speakers.note", comment: "Auto-detected note"))
-                    .font(.footnote).foregroundStyle(Theme.textTertiary)
             }
         }
         .sheet(item: $presentedPhoto) { photo in

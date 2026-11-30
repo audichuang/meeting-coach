@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "警告付きで完了：%@";
 "detail.summary.empty.title" = "要約はまだありません";
 "detail.section" = "セクション";
-"tab.recordings" = "録音";
+"tab.recordings" = "素材";
 "tab.transcript" = "文字起こし";
 "tab.summary" = "要約";
 "quality.high" = "高";
@@ -1217,3 +1217,7 @@
 "recorder.banner.resume_failed" = "録音を再開できませんでした。もう一度お試しください";
 "settings.notify_recording_interruption" = "録音の中断時に通知";
 "settings.notify_recording_interruption_footer" = "バックグラウンド録音中に意図せず一時停止した場合、会議タイトルや内容を含まないローカル通知を送ります。";
+"materials.highlights" = "ハイライト";
+"materials.paper" = "手書き";
+"detail.add_recording" = "録音を追加";
+"detail.recording_actions" = "その他の操作";

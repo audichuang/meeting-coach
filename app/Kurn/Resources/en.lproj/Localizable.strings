@@ -530,7 +530,7 @@
 "detail.transcript.warnings_banner" = "Completed with warnings in: %@";
 "detail.summary.empty.title" = "No summary yet";
 "detail.section" = "Section";
-"tab.recordings" = "Recordings";
+"tab.recordings" = "Materials";
 "tab.transcript" = "Transcript";
 "tab.summary" = "Summary";
 "quality.high" = "High";
@@ -1217,3 +1217,7 @@
 "recorder.banner.resume_failed" = "Couldn't resume recording — try again";
 "settings.notify_recording_interruption" = "Notify When Recording Is Interrupted";
 "settings.notify_recording_interruption_footer" = "Sends a local notification if recording pauses unexpectedly in the background, without any meeting title or content.";
+"materials.highlights" = "Highlights";
+"materials.paper" = "Handwriting";
+"detail.add_recording" = "Add recording";
+"detail.recording_actions" = "More actions";

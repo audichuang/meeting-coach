@@ -17,16 +17,20 @@ import SwiftUI
 extension MeetingDetailView {
     @ViewBuilder
     var attachmentsSection: some View {
-        // One row, like `photosStrip`'s: a Divider alone in a List row is an
-        // accessibility element with nothing to describe.
-        VStack(alignment: .leading, spacing: 8) {
-            Divider()
-                .padding(.top, 12)
-                .accessibilityHidden(true)
-            sectionLabel(NSLocalizedString("detail.attachments", comment: "Documents attached to the meeting"))
-                .padding(.top, 4)
-        }
-        .clearListRow(insets: EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+        DetailSectionHeader(
+            title: NSLocalizedString("detail.attachments", comment: "Documents attached to the meeting"),
+            count: meeting.sortedAttachments.isEmpty ? nil : meeting.sortedAttachments.count,
+            actionTitle: attachments.isImporting
+                ? NSLocalizedString("detail.attachments.adding", comment: "Adding PDF")
+                : NSLocalizedString("detail.attachments.add", comment: "Add PDF"),
+            actionIcon: "doc.badge.plus",
+            isBusy: attachments.isImporting,
+            isDisabled: attachments.isImporting,
+            identifier: "detail.attachments.add",
+            action: { attachments.requestImport() }
+        )
+        .id(MaterialsSummary.Kind.documents)
+        .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
         ForEach(meeting.sortedAttachments) { attachment in
             Button { attachments.preview(attachment) } label: {
                 AttachmentRow(attachment: attachment)
@@ -40,41 +44,7 @@ extension MeetingDetailView {
                 }
             }
         }
-        addAttachmentButton
-            .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 24, trailing: 20))
-    }
-
-    private var addAttachmentButton: some View {
-        Button { attachments.requestImport() } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle().fill(Theme.info.opacity(0.12)).frame(width: 34, height: 34)
-                    if attachments.isImporting {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "doc.badge.plus")
-                            .font(.system(.footnote, design: .default, weight: .bold)).foregroundStyle(Theme.info)
-                            .accessibilityHidden(true)
-                    }
-                }
-                Text(attachments.isImporting
-                    ? NSLocalizedString("detail.attachments.adding", comment: "Adding PDF")
-                    : NSLocalizedString("detail.attachments.add", comment: "Add PDF"))
-                    .font(Theme.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer()
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity)
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6, 5]))
-                    .foregroundStyle(Theme.textTertiary.opacity(0.4))
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(attachments.isImporting)
-        .accessibilityIdentifier("detail.attachments.add")
+        Color.clear.frame(height: 16).clearListRow(insets: EdgeInsets()).accessibilityHidden(true)
     }
 }
 
