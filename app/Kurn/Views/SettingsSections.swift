@@ -43,7 +43,7 @@ extension SettingsView {
         ReadAloudController.shared.stop()
         summaries?.cancelAllSummaries()
         meetingChats?.discardAll()
-        transcription?.cancelAllTranscriptions()
+        transcription?.cancelAllWork()
         Task {
             await summaries?.summaryTask?.value
             await transcription?.awaitActiveTranscriptions()

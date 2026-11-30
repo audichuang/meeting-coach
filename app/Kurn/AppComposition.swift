@@ -68,6 +68,7 @@ final class AppComposition {
         }
         let built = Self.makeEnvironment(container: container, settings: settings)
         Self.runLaunchSweeps(container: container, settings: settings)
+        MeetingCoachFollowUp.resumePendingSummaries(summaries: built.summaries)
         environment = built
         return built
     }
@@ -111,8 +112,10 @@ final class AppComposition {
                 transcription.cancelWork(forDeletedMeetings: meetingIDs)
                 meetingChats.discard(meetingIDs: meetingIDs)
             },
-            onRecordingsDeleted: { recordingIDs in
+            onRecordingsDeleted: { recordingIDs, meetingIDs in
                 transcription.cancelWork(forDeletedRecordings: recordingIDs)
+                // A summary already reading the deleted recording's transcript would keep its content.
+                summaries.cancelSummaries(for: meetingIDs)
             }
         )
         return AppEnvironment(

@@ -94,6 +94,56 @@ struct AppCompositionTests {
         #expect(try context.fetch(FetchDescriptor<Summary>()).isEmpty)
     }
 
+    @Test func deletingARecordingCancelsTheRunningSummaryOfItsMeeting() async throws {
+        let container = TestModelContainer.make()
+        let settings = try makeSettings()
+        let environment = AppComposition.makeEnvironment(container: container, settings: settings)
+        let context = container.mainContext
+
+        let meeting = Meeting(title: "Two segments")
+        context.insert(meeting)
+        let kept = Recording(meeting: meeting, fileName: "kept.m4a", duration: 10, transcriptionStatus: .done)
+        let deleted = Recording(meeting: meeting, fileName: "deleted.m4a", duration: 10, transcriptionStatus: .done)
+        context.insert(kept)
+        context.insert(deleted)
+        let transcript = Transcript(
+            recording: kept,
+            segments: [TranscriptSegment(speakerLabel: "Speaker 1", startTime: 0, endTime: 5, text: "hello")],
+            language: "en"
+        )
+        context.insert(transcript)
+        kept.transcript = transcript
+        try context.save()
+
+        let llm = HoldingSummaryLLM()
+        environment.summaries.startSummary(
+            for: meeting, provider: .openAI, model: "gpt-4o", template: .general, resolveProvider: { _, _ in llm }
+        )
+        for _ in 0..<2_000 where !llm.called {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+
+        try environment.meetingLibrary.deleteRecording(deleted)
+        await environment.summaries.summaryTask?.value
+
+        #expect(!environment.summaries.isSummarizing)
+        #expect(try context.fetch(FetchDescriptor<Summary>()).isEmpty)
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cancelAllWorkAlsoStopsPostTranscriptionEnrichment() async {
+        let container = TestModelContainer.make()
+        let coordinator = TranscriptionCoordinator(modelContext: container.mainContext)
+        let recordingID = UUID()
+        coordinator.postTranscriptionTasks[recordingID] = Task { try? await Task.sleep(for: .seconds(3_600)) }
+        coordinator.postTranscriptionPhases[recordingID] = .indexing
+
+        coordinator.cancelAllWork()
+        await coordinator.postTranscriptionTasks[recordingID]?.value
+
+        #expect(coordinator.postTranscriptionPhases.isEmpty)
+    }
+
     @Test func eachCallBuildsIndependentCoordinators() throws {
         let container = TestModelContainer.make()
         let settings = try makeSettings()

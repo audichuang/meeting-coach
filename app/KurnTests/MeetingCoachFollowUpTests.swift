@@ -590,6 +590,58 @@ struct MeetingCoachFollowUpTests {
         #expect(!harness.summaries.isSummarizing)
     }
 
+    @Test func coachRecapRunningWhenTheProcessDiedRunsAgainAtNextLaunch() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
+        let meeting = Meeting(title: "Meeting X")
+        context.insert(meeting)
+        let recording = Recording(meeting: meeting, fileName: "x.m4a", duration: 60, transcriptionStatus: .done)
+        context.insert(recording)
+        let record = CoachRecord(meeting: meeting, recordingID: recording.id, userName: "Tester")
+        context.insert(record)
+        insertTranscript("meeting X formal transcript", on: recording, in: context)
+        try context.save()
+
+        // The first process is still writing the recap when it dies.
+        let gatedLLM = GatedSummaryLLM()
+        let first = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
+        MeetingCoachFollowUp.finishAfterTranscript(
+            meeting: meeting, recording: recording, summaries: first, resolveSummaryProvider: { _, _ in gatedLLM }
+        )
+        for _ in 0..<2_000 where gatedLLM.callCount == 0 {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(first.pendingCoachSummaryMeetingIDs == [meeting.id])
+
+        let coachLLM = ScriptedLLMProvider(provider: .meetingCoach)
+        let relaunched = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
+        MeetingCoachFollowUp.resumePendingSummaries(summaries: relaunched, resolveSummaryProvider: { _, _ in coachLLM })
+        await awaitAllSummaries(relaunched)
+
+        #expect(coachLLM.summarizeCalls.count == 1)
+        #expect(meeting.summaries.count == 1)
+        #expect(relaunched.pendingCoachSummaryMeetingIDs.isEmpty)
+        // Resuming the recap does not bill the formal transcript a second time.
+        #expect(abs(record.costUSD - CoachPricing.transcribePerMinute) < 1e-9)
+
+        first.cancelAllSummaries()
+        gatedLLM.release()
+        await awaitAllSummaries(first)
+    }
+
+    @Test func resumeForgetsRecapsWhoseMeetingIsGone() throws {
+        let container = TestModelContainer.make()
+        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
+        defaults.set([UUID().uuidString], forKey: SummaryViewModel.pendingCoachSummariesKey)
+        let summaries = SummaryViewModel(modelContext: container.mainContext, pendingCoachDefaults: defaults)
+
+        MeetingCoachFollowUp.resumePendingSummaries(summaries: summaries)
+
+        #expect(summaries.pendingCoachSummaryMeetingIDs.isEmpty)
+        #expect(!summaries.isSummarizing)
+    }
+
     @Test func deletingRecordingCancelsHeldFormalTranscriptionImmediately() async throws {
         let harness = try Harness()
         harness.engines.transcriber.holdAfterFirstChunk()
@@ -599,7 +651,7 @@ struct MeetingCoachFollowUpTests {
                 harness.summaries.cancelSummaries(for: meetingIDs)
                 harness.transcription.cancelWork(forDeletedMeetings: meetingIDs)
             },
-            onRecordingsDeleted: { recordingIDs in
+            onRecordingsDeleted: { recordingIDs, _ in
                 harness.transcription.cancelWork(forDeletedRecordings: recordingIDs)
             }
         )

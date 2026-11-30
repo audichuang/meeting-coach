@@ -39,13 +39,14 @@ struct MeetingLibrary {
     /// (summaries, transcriptions) cancel in-flight or queued work for them
     /// without creating an upward dependency from `Application/` to `ViewModels/`.
     private let onMeetingsDeleted: @MainActor (Set<UUID>) -> Void
-    private let onRecordingsDeleted: @MainActor (Set<UUID>) -> Void
+    /// Deleted recording ids, then the ids of the meetings they belonged to.
+    private let onRecordingsDeleted: @MainActor (Set<UUID>, Set<UUID>) -> Void
 
     init(
         context: ModelContext,
         persist: @escaping @MainActor (ModelContext) -> AppError? = { $0.saveOrError() },
         onMeetingsDeleted: @escaping @MainActor (Set<UUID>) -> Void = { _ in },
-        onRecordingsDeleted: @escaping @MainActor (Set<UUID>) -> Void = { _ in }
+        onRecordingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in }
     ) {
         self.context = context
         self.persist = persist
@@ -105,7 +106,7 @@ struct MeetingLibrary {
             + meeting.recordings.flatMap { $0.photos.map(\.fileName) }
             + meeting.attachments.map(\.fileName)
         try journaledDelete(fileNames: fileNames) { context.delete(meeting) }
-        if !recordingIDs.isEmpty { onRecordingsDeleted(recordingIDs) }
+        if !recordingIDs.isEmpty { onRecordingsDeleted(recordingIDs, [meetingID]) }
         onMeetingsDeleted([meetingID])
     }
 
@@ -124,7 +125,7 @@ struct MeetingLibrary {
         try journaledDelete(fileNames: fileNames) {
             for meeting in meetings { context.delete(meeting) }
         }
-        if !recordingIDs.isEmpty { onRecordingsDeleted(recordingIDs) }
+        if !recordingIDs.isEmpty { onRecordingsDeleted(recordingIDs, meetingIDs) }
         onMeetingsDeleted(meetingIDs)
     }
 
@@ -133,11 +134,12 @@ struct MeetingLibrary {
     func deleteRecording(_ recording: Recording) throws(AppError) {
         try requireNoCaptureInProgress([recording])
         let recordingID = recording.id
+        let meetingIDs = Set([recording.meeting?.id].compactMap { $0 })
         let fileNames = [recording.fileName] + recording.photos.map(\.fileName)
         try journaledDelete(fileNames: fileNames) {
             Self.deleteRecordingRows(recording, in: context)
         }
-        onRecordingsDeleted([recordingID])
+        onRecordingsDeleted([recordingID], meetingIDs)
     }
 
     /// Stages deletion of `recording` and any `CoachRecord` or `PaperNote`

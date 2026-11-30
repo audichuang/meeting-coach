@@ -60,6 +60,14 @@ extension TranscriptionCoordinator {
         }
     }
 
+    /// "Delete all data": every transcription plus the title, index and wiki
+    /// enrichment after it. A background window expiry only parks transcriptions.
+    func cancelAllWork() {
+        cancelAllTranscriptions()
+        postTranscriptionTasks.values.forEach { $0.cancel() }
+        postTranscriptionPhases.removeAll()
+    }
+
     /// Cancels any in-flight transcription and post-transcription work for
     /// deleted meetings.
     func cancelWork(forDeletedMeetings meetingIDs: Set<UUID>) {

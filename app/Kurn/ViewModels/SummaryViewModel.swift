@@ -79,6 +79,11 @@ final class SummaryViewModel {
         let resolveProvider: ProviderFactory.LLMResolver?
     }
     private var pendingCoachSummaries: [QueuedCoachSummary] = []
+    /// Meeting ids of coach recaps queued or running, kept on disk so a recap the
+    /// process died before finishing is started again at launch
+    /// (`MeetingCoachFollowUp.resumePendingSummaries`). Ids only, no meeting content.
+    private let pendingCoachDefaults: UserDefaults
+    nonisolated static let pendingCoachSummariesKey = "coach.pendingSummaryMeetingIDs"
 
     /// Not `private` — `SummaryViewModel+Translation.swift` needs these.
     let modelContext: ModelContext
@@ -93,9 +98,11 @@ final class SummaryViewModel {
         modelContext: ModelContext,
         appSettings: AppSettings? = nil,
         reviewPrompt: ReviewPromptCoordinator? = nil,
-        summaryService: SummaryService = SummaryService()
+        summaryService: SummaryService = SummaryService(),
+        pendingCoachDefaults: UserDefaults = .standard
     ) {
         self.modelContext = modelContext
+        self.pendingCoachDefaults = pendingCoachDefaults
         self.appSettings = appSettings
         self.reviewPrompt = reviewPrompt
         self.summaryService = summaryService
@@ -137,6 +144,7 @@ final class SummaryViewModel {
         template: SummaryTemplate,
         resolveProvider: ProviderFactory.LLMResolver? = nil
     ) {
+        rememberPendingCoachSummary(meeting.id)
         guard isSummarizing else {
             beginSummary(
                 for: meeting,
@@ -211,6 +219,7 @@ final class SummaryViewModel {
     func cancelSummaries(for meetingIDs: Set<UUID>) {
         guard !meetingIDs.isEmpty else { return }
         pendingCoachSummaries.removeAll { meetingIDs.contains($0.meetingID) }
+        meetingIDs.forEach(forgetPendingCoachSummary)
         if let activeID = activeSummaryMeetingID, meetingIDs.contains(activeID) {
             cancelSummary()
         }
@@ -222,8 +231,26 @@ final class SummaryViewModel {
     /// Cancels every running and queued summary or translation (e.g. Delete All Data).
     func cancelAllSummaries() {
         pendingCoachSummaries.removeAll()
+        pendingCoachDefaults.removeObject(forKey: Self.pendingCoachSummariesKey)
         cancelSummary()
         cancelTranslateSummary()
+    }
+
+    /// Coach recaps that were queued or running when the process last ended.
+    var pendingCoachSummaryMeetingIDs: [UUID] {
+        (pendingCoachDefaults.stringArray(forKey: Self.pendingCoachSummariesKey) ?? []).compactMap(UUID.init(uuidString:))
+    }
+
+    private func rememberPendingCoachSummary(_ meetingID: UUID) {
+        let ids = pendingCoachSummaryMeetingIDs
+        guard !ids.contains(meetingID) else { return }
+        pendingCoachDefaults.set((ids + [meetingID]).map(\.uuidString), forKey: Self.pendingCoachSummariesKey)
+    }
+
+    func forgetPendingCoachSummary(_ meetingID: UUID) {
+        let ids = pendingCoachSummaryMeetingIDs
+        guard ids.contains(meetingID) else { return }
+        pendingCoachDefaults.set(ids.filter { $0 != meetingID }.map(\.uuidString), forKey: Self.pendingCoachSummariesKey)
     }
 
     func existingMeeting(id meetingID: UUID) -> Meeting? {
@@ -259,6 +286,10 @@ final class SummaryViewModel {
             summaryProgress = nil
             resetSummaryDraft()
             summaryTask = nil
+            // Finished, failed or cancelled: only a process death leaves the id behind.
+            if !pendingCoachSummaries.contains(where: { $0.meetingID == meetingID }) {
+                forgetPendingCoachSummary(meetingID)
+            }
             drainNextCoachSummaryIfNeeded()
         }
 
