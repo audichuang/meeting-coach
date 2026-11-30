@@ -297,6 +297,21 @@ struct PlaybackReliabilityTests {
         ])
     }
 
+    @Test func anActivityCreatedWhileAnEndIsQueuedIsNotTargeted() async {
+        let log = UpdateLog()
+        var activities = ["old"]
+        // Hold the chain so the end waits behind it.
+        let gate = ActivityUpdateChain.shared.enqueue { for _ in 0..<5 { await Task.yield() } }
+        let end = Task { @MainActor in
+            await ActivityUpdateChain.shared.run(on: activities) { log.entries.append(contentsOf: $0) }
+        }
+        await Task.yield()
+        activities.append("new") // a recording started after the end was requested
+        await gate.value
+        await end.value
+        #expect(log.entries == ["old"])
+    }
+
     @Test func olderActivityUpdateIsDroppedAfterANewerOneApplied() {
         var sequence = ActivityUpdateSequence()
         let renewal = sequence.issue()

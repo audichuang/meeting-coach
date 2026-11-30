@@ -211,7 +211,7 @@ extension MeetingDetailView {
             do {
                 try await player.reload(enhanced: enhanced, ifLoaded: recording.fileName)
             } catch {
-                // A failed reload leaves nothing loaded, so the mini player shows this.
+                // A failed swap leaves the previous variant playing; the mini player shows this.
                 reportPlaybackFailure(error, for: recording)
             }
         }

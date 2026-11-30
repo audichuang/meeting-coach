@@ -142,10 +142,19 @@ final class LockScreenRecordingController {
 
         // Queued behind pending updates so none lands after the end.
         // Strong self on purpose: the recorder session can be released right after a stop.
+        // The activity is taken now so a start() before this runs can't have its new one ended.
+        let endingID = activity?.id
+        activity = nil
         ActivityUpdateChain.shared.enqueue {
-            await self.activity?.end(finalContent, dismissalPolicy: .immediate)
-            self.activity = nil
+            await Self.endActivity(id: endingID, finalContent)
         }
+    }
+
+    private nonisolated static func endActivity(
+        id: String?, _ content: ActivityContent<RecordingActivityAttributes.ContentState>
+    ) async {
+        await Activity<RecordingActivityAttributes>.activities.first { $0.id == id }?
+            .end(content, dismissalPolicy: .immediate)
     }
 
     func pushUpdate(

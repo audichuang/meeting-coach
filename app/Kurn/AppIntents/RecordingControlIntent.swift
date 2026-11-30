@@ -72,15 +72,17 @@ struct RecordingControlIntent: LiveActivityIntent {
         guard let action = RecordingControlAction(rawValue: actionRawValue) else { return .result() }
         let outcome = RecordingControlRouting.handler?(action)
             ?? RecordingControlOutcome(handled: false, activityState: nil)
-        switch action {
         // Through the same chain as the recorder's own controller, so this write
         // cannot be overtaken by (or overtake) one it queued, and perform() still
-        // returns only after the write was issued.
+        // returns only after the write was issued. The target activities are taken
+        // before queueing: a recording started while this waits must not be touched.
+        let targets = Activity<RecordingActivityAttributes>.activities.map(\.id)
+        switch action {
         case .stop:
-            await ActivityUpdateChain.shared.run { await Self.endRecordingActivities() }
+            await ActivityUpdateChain.shared.run(on: targets) { await Self.endRecordingActivities($0) }
         case .togglePause:
             if outcome.handled, let state = outcome.activityState {
-                await ActivityUpdateChain.shared.run { await Self.updateRecordingActivities(to: state) }
+                await ActivityUpdateChain.shared.run(on: targets) { await Self.updateRecordingActivities($0, to: state) }
             }
         case .highlight:
             break
@@ -89,6 +91,7 @@ struct RecordingControlIntent: LiveActivityIntent {
     }
 
     private nonisolated static func updateRecordingActivities(
+        _ ids: [String],
         to state: RecordingActivityAttributes.ContentState
     ) async {
         let staleDate = RecordingActivityAttributes.staleDate(
@@ -96,7 +99,7 @@ struct RecordingControlIntent: LiveActivityIntent {
             from: state.referenceDate
         )
         let content = ActivityContent(state: state, staleDate: staleDate)
-        for activity in Activity<RecordingActivityAttributes>.activities {
+        for activity in Activity<RecordingActivityAttributes>.activities where ids.contains(activity.id) {
             await activity.update(content)
         }
     }
@@ -104,8 +107,8 @@ struct RecordingControlIntent: LiveActivityIntent {
     /// Ends every recording Live Activity and waits for it, so the activity is
     /// gone before the system may suspend the app. After a stop none of them
     /// has a live recorder behind it, including one a killed process left.
-    private nonisolated static func endRecordingActivities() async {
-        for activity in Activity<RecordingActivityAttributes>.activities {
+    private nonisolated static func endRecordingActivities(_ ids: [String]) async {
+        for activity in Activity<RecordingActivityAttributes>.activities where ids.contains(activity.id) {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
     }

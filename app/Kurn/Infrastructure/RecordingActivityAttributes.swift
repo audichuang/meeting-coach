@@ -34,6 +34,12 @@ final class ActivityUpdateChain {
     func run(_ operation: @escaping @MainActor () async -> Void) async {
         await enqueue(operation).value
     }
+
+    /// Takes `items` now, then runs `operation` on exactly that snapshot once the
+    /// chain reaches it, so something created while it waits is never targeted.
+    func run<T: Sendable>(on items: [T], _ operation: @escaping @MainActor ([T]) async -> Void) async {
+        await enqueue { await operation(items) }.value
+    }
 }
 
 struct RecordingActivityAttributes: ActivityAttributes {
