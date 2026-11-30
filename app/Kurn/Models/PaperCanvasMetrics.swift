@@ -47,6 +47,29 @@ enum PaperCanvasMetrics {
         return max(minimumPageHeight, visiblePageHeight, inkNeededHeight)
     }
 
+    /// Zoom and scroll offset after the viewport width changes (coach column expanded,
+    /// collapsed or moved, rotation): keeps the user's zoom relative to the new fit and
+    /// the same page point at the top-left, so the paper does not jump.
+    static func preservedViewport(
+        oldZoom: CGFloat,
+        oldFit: CGFloat,
+        newFit: CGFloat,
+        oldOffset: CGPoint,
+        newContentSize: CGSize,
+        newViewportSize: CGSize
+    ) -> (zoom: CGFloat, offset: CGPoint) {
+        guard oldZoom > 0, oldFit > 0 else { return (newFit, .zero) }
+        let zoom = min(max(newFit, newFit * oldZoom / oldFit), max(newFit * 3, 3))
+        let ratio = zoom / oldZoom
+        let maxX = max(0, newContentSize.width - newViewportSize.width)
+        let maxY = max(0, newContentSize.height - newViewportSize.height)
+        let offset = CGPoint(
+            x: min(max(0, oldOffset.x * ratio), maxX),
+            y: min(max(0, oldOffset.y * ratio), maxY)
+        )
+        return (zoom, offset)
+    }
+
     /// Whether the recording screen should use the side-by-side landscape layout.
     static func isLandscape(_ containerSize: CGSize) -> Bool {
         containerSize.width > containerSize.height

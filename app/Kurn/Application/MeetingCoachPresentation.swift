@@ -2,8 +2,7 @@
 //  MeetingCoachPresentation.swift
 //  Kurn
 //
-//  Pure presentation state for the meeting coach's expanded status header and
-//  portrait collapsed bar. Lives in `Application/` (beside `MeetingCoachSession`)
+//  Pure presentation state for the meeting coach's status line and bottom bar. Lives in `Application/` (beside `MeetingCoachSession`)
 //  so both views share one source of truth for status wording and priority.
 //
 
@@ -58,63 +57,21 @@ struct MeetingCoachStatusPresentation: Equatable, Sendable {
     }
 }
 
-struct MeetingCoachCollapsedBarPresentation: Equatable, Sendable {
-    let text: String
-    let icon: String
-    let tone: MeetingCoachStatusTone
-    let showsCard: Bool
-    let accessibilityLabel: String
+/// The bottom bar (portrait, iPhone): the AI status always as text, and the current card
+/// unless the AI is stopped or disconnected, when a stale card would read as still live.
+struct MeetingCoachBarPresentation: Equatable, Sendable {
+    let status: MeetingCoachStatusPresentation
+    let cardText: String?
+
+    init(status: MeetingCoachStatusPresentation, cardText: String?) {
+        self.status = status
+        self.cardText = status.prioritizesStatus || cardText?.isEmpty != false ? nil : cardText
+    }
 
     @MainActor
-    init(coach: MeetingCoachSession, partialText: String, showsTranscript: Bool = true) {
-        self.init(
-            status: MeetingCoachStatusPresentation(coach: coach),
-            cardText: coach.currentCard?.candidate.shortText,
-            latestSegmentText: showsTranscript ? coach.segments.last?.text : nil,
-            partialText: showsTranscript ? partialText : ""
-        )
+    init(coach: MeetingCoachSession) {
+        self.init(status: MeetingCoachStatusPresentation(coach: coach), cardText: coach.currentCard?.candidate.shortText)
     }
-
-    init(
-        status: MeetingCoachStatusPresentation,
-        cardText: String?,
-        latestSegmentText: String?,
-        partialText: String
-    ) {
-        if status.prioritizesStatus {
-            text = status.text
-            icon = status.icon
-            tone = .warning
-            showsCard = false
-            accessibilityLabel = status.text
-        } else if let cardText, !cardText.isEmpty {
-            text = cardText
-            icon = "lightbulb.fill"
-            tone = .accent
-            showsCard = true
-            accessibilityLabel = "\(status.text): \(cardText)"
-        } else {
-            let summary: String
-            if let latestSegmentText, !latestSegmentText.isEmpty {
-                summary = "\(status.text) · \(latestSegmentText)"
-            } else if !partialText.isEmpty {
-                summary = "\(status.text) · \(ChineseText.traditional(partialText))"
-            } else {
-                summary = status.text
-            }
-            text = summary
-            icon = status.icon
-            tone = status.tone
-            showsCard = false
-            accessibilityLabel = summary
-        }
-    }
-}
-
-/// Where the coach shows on the recording screen; kept per device, not per meeting.
-enum MeetingCoachDisplay {
-    static let transcriptHiddenKey = "coach.transcriptHidden"
-    static let panelOnLeadingKey = "coach.panelOnLeading"
 }
 
 /// One line of the live transcript, a final segment or an untranscribed gap, in time order.

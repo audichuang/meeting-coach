@@ -1150,8 +1150,6 @@
 "paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
 "share.handwriting.title" = "All handwritten pages";
 "share.handwriting.subtitle" = "Always shared as PDF";
-"coach.portrait.expand" = "Expand meeting coach";
-"coach.portrait.collapse" = "Collapse meeting coach";
 
 /* Live speaker self-mark */
 "coach.speaker.this_is_me" = "This is me";
@@ -1176,7 +1174,6 @@
 "detail.coach_cost.collapsed" = "Collapsed";
 "coach.transcript.hide" = "Hide transcript";
 "coach.transcript.show" = "Show transcript";
-"coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
 "settings.group.recording_playback" = "Recording and playback";
 "settings.group.transcripts_models" = "Transcripts and models";
@@ -1217,3 +1214,21 @@
 "recorder.banner.resume_failed" = "Couldn't resume recording — try again";
 "settings.notify_recording_interruption" = "Notify When Recording Is Interrupted";
 "settings.notify_recording_interruption_footer" = "Sends a local notification if recording pauses unexpectedly in the background, without any meeting title or content.";
+
+/* Recorder redesign: status island, coach rail and grip, compact palette */
+"recorder.end" = "End";
+"recorder.status.recording_accessibility" = "Recording %@";
+"recorder.status.paused_accessibility" = "Paused %@";
+"coach.cost.estimate" = "Est. US$%.2f";
+"settings.meeting_coach_show_live_cost" = "Show AI spend while recording";
+"coach.grip.label" = "Coach column handle";
+"coach.grip.hint" = "Drag to expand or switch sides";
+"coach.grip.expand" = "Expand";
+"coach.grip.collapse" = "Collapse";
+"coach.grip.move_left" = "Move to left";
+"coach.grip.move_right" = "Move to right";
+"coach.transcript.latest" = "Jump to latest";
+"coach.card.ready" = "Suggestion ready";
+"paper.tool.color" = "Color";
+"paper.tool.more" = "More tools";
+"paper.tool.size" = "Stroke width";

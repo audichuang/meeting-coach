@@ -4,8 +4,8 @@
 //
 //  The "paper" recording screen (iPad and iPhone): an opaque writing surface fills
 //  the screen while recording, Liquid Glass controls and the drawing tool
-//  palette float above it, and the meeting coach adapts by orientation
-//  (side column in landscape; collapsible single-line bar in portrait).
+//  palette float above it, and the meeting coach sits beside the paper when
+//  there is room (rail or expanded column) or in a bar below it otherwise.
 //
 
 import SwiftUI
@@ -18,11 +18,14 @@ struct PaperRecorderView: View {
 
     @State private var toolState = PaperToolState()
     @State private var canvasController = PaperCanvasController()
-    @State private var isPortraitCoachExpanded = false
+    @State private var showsCoachTranscript = false
+    @State private var showsCoachDropZone = false
     @State private var showingTitlePopover = false
     /// Recording time of the highlight just marked, shown briefly so the button explains itself.
     @State private var markedHighlightAt: TimeInterval?
     @AppStorage(MeetingCoachDisplay.panelOnLeadingKey) private var coachOnLeading = false
+    @AppStorage(MeetingCoachDisplay.columnRailKey) private var coachRail = true
+    private static let coordinateSpace = "paperRecorder"
 
     private var hasRecordingInProgress: Bool {
         vm.state != .idle || vm.isStarting
@@ -30,64 +33,80 @@ struct PaperRecorderView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let isLandscape = PaperCanvasMetrics.isLandscape(proxy.size)
-            let showsLandscapeSidebar = isLandscape && vm.coach != nil
+            let mode = vm.coach == nil
+                ? MeetingCoachLayoutMode.bottomBar
+                : MeetingCoachLayout.mode(containerSize: proxy.size, prefersRail: coachRail)
+            let showsColumn = mode != .bottomBar
             ZStack {
                 Theme.background.ignoresSafeArea()
 
-                // Keep `paperStage` at a single stable SwiftUI identity across
-                // portrait <-> landscape rotation so `PKCanvasView` and its
-                // undo history are never torn down and recreated on rotate.
-                // The column goes on either side without moving `paperStage` out of the middle slot.
-                HStack(spacing: showsLandscapeSidebar ? 12 : 0) {
-                    if showsLandscapeSidebar, coachOnLeading, let coach = vm.coach {
-                        coachColumn(coach, containerSize: proxy.size)
+                // Keep `paperStage` at a single stable SwiftUI identity across rotation and
+                // every coach layout so `PKCanvasView` and its undo history are never torn
+                // down: the column goes in a side slot, the bar below, paper stays in the middle.
+                VStack(spacing: 8) {
+                    HStack(spacing: 0) {
+                        if showsColumn, coachOnLeading, let coach = vm.coach {
+                            coachColumn(coach, containerSize: proxy.size)
+                        }
+                        paperStage
+                        if showsColumn, !coachOnLeading, let coach = vm.coach {
+                            coachColumn(coach, containerSize: proxy.size)
+                        }
                     }
-                    paperStage
-                    if showsLandscapeSidebar, !coachOnLeading, let coach = vm.coach {
-                        coachColumn(coach, containerSize: proxy.size)
+                    if !showsColumn {
+                        bottomCoach(containerHeight: proxy.size.height)
                     }
                 }
-                .padding(.horizontal, showsLandscapeSidebar ? 12 : 8)
-                .padding(.vertical, showsLandscapeSidebar ? 8 : 6)
-                .overlay(alignment: .bottom) {
-                    if !isLandscape {
-                        portraitBottomOverlay(containerHeight: proxy.size.height)
+                .padding(.horizontal, showsColumn ? 12 : 8)
+                .padding(.vertical, showsColumn ? 8 : 6)
+                .overlay(alignment: coachOnLeading ? .trailing : .leading) {
+                    if showsColumn, showsCoachDropZone {
+                        dropZone(width: coachRail
+                            ? MeetingCoachLayout.railWidth
+                            : PaperCanvasMetrics.coachColumnWidth(forContainerSize: proxy.size))
                     }
                 }
             }
-            .onChange(of: isLandscape) { _, nowLandscape in
-                if nowLandscape { isPortraitCoachExpanded = false }
-            }
+            .coordinateSpace(.named(Self.coordinateSpace))
         }
+        // Once, above every coach layout, so switching rail, column, side or bar never
+        // drops or duplicates the budget warning or the wrap-up sheet.
+        .meetingCoachModals(coach: vm.coach)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
     private func coachColumn(_ coach: MeetingCoachSession, containerSize: CGSize) -> some View {
-        MeetingCoachPanel(
+        MeetingCoachColumn(
             coach: coach,
             partialText: { vm.livePartialText },
-            style: .adaptive,
-            onSwapSide: { withAnimation(.easeInOut(duration: 0.2)) { coachOnLeading.toggle() } }
+            expandedWidth: PaperCanvasMetrics.coachColumnWidth(forContainerSize: containerSize),
+            containerWidth: containerSize.width,
+            coordinateSpace: Self.coordinateSpace,
+            isRail: $coachRail,
+            onLeading: $coachOnLeading,
+            showsDropZone: $showsCoachDropZone
         )
-        // With the transcript hidden the panel is just its buttons, so it sits at the top.
-        .frame(width: PaperCanvasMetrics.coachColumnWidth(forContainerSize: containerSize))
-        .frame(maxHeight: .infinity, alignment: .top)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("coach.landscape.column")
+    }
+
+    private func dropZone(width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 24, style: .continuous)
+            .fill(Theme.info.opacity(0.12))
+            .strokeBorder(Theme.info.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            .frame(width: width)
+            .padding(12)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     @ViewBuilder
-    private func portraitBottomOverlay(containerHeight: CGFloat) -> some View {
+    private func bottomCoach(containerHeight: CGFloat) -> some View {
         if let coach = vm.coach {
-            MeetingCoachPortraitDock(
+            MeetingCoachBottomBar(
                 coach: coach,
                 partialText: { vm.livePartialText },
-                isExpanded: $isPortraitCoachExpanded,
-                maxExpandedHeight: containerHeight * 0.44
+                maxTranscriptHeight: containerHeight * 0.45,
+                showsTranscript: $showsCoachTranscript
             )
-            .padding(.horizontal, 16)
-            .padding(.bottom, 12)
         } else if vm.isLiveTranscriptionRequested, !vm.livePartialText.isEmpty {
             Text(vm.livePartialText)
                 .font(Theme.footnote)
@@ -96,8 +115,6 @@ struct PaperRecorderView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
                 .glassEffect(.regular, in: .capsule)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 12)
         }
     }
 
@@ -122,10 +139,10 @@ struct PaperRecorderView: View {
 
             VStack(spacing: 8) {
                 topControlBar
-                // Scrolls sideways on a narrow iPhone rather than widening the screen.
+                // A narrow iPhone gets the compact palette (colours and redo behind menus) so nothing is cut off.
                 ViewThatFits(in: .horizontal) {
-                    toolPalette
-                    ScrollView(.horizontal, showsIndicators: false) { toolPalette }
+                    toolPalette(compact: false)
+                    toolPalette(compact: true)
                 }
                 statusBanners
             }
@@ -136,13 +153,14 @@ struct PaperRecorderView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private var toolPalette: some View {
+    private func toolPalette(compact: Bool) -> some View {
         PaperToolPalette(
             selection: $toolState,
             canUndo: canvasController.canUndo,
             canRedo: canvasController.canRedo,
             onUndo: { canvasController.undo() },
-            onRedo: { canvasController.redo() }
+            onRedo: { canvasController.redo() },
+            compact: compact
         )
     }
 
@@ -163,6 +181,8 @@ struct PaperRecorderView: View {
         }
     }
 
+    /// Status island: a still red dot (amber pause glyph when paused), the elapsed time and
+    /// the title, whose menu holds edit title, minimize and discard.
     private var titleCapsule: some View {
         HStack(spacing: 8) {
             if !hasRecordingInProgress {
@@ -189,6 +209,13 @@ struct PaperRecorderView: View {
                 } label: {
                     Label(NSLocalizedString("paper.title.edit", comment: "Edit meeting title"), systemImage: "pencil")
                 }
+                Button {
+                    session.minimize()
+                } label: {
+                    Label(NSLocalizedString("recorder.minimize", comment: "Minimize the recorder"), systemImage: "chevron.down")
+                }
+                .disabled(!session.canMinimize)
+                .accessibilityIdentifier("recorder.minimize")
                 if hasRecordingInProgress {
                     Divider()
                     Button(role: .destructive) {
@@ -210,9 +237,9 @@ struct PaperRecorderView: View {
                         .foregroundStyle(vm.meetingTitle.isEmpty ? Theme.textSecondary : Theme.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(maxWidth: 180, alignment: .leading)
+                        .frame(maxWidth: 160, alignment: .leading)
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.textSecondary)
                         .accessibilityHidden(true)
                 }
@@ -232,6 +259,7 @@ struct PaperRecorderView: View {
         }
     }
 
+    /// 標記, 拍照, 暫停／繼續 and 結束. Stopping saves, so it stays one tap.
     private var controlsCapsule: some View {
         HStack(spacing: 6) {
             Button {
@@ -239,7 +267,8 @@ struct PaperRecorderView: View {
                 markedHighlightAt = vm.elapsed
             } label: {
                 Image(systemName: "bookmark.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.body.weight(.semibold))
+                    .imageScale(.small)
                     .foregroundStyle(vm.state == .recording ? Theme.warning : Theme.textTertiary)
                     .accessibilityHidden(true)
                     .frame(width: 32, height: 32)
@@ -254,7 +283,8 @@ struct PaperRecorderView: View {
                 showingPhotoCapture = true
             } label: {
                 Image(systemName: "camera.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.body.weight(.semibold))
+                    .imageScale(.small)
                     .foregroundStyle(vm.state == .recording ? Theme.textPrimary : Theme.textTertiary)
                     .accessibilityHidden(true)
                     .frame(width: 32, height: 32)
@@ -268,10 +298,11 @@ struct PaperRecorderView: View {
                 vm.togglePause()
             } label: {
                 Image(systemName: vm.state == .paused ? "play.fill" : "pause.fill")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.body.weight(.semibold))
+                    .imageScale(.small)
                     .foregroundStyle(vm.state == .idle ? Theme.textTertiary : Theme.textPrimary)
                     .accessibilityHidden(true)
-                    .frame(width: 34, height: 32)
+                    .frame(width: 32, height: 32)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -286,47 +317,39 @@ struct PaperRecorderView: View {
             Button {
                 vm.stopAndSave()
             } label: {
-                Label(NSLocalizedString("recorder.stop", comment: "Stop"), systemImage: "stop.fill")
+                Label(NSLocalizedString("recorder.end", comment: "End and save the recording"), systemImage: "stop.fill")
                     .font(.footnote.weight(.semibold))
-                    .labelStyle(.iconOnly)
-                    .frame(width: 34, height: 32)
-            }
-            .buttonStyle(.glassProminent)
-            .buttonBorderShape(.circle)
-            .tint(Theme.record)
-            .disabled(vm.state == .idle)
-            .accessibilityLabel(NSLocalizedString("recorder.stop", comment: "Stop"))
-            .accessibilityIdentifier("recorder.stop")
-
-            Button {
-                session.minimize()
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(session.canMinimize ? Theme.textPrimary : Theme.textTertiary)
-                    .accessibilityHidden(true)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Circle())
+                    .foregroundStyle(vm.state == .idle ? Theme.textTertiary : Theme.record)
+                    .padding(.horizontal, 8)
+                    .frame(height: 32)
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .disabled(!session.canMinimize)
-            .accessibilityLabel(NSLocalizedString("recorder.minimize", comment: "Minimize the recorder"))
-            .accessibilityIdentifier("recorder.minimize")
+            .disabled(vm.state == .idle)
+            .accessibilityIdentifier("recorder.stop")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .glassEffect(.regular.interactive(), in: .capsule)
     }
 
+    /// Still (never pulsing) so it does not draw the eye across the table, but always says
+    /// in words that this is a recording.
     private var statusPill: some View {
-        HStack(spacing: 6) {
-            if vm.state == .recording {
-                PulsingDot(color: Theme.record)
+        let isPaused = vm.state == .paused
+        return HStack(spacing: 6) {
+            if isPaused {
+                Image(systemName: "pause.fill")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(Theme.warning)
                     .accessibilityHidden(true)
+                Text(NSLocalizedString("recorder.paused", comment: "Paused"))
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.warning)
             } else {
                 Circle()
-                    .fill(vm.state == .paused ? Theme.warning : Theme.record)
-                    .frame(width: 9, height: 9)
+                    .fill(Theme.record)
+                    .frame(width: 7, height: 7)
                     .accessibilityHidden(true)
             }
             Text(vm.elapsed.clockDisplay)
@@ -334,7 +357,14 @@ struct PaperRecorderView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .contentTransition(.numericText())
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(String(
+            format: NSLocalizedString(
+                isPaused ? "recorder.status.paused_accessibility" : "recorder.status.recording_accessibility",
+                comment: "VoiceOver status with elapsed time, e.g. 錄音中 12:34"
+            ),
+            vm.elapsed.clockDisplay
+        ))
         .accessibilityIdentifier("recorder.timer")
     }
 

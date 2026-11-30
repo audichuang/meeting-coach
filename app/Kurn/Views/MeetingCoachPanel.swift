@@ -2,14 +2,11 @@
 //  MeetingCoachPanel.swift
 //  Kurn
 //
-//  The meeting coach while recording: status and spend, the one suggestion
-//  card on screen, "what should I say" / wrap-up, and the scrolling live
-//  transcript with its untranscribed gaps. All state lives in
-//  `MeetingCoachSession`; this view only renders and forwards taps.
-//
-//  Supports both the landscape side-column / legacy dark panel and the
-//  portrait single-line collapsed bar (`MeetingCoachPortraitDock`) that expands
-//  on tap without occupying writing space while collapsed.
+//  The meeting coach while recording: status, the one suggestion card on
+//  screen, "what should I say" / wrap-up, and the live transcript with its
+//  untranscribed gaps. All state lives in `MeetingCoachSession`; these views
+//  only render and forward taps. The paper screen hosts them in a side column
+//  (`MeetingCoachColumn`) or a bottom bar (`MeetingCoachBottomBar`).
 //
 
 import KurnCore
@@ -18,7 +15,7 @@ import SwiftUI
 enum MeetingCoachPanelStyle {
     /// Legacy dark-only recorder panel.
     case dark
-    /// Adaptive opaque surface for the paper recording screen (sidebar or drawer).
+    /// Adaptive opaque surface for the paper recording screen.
     case adaptive
 }
 
@@ -28,26 +25,15 @@ struct MeetingCoachPanel: View {
     /// value, so the screen hosting the panel does not re-render on every delta.
     let partialText: () -> String
     var style: MeetingCoachPanelStyle = .dark
-    /// Set to `false` when an outer host (like `MeetingCoachPortraitDock`)
-    /// attaches the budget alert and wrap-up sheet so they still present while
-    /// the panel itself is collapsed.
+    /// Set to `false` when the screen attaches `meetingCoachModals` itself, so switching
+    /// layouts never drops or duplicates the budget alert or wrap-up sheet.
     var embedsModals: Bool = true
-    /// Optional collapse button shown in the adaptive header (used when
-    /// expanded from the portrait dock).
-    var onCollapse: (() -> Void)?
-    /// Moves the landscape column to the other side of the paper; nil hides the button.
-    var onSwapSide: (() -> Void)?
-
-    /// Hides the live transcript so only the coach's buttons and cards show: a scrolling
-    /// transcript on the table reads as "this is being recorded" to everyone else.
-    @AppStorage(MeetingCoachDisplay.transcriptHiddenKey) private var transcriptHidden = false
 
     @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
 
     private var primaryText: Color { style == .dark ? .white : Theme.textPrimary }
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
-    private var mutedText: Color { style == .dark ? .white.opacity(0.45) : Theme.textTertiary }
 
     /// Tapping downloads the live speaker model in one step; it applies from the next recording.
     @ViewBuilder
@@ -81,15 +67,13 @@ struct MeetingCoachPanel: View {
                     .id(card.candidate.id)
                     .transition(.opacity)
             }
-            if !transcriptHidden, let hint = MeetingCoachSpeakerHintPresentation.hintText(
+            if let hint = MeetingCoachSpeakerHintPresentation.hintText(
                 isModelInstalled: coach.isSpeakerModelInstalled,
                 hasLabeledSegments: coach.segments.contains { $0.speakerLabel != nil }
             ) {
                 speakerHint(hint)
             }
-            if !transcriptHidden {
-                transcript
-            }
+            LiveTranscriptList(coach: coach, partialText: partialText, style: style)
         }
         .padding(14)
         .background(panelBackground)
@@ -122,33 +106,10 @@ struct MeetingCoachPanel: View {
     private var header: some View {
         if style == .adaptive {
             VStack(alignment: .leading, spacing: 10) {
+                MeetingCoachStatusLine(coach: coach, showsCost: settings?.coachShowsLiveCost == true)
                 HStack(spacing: 8) {
-                    statusLabel
-                    Spacer(minLength: 6)
-                    costText
-                    transcriptToggle
-                    if let onSwapSide {
-                        headerIconButton("arrow.left.arrow.right", action: onSwapSide)
-                            .accessibilityLabel(NSLocalizedString("coach.panel.swap_side", comment: "Move the coach column to the other side"))
-                            .accessibilityIdentifier("coach.panel.swapSide")
-                    }
-                    if let onCollapse {
-                        Button(action: onCollapse) {
-                            Image(systemName: "chevron.down")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(Theme.textSecondary)
-                                .accessibilityHidden(true)
-                                .frame(width: 30, height: 28)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(NSLocalizedString("coach.portrait.collapse", comment: "Collapse meeting coach"))
-                        .accessibilityIdentifier("coach.portrait.collapse")
-                    }
-                }
-                HStack(spacing: 8) {
-                    askButton
-                    wrapUpButton
+                    MeetingCoachAskButton(coach: coach)
+                    MeetingCoachWrapUpButton(coach: coach)
                     if coach.isAsking || coach.isWrappingUp {
                         ProgressView().controlSize(.small)
                     }
@@ -156,11 +117,10 @@ struct MeetingCoachPanel: View {
             }
         } else {
             HStack(spacing: 10) {
-                statusLabel
-                costText
+                MeetingCoachStatusLine(coach: coach, showsCost: settings?.coachShowsLiveCost == true, costColor: secondaryText)
                 Spacer()
-                askButton
-                wrapUpButton
+                MeetingCoachAskButton(coach: coach)
+                MeetingCoachWrapUpButton(coach: coach)
             }
             .overlay(alignment: .bottomTrailing) {
                 if coach.isAsking || coach.isWrappingUp {
@@ -169,43 +129,38 @@ struct MeetingCoachPanel: View {
             }
         }
     }
+}
 
-    private var transcriptToggle: some View {
-        headerIconButton(transcriptHidden ? "text.bubble" : "eye.slash") { transcriptHidden.toggle() }
-            .accessibilityLabel(transcriptHidden
-                ? NSLocalizedString("coach.transcript.show", comment: "Show the live transcript")
-                : NSLocalizedString("coach.transcript.hide", comment: "Hide the live transcript"))
-            .accessibilityIdentifier("coach.transcript.toggle")
-    }
+/// The AI state, always as text (never only a colour), and the estimated spend when asked for.
+struct MeetingCoachStatusLine: View {
+    let coach: MeetingCoachSession
+    var showsCost: Bool
+    var costColor: Color = Theme.textSecondary
 
-    private func headerIconButton(_ systemImage: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityHidden(true)
-                .frame(width: 30, height: 28)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var statusLabel: some View {
+    var body: some View {
         let presentation = MeetingCoachStatusPresentation(coach: coach)
-        return Label(presentation.text, systemImage: presentation.icon)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(presentation.tone.color)
-            .lineLimit(1)
+        HStack(spacing: 8) {
+            Label(presentation.text, systemImage: presentation.icon)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(presentation.tone.color)
+                .lineLimit(2)
+                .accessibilityIdentifier("coach.status.text")
+            if showsCost {
+                Spacer(minLength: 6)
+                Text(String(format: NSLocalizedString("coach.cost.estimate", comment: "Estimated spend so far, e.g. 估算 US$0.01"), coach.cost.totalUSD))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(costColor)
+                    .accessibilityLabel(String(format: NSLocalizedString("coach.cost.accessibility", comment: "Spend so far"), coach.cost.totalUSD))
+                    .accessibilityIdentifier("coach.cost")
+            }
+        }
     }
+}
 
-    private var costText: some View {
-        Text(String(format: "US$%.2f", coach.cost.totalUSD))
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(secondaryText)
-            .accessibilityLabel(String(format: NSLocalizedString("coach.cost.accessibility", comment: "Spend so far"), coach.cost.totalUSD))
-    }
+struct MeetingCoachAskButton: View {
+    let coach: MeetingCoachSession
 
-    private var askButton: some View {
+    var body: some View {
         Button {
             Task { await coach.askForCard() }
         } label: {
@@ -216,9 +171,14 @@ struct MeetingCoachPanel: View {
         .buttonStyle(.glassProminent)
         .tint(Theme.accent)
         .disabled(coach.isAsking || coach.isAIStopped || !coach.transcriptAvailable)
+        .accessibilityIdentifier("coach.ask")
     }
+}
 
-    private var wrapUpButton: some View {
+struct MeetingCoachWrapUpButton: View {
+    let coach: MeetingCoachSession
+
+    var body: some View {
         Button {
             Task { await coach.requestWrapUp() }
         } label: {
@@ -228,11 +188,28 @@ struct MeetingCoachPanel: View {
         }
         .buttonStyle(.glass)
         .disabled(coach.isWrappingUp || coach.isAIStopped || !coach.transcriptAvailable)
+        .accessibilityIdentifier("coach.wrapup")
     }
+}
 
-    private var transcript: some View {
+/// The scrolling live transcript. Follows the newest line only while the user is at the
+/// bottom; after they scroll up it stays put and offers 回到最新.
+struct LiveTranscriptList: View {
+    let coach: MeetingCoachSession
+    let partialText: () -> String
+    let style: MeetingCoachPanelStyle
+    /// Set in the bottom bar: the list is only as tall as its text, up to this height.
+    var maxHeight: CGFloat?
+
+    @State private var followsLatest = true
+    @State private var contentHeight: CGFloat = 0
+
+    private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
+    private var mutedText: Color { style == .dark ? .white.opacity(0.45) : Theme.textTertiary }
+
+    var body: some View {
         let partialText = partialText()
-        return ScrollViewReader { reader in
+        ScrollViewReader { reader in
             ScrollView {
                 // Not lazy: a LazyVStack left a stale text line on screen after the card above it was swiped away.
                 VStack(alignment: .leading, spacing: 10) {
@@ -249,9 +226,33 @@ struct MeetingCoachPanel: View {
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
-            .onChange(of: coach.segments.count) { reader.scrollTo("bottom", anchor: .bottom) }
-            .onChange(of: partialText) { reader.scrollTo("bottom", anchor: .bottom) }
+            .frame(height: maxHeight.map { min(contentHeight, $0) })
+            // Only the user's own scrolling changes whether we follow; new lines growing the
+            // content would otherwise read as "not at the bottom" before we scroll to them.
+            .onScrollPhaseChange { oldPhase, newPhase, context in
+                guard newPhase == .idle, oldPhase != .idle else { return }
+                let geometry = context.geometry
+                followsLatest = geometry.contentOffset.y + geometry.containerSize.height >= geometry.contentSize.height - 24
+            }
+            .onChange(of: coach.segments.count) { if followsLatest { reader.scrollTo("bottom", anchor: .bottom) } }
+            .onChange(of: partialText) { if followsLatest { reader.scrollTo("bottom", anchor: .bottom) } }
+            .overlay(alignment: .bottom) {
+                if !followsLatest {
+                    Button {
+                        followsLatest = true
+                        withAnimation { reader.scrollTo("bottom", anchor: .bottom) }
+                    } label: {
+                        Label(NSLocalizedString("coach.transcript.latest", comment: "Jump back to the newest live transcript line"), systemImage: "arrow.down")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .padding(.bottom, 6)
+                    .accessibilityIdentifier("coach.transcript.latest")
+                }
+            }
         }
     }
 }
@@ -343,95 +344,7 @@ private struct LiveTranscriptRows: View {
     }
 }
 
-/// Portrait-mode coach host: collapses to a single-line Liquid Glass bar at the
-/// bottom edge (showing the active card headline or live status) and expands
-/// into an opaque drawer on tap without disturbing the paper or recording.
-struct MeetingCoachPortraitDock: View {
-    let coach: MeetingCoachSession
-    let partialText: () -> String
-    @Binding var isExpanded: Bool
-    let maxExpandedHeight: CGFloat
-    @AppStorage(MeetingCoachDisplay.transcriptHiddenKey) private var transcriptHidden = false
-
-    private var bar: MeetingCoachCollapsedBarPresentation {
-        MeetingCoachCollapsedBarPresentation(coach: coach, partialText: partialText(), showsTranscript: !transcriptHidden)
-    }
-
-    var body: some View {
-        Group {
-            if isExpanded {
-                MeetingCoachPanel(
-                    coach: coach,
-                    partialText: partialText,
-                    style: .adaptive,
-                    embedsModals: false,
-                    onCollapse: {
-                        withAnimation(.easeInOut(duration: 0.2)) { isExpanded = false }
-                    }
-                )
-                .frame(maxHeight: max(220, maxExpandedHeight))
-                .shadow(color: .black.opacity(0.14), radius: 18, y: 6)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("coach.portrait.drawer")
-            } else {
-                collapsedBar
-            }
-        }
-        .meetingCoachModals(coach: coach)
-    }
-
-    private var collapsedBar: some View {
-        let presentation = bar
-        return Button {
-            withAnimation(.easeInOut(duration: 0.2)) { isExpanded = true }
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: presentation.icon)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(presentation.tone.color)
-                    .accessibilityHidden(true)
-
-                if presentation.showsCard {
-                    Text(presentation.text)
-                        .font(Theme.subheadlineEmphasized)
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("coach.card.text")
-                } else {
-                    Text(presentation.text)
-                        .font(presentation.tone == .warning ? Theme.subheadlineEmphasized : Theme.subheadline)
-                        .foregroundStyle(presentation.tone == .warning ? Theme.warning : Theme.textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityIdentifier("coach.status.text")
-                }
-
-                Spacer(minLength: 8)
-
-                Text(String(format: "US$%.2f", coach.cost.totalUSD))
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Theme.textSecondary)
-
-                Image(systemName: "chevron.up")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 16)
-            .frame(height: 46)
-            .frame(maxWidth: .infinity)
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .accessibilityLabel(presentation.accessibilityLabel)
-        .accessibilityHint(NSLocalizedString("coach.portrait.expand", comment: "Expand meeting coach"))
-        .accessibilityIdentifier("coach.portrait.bar")
-    }
-}
-
-private extension MeetingCoachStatusTone {
+extension MeetingCoachStatusTone {
     var color: Color {
         switch self {
         case .active: return Theme.success
@@ -441,32 +354,42 @@ private extension MeetingCoachStatusTone {
     }
 }
 
-private extension View {
-    func meetingCoachModals(coach: MeetingCoachSession) -> some View {
+extension View {
+    /// Budget alert and wrap-up sheet. Attach once, on a view that stays put while the
+    /// coach switches layouts; a nil coach presents nothing.
+    func meetingCoachModals(coach: MeetingCoachSession?) -> some View {
         self
             .alert(
-                String(format: NSLocalizedString("coach.budget.title", comment: "Spend warning title with amount"), coach.budget.nextWarningAt),
-                isPresented: Binding(get: { coach.isBudgetWarning }, set: { _ in })
+                String(format: NSLocalizedString("coach.budget.title", comment: "Spend warning title with amount"), coach?.budget.nextWarningAt ?? 0),
+                isPresented: Binding(get: { coach?.isBudgetWarning ?? false }, set: { _ in })
             ) {
                 Button(NSLocalizedString("coach.budget.continue", comment: "Keep the AI running")) {
-                    coach.continueAfterBudgetWarning()
+                    coach?.continueAfterBudgetWarning()
                 }
             } message: {
                 Text(NSLocalizedString("coach.budget.message", comment: "AI stops in 5 minutes unless continued; recording continues"))
             }
-            .sheet(isPresented: Binding(get: { coach.wrapUp != nil }, set: { if !$0 { coach.dismissWrapUp() } })) {
-                if let wrapUp = coach.wrapUp { WrapUpSheet(wrapUp: wrapUp) }
+            .sheet(isPresented: Binding(get: { coach?.wrapUp != nil }, set: { if !$0 { coach?.dismissWrapUp() } })) {
+                if let wrapUp = coach?.wrapUp { WrapUpSheet(wrapUp: wrapUp) }
             }
     }
 }
 
-private struct MeetingCoachCardView: View {
+struct MeetingCoachCardView: View {
     let coach: MeetingCoachSession
     let card: CoachLedgerRecord
     let style: MeetingCoachPanelStyle
-    @State private var expanded = false
+    /// The bottom bar keeps the suggestion to two lines until it is tapped.
+    var collapsedLineLimit: Int?
     @State private var offset: CGFloat = 0
-    @State private var feedback: String?
+
+    private var cardID: UUID { card.candidate.id }
+    // Read from the ledger, not view state, so the card looks the same after moving between rail, column and bar.
+    private var expanded: Bool { card.events.contains { $0.kind == .expanded } }
+    private var feedback: String? {
+        for event in card.events { if case .feedback(let value) = event.kind { return value } }
+        return nil
+    }
 
     private var titleColor: Color { style == .dark ? .white : Theme.textPrimary }
     private var reasonColor: Color { style == .dark ? .white.opacity(0.8) : Theme.textSecondary }
@@ -481,6 +404,7 @@ private struct MeetingCoachCardView: View {
                 .accessibilityIdentifier("coach.card.text")
                 .font(.headline)
                 .foregroundStyle(titleColor)
+                .lineLimit(expanded ? nil : collapsedLineLimit)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if expanded {
                 Text(card.candidate.reason)
@@ -514,15 +438,14 @@ private struct MeetingCoachCardView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             guard !expanded else { return }
-            expanded = true
-            coach.expandCurrentCard()
+            coach.expandCard(id: cardID)
         }
         .gesture(
             DragGesture(minimumDistance: 20)
                 .onChanged { offset = $0.translation.width }
                 .onEnded { value in
                     if abs(value.translation.width) > 120 {
-                        coach.dismissCurrentCard()
+                        coach.dismissCard(id: cardID)
                     } else {
                         offset = 0
                     }
@@ -532,15 +455,14 @@ private struct MeetingCoachCardView: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityHint(NSLocalizedString("coach.card.hint", comment: "Tap to expand, swipe to dismiss"))
         .accessibilityAction(named: NSLocalizedString("coach.card.dismiss", comment: "Dismiss card")) {
-            coach.dismissCurrentCard()
+            coach.dismissCard(id: cardID)
         }
     }
 
     private func feedbackButton(useful: Bool) -> some View {
         let value = useful ? "useful" : "inaccurate"
         return Button {
-            feedback = value
-            coach.feedbackOnCurrentCard(useful: useful)
+            coach.feedbackOnCard(id: cardID, useful: useful)
         } label: {
             Label(
                 useful ? NSLocalizedString("coach.card.useful", comment: "Useful") : NSLocalizedString("coach.card.inaccurate", comment: "Inaccurate"),

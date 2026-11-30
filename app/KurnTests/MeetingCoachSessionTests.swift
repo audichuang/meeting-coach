@@ -290,9 +290,10 @@ struct MeetingCoachSessionTests {
         await coach.askForCard()
         #expect(coach.ledgers.count == 4)
         #expect(coach.currentCard?.candidate.version.policy == "ask")
-        coach.expandCurrentCard()
-        coach.feedbackOnCurrentCard(useful: true)
-        coach.dismissCurrentCard()
+        let askedID = try #require(coach.currentCardID)
+        coach.expandCard(id: askedID)
+        coach.feedbackOnCard(id: askedID, useful: true)
+        coach.dismissCard(id: askedID)
         #expect(coach.ledgers[3].events.map(\.kind) == [.created, .shown, .expanded, .feedback(value: "useful"), .dismissed])
 
         await coach.finish(at: 180)
@@ -321,7 +322,7 @@ struct MeetingCoachSessionTests {
         coach.eventSink.yield(.final(LiveTranscriptSegment(start: 130, end: 150, text: "志明你覺得呢", arrivedAt: 150.5)))
         await waitUntil { coach.currentCard != nil }
         #expect(coach.currentCard?.candidate.version.policy == "trigger-r4;throttle-30-600-1-120")
-        coach.dismissCurrentCard()
+        coach.dismissCard(id: try #require(coach.currentCardID))
 
         // 40 s later clears the 30 s cooldown, but the limit of one per 10 minutes holds.
         clock.now = 190
@@ -329,6 +330,39 @@ struct MeetingCoachSessionTests {
         await waitUntil { coach.ledgers.count == 2 && coach.ledgers[1].events.count == 2 }
         #expect(coach.ledgers[1].events.last?.kind == .suppressed(reason: "window_limit"))
         await coach.finish(at: 200)
+    }
+
+    @Test func cardActionsLandOnTheCardTheUserSawWhenANewerCardReplacedIt() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Coach")
+        context.insert(meeting)
+        let clock = Clock()
+        let coach = MeetingCoachSession(
+            meeting: meeting, modelContext: context,
+            configuration: MeetingCoachConfiguration(userName: "志明", budgetUSD: 10, backend: .test),
+            llm: ScriptedCoachLLM(), elapsed: { clock.now }
+        )
+        coach.begin(recordingID: UUID())
+        clock.now = 60
+        coach.eventSink.yield(.final(LiveTranscriptSegment(start: 40, end: 60, text: "我們先看排程", arrivedAt: 60.5)))
+        await waitUntil { !coach.segments.isEmpty }
+        await coach.askForCard()
+        let seenID = try #require(coach.currentCardID)
+        clock.now = 70
+        await coach.askForCard()   // a newer card arrives while the user still acts on the old one
+        let newerID = try #require(coach.currentCardID)
+        #expect(newerID != seenID)
+
+        coach.feedbackOnCard(id: seenID, useful: false)
+        coach.dismissCard(id: seenID)
+
+        let seen = try #require(coach.ledgers.first { $0.candidate.id == seenID })
+        let newer = try #require(coach.ledgers.first { $0.candidate.id == newerID })
+        #expect(seen.events.map(\.kind) == [.created, .shown, .feedback(value: "inaccurate"), .dismissed])
+        #expect(newer.events.map(\.kind) == [.created, .shown])
+        #expect(coach.currentCardID == newerID)
+        await coach.finish(at: 80)
     }
 
     @Test func discardingTheRecordingDeletesItsCoachRecord() async throws {

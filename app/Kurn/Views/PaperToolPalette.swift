@@ -52,7 +52,10 @@ struct PaperInkColor: Identifiable, Equatable {
     let penColor: UIColor
     let highlighterColor: UIColor
 
-    var displayColor: Color { Color(uiColor: penColor) }
+    /// The swatch shows the ink the selected tool actually lays down.
+    func displayColor(for tool: PaperToolKind) -> Color {
+        Color(uiColor: tool == .highlighter ? highlighterColor : penColor)
+    }
     var accessibilityLabel: String { NSLocalizedString(localizationKey, comment: "Ink color") }
 
     static let palette: [PaperInkColor] = [
@@ -174,12 +177,108 @@ struct PaperToolPalette: View {
     let canRedo: Bool
     let onUndo: () -> Void
     let onRedo: () -> Void
+    /// Narrow screens (iPhone portrait): colours behind one swatch and redo, lasso and
+    /// stroke width behind ⋯, so nothing scrolls off the edge.
+    var compact = false
 
     /// Tool whose options popover is open; tapping the already selected pen,
     /// highlighter or eraser opens it, as in other note apps.
     @State private var optionsTool: PaperToolKind?
 
     var body: some View {
+        Group {
+            if compact { compactRow } else { fullRow }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("paper.tool.palette")
+    }
+
+    private var compactRow: some View {
+        HStack(spacing: 4) {
+            ForEach([PaperToolKind.pen, .highlighter, .eraser]) { tool in
+                toolButton(tool)
+            }
+            paletteDivider
+            colorMenu
+            undoRedoButton(
+                systemImage: "arrow.uturn.backward",
+                label: NSLocalizedString("paper.tool.undo", comment: "Undo"),
+                identifier: "paper.tool.undo",
+                disabled: !canUndo,
+                action: onUndo
+            )
+            moreMenu
+        }
+    }
+
+    private var colorMenu: some View {
+        Menu {
+            Picker(NSLocalizedString("paper.tool.color", comment: "Ink colour"), selection: $selection.colorID) {
+                ForEach(PaperInkColor.palette) { ink in
+                    Text(ink.accessibilityLabel).tag(ink.id)
+                }
+            }
+        } label: {
+            Circle()
+                .fill(selection.selectedColor.displayColor(for: selection.kind))
+                .frame(width: 18, height: 18)
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!selection.kind.supportsColor)
+        .opacity(selection.kind.supportsColor ? 1 : 0.35)
+        .accessibilityLabel(NSLocalizedString("paper.tool.color", comment: "Ink colour"))
+        .accessibilityValue(selection.selectedColor.accessibilityLabel)
+        .accessibilityIdentifier("paper.color.menu")
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button(action: onRedo) {
+                Label(NSLocalizedString("paper.tool.redo", comment: "Redo"), systemImage: "arrow.uturn.forward")
+            }
+            .disabled(!canRedo)
+            Button {
+                selection.kind = .lasso
+            } label: {
+                Label(PaperToolKind.lasso.accessibilityLabel, systemImage: PaperToolKind.lasso.systemImage)
+            }
+            switch selection.kind {
+            case .pen:
+                strokeSizePicker($selection.penSize)
+            case .highlighter:
+                strokeSizePicker($selection.highlighterSize)
+            case .eraser:
+                Picker(NSLocalizedString("paper.tool.eraser", comment: "Eraser tool"), selection: $selection.eraserMode) {
+                    ForEach(PaperEraserMode.allCases) { Label($0.label, systemImage: $0.systemImage).tag($0) }
+                }
+            case .lasso:
+                EmptyView()
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(selection.kind == .lasso ? Theme.accent : Theme.textPrimary)
+                .accessibilityHidden(true)
+                .frame(width: 34, height: 34)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(NSLocalizedString("paper.tool.more", comment: "More drawing tools"))
+        .accessibilityIdentifier("paper.tool.more")
+    }
+
+    private func strokeSizePicker(_ size: Binding<PaperStrokeSize>) -> some View {
+        Picker(NSLocalizedString("paper.tool.size", comment: "Stroke width"), selection: size) {
+            ForEach(PaperStrokeSize.allCases) { Text($0.accessibilityLabel).tag($0) }
+        }
+    }
+
+    private var fullRow: some View {
         HStack(spacing: 4) {
             ForEach(PaperToolKind.allCases) { tool in
                 toolButton(tool)
@@ -213,11 +312,6 @@ struct PaperToolPalette: View {
                 action: onRedo
             )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .glassEffect(.regular.interactive(), in: .capsule)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("paper.tool.palette")
     }
 
     private func toolButton(_ tool: PaperToolKind) -> some View {
@@ -299,7 +393,7 @@ struct PaperToolPalette: View {
                     optionsTool = nil
                 } label: {
                     Circle()
-                        .fill(selection.selectedColor.displayColor)
+                        .fill(selection.selectedColor.displayColor(for: selection.kind))
                         .frame(width: option.previewDiameter, height: option.previewDiameter)
                         .frame(width: 44, height: 44)
                         .background(isSelected ? Theme.accent.opacity(0.14) : Color.clear, in: Circle())
@@ -320,7 +414,7 @@ struct PaperToolPalette: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(ink.displayColor)
+                    .fill(ink.displayColor(for: selection.kind))
                     .frame(width: 18, height: 18)
                 if isSelected {
                     Circle()
