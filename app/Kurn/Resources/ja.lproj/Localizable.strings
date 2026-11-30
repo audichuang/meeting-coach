@@ -856,8 +856,8 @@
 "chat.stop" = "停止";
 "chat.disabled.title" = "セマンティック検索はオフです";
 "chat.disabled.subtitle" = "会議についてチャットするには、設定でセマンティック検索をオンにしてください。";
-"chat.no_index.title" = "チャットできる内容がまだありません";
-"chat.no_index.subtitle" = "先に会議を文字起こししてから、話された内容について質問してください。";
+"chat.no_index.title" = "まだチャットできる内容がありません";
+"chat.no_index.subtitle" = "「録音」タブで録音または文字起こしを行ってから質問してください。";
 "chat.ask.title" = "会議に質問";
 "chat.retry" = "再試行";
 "chat.interrupted" = "中断されました。もう一度質問してください。";
@@ -1178,3 +1178,8 @@
 "coach.transcript.show" = "字幕を表示";
 "coach.panel.swap_side" = "反対側に移動";
 "recorder.highlight.marked" = "%@ をマークしました。会議後に文字起こしで確認できます";
+"chat.disabled.action" = "オンにする";
+"chat.menu.button" = "チャットメニュー";
+"chat.index_pending.title" = "インデックス未作成";
+"chat.index_pending.subtitle" = "文字起こしは用意できていますが、検索インデックスがまだ作成されていません。";
+"chat.index_pending.action" = "インデックスを作成";

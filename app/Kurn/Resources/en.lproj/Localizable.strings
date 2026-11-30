@@ -857,7 +857,7 @@
 "chat.disabled.title" = "Semantic search is off";
 "chat.disabled.subtitle" = "Turn on semantic search in Settings to chat about your meetings.";
 "chat.no_index.title" = "Nothing to chat about yet";
-"chat.no_index.subtitle" = "Transcribe a meeting first, then ask questions about what was said.";
+"chat.no_index.subtitle" = "Record or transcribe this meeting from the Recordings tab, then ask questions about what was said.";
 "chat.ask.title" = "Ask your meetings";
 "chat.retry" = "Retry";
 "chat.interrupted" = "Interrupted. Please ask again.";
@@ -1178,3 +1178,8 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"chat.disabled.action" = "Turn on";
+"chat.menu.button" = "Chat menu";
+"chat.index_pending.title" = "Index not ready";
+"chat.index_pending.subtitle" = "Your transcript is ready, but the search index for it has not been built yet.";
+"chat.index_pending.action" = "Build index";

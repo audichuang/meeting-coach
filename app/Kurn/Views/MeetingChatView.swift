@@ -30,6 +30,7 @@ struct MeetingChatView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(MeetingChatStore.self) private var chats
+    @Environment(SemanticIndexCoordinator.self) private var semanticIndex
 
     private var vm: MeetingChatViewModel { chats.viewModel(for: meeting) }
     @State private var input = ""
@@ -64,8 +65,11 @@ struct MeetingChatView: View {
         // respects the keyboard safe area, so the bottom-aligned overlay
         // rides up with it for free.
         .overlay(alignment: .bottom) {
-            composer
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+            // Empty states carry their own action; a disabled composer over them is noise.
+            if canChat {
+                composer
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+            }
         }
         .errorAlert(Binding(get: { vm.error }, set: { vm.error = $0 }))
         .toolbar { historyToolbar }
@@ -86,18 +90,22 @@ struct MeetingChatView: View {
     @ToolbarContentBuilder
     private var historyToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
-            Button {
-                showingHistory = true
+            // One menu instead of two buttons so the nav title keeps its room on iPhone.
+            Menu {
+                Button {
+                    vm.reset()
+                } label: {
+                    Label(NSLocalizedString("chat.new.button", comment: "Start a new conversation"), systemImage: "square.and.pencil")
+                }
+                Button {
+                    showingHistory = true
+                } label: {
+                    Label(NSLocalizedString("chat.history.button", comment: "Open chat history"), systemImage: "clock.arrow.circlepath")
+                }
             } label: {
-                Image(systemName: "clock.arrow.circlepath")
+                Image(systemName: "bubble.left.and.text.bubble.right")
             }
-            .accessibilityLabel(NSLocalizedString("chat.history.button", comment: "Open chat history"))
-            Button {
-                vm.reset()
-            } label: {
-                Image(systemName: "square.and.pencil")
-            }
-            .accessibilityLabel(NSLocalizedString("chat.new.button", comment: "Start a new conversation"))
+            .accessibilityLabel(NSLocalizedString("chat.menu.button", comment: "Chat menu"))
         }
     }
 
@@ -499,34 +507,54 @@ struct MeetingChatView: View {
     // MARK: - Empty / disabled states
 
     private var disabledState: some View {
-        infoState(
-            icon: "magnifyingglass",
-            title: NSLocalizedString("chat.disabled.title", comment: "Chat disabled title"),
-            subtitle: NSLocalizedString("chat.disabled.subtitle", comment: "Chat disabled subtitle")
-        )
+        ContentUnavailableView {
+            Label(NSLocalizedString("chat.disabled.title", comment: "Chat disabled title"), systemImage: "magnifyingglass")
+        } description: {
+            Text(NSLocalizedString("chat.disabled.subtitle", comment: "Chat disabled subtitle"))
+        } actions: {
+            Button(NSLocalizedString("chat.disabled.action", comment: "Turn on semantic search")) {
+                settings.semanticSearchEnabled = true
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.tint)
+        }
         .accessibilityIdentifier("chat.disabled_state")
     }
 
+    /// Two different gaps: no transcript yet (nothing to index) versus a transcript
+    /// whose on-device index has not been built.
+    @ViewBuilder
     private var emptyIndexState: some View {
-        infoState(
-            icon: "text.magnifyingglass",
-            title: NSLocalizedString("chat.no_index.title", comment: "Chat no index title"),
-            subtitle: NSLocalizedString("chat.no_index.subtitle", comment: "Chat no index subtitle")
-        )
-        .accessibilityIdentifier("chat.empty_state")
+        if hasTranscript {
+            let isIndexing = meeting.map { semanticIndex.indexingMeetingIDs.contains($0.id) } ?? semanticIndex.isBackfilling
+            ContentUnavailableView {
+                Label(NSLocalizedString("chat.index_pending.title", comment: "Index not ready title"), systemImage: "text.magnifyingglass")
+            } description: {
+                Text(NSLocalizedString("chat.index_pending.subtitle", comment: "Index not ready subtitle"))
+            } actions: {
+                Button(NSLocalizedString("chat.index_pending.action", comment: "Build index")) {
+                    Task {
+                        if let meeting { await semanticIndex.index(meeting) } else { await semanticIndex.rebuild() }
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.tint)
+                .disabled(isIndexing)
+            }
+            .accessibilityIdentifier("chat.empty_state")
+        } else {
+            ContentUnavailableView(
+                NSLocalizedString("chat.no_index.title", comment: "Chat no index title"),
+                systemImage: "text.bubble",
+                description: Text(NSLocalizedString("chat.no_index.subtitle", comment: "Chat no index subtitle"))
+            )
+            .accessibilityIdentifier("chat.empty_state")
+        }
     }
 
-    private func infoState(icon: String, title: String, subtitle: String) -> some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon).font(.largeTitle).foregroundStyle(Theme.textTertiary)
-                .accessibilityHidden(true)
-            Text(title).font(.headline).foregroundStyle(Theme.textPrimary)
-            Text(subtitle).font(.subheadline).foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, 32)
-        .accessibilityElement(children: .contain)
+    private var hasTranscript: Bool {
+        if let meeting { return meeting.recordings.contains { $0.transcript != nil } }
+        return (try? modelContext.fetchCount(FetchDescriptor<Transcript>())) ?? 0 > 0
     }
 
     // MARK: - State & actions

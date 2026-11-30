@@ -10,6 +10,7 @@
 import CoreGraphics
 import Foundation
 import PencilKit
+import SwiftUI
 import UIKit
 
 enum PaperCanvasMetrics {
@@ -26,6 +27,9 @@ enum PaperCanvasMetrics {
     static let ruledTopMargin: CGFloat = 128
     /// Warm paper colour behind the ink, on screen and in exported PDFs.
     static let paperBackgroundColor = UIColor(red: 1.0, green: 0.992, blue: 0.969, alpha: 1.0)
+    /// Appearance of the paper itself. Floating chrome drawn on the paper adopts it so
+    /// labels stay legible; change it here when the paper can go dark.
+    static let paperColorScheme: ColorScheme = .light
 
     /// Display zoom scale that fits the logical page width into `viewportWidth`.
     /// Clamped away from zero so transient zero-size layout passes stay safe.

@@ -857,7 +857,7 @@
 "chat.disabled.title" = "語義搜尋已關閉";
 "chat.disabled.subtitle" = "在設定中開啟語義搜尋，即可就會議內容進行聊天。";
 "chat.no_index.title" = "暫時沒有可聊天的內容";
-"chat.no_index.subtitle" = "請先轉寫一次會議，然後就所說內容提問。";
+"chat.no_index.subtitle" = "請先在「錄音」分頁錄音或轉寫這場會議，再就所說內容提問。";
 "chat.ask.title" = "詢問你的會議";
 "chat.retry" = "重試";
 "chat.interrupted" = "已中斷，請再問一次。";
@@ -1178,3 +1178,8 @@
 "coach.transcript.show" = "顯示字幕";
 "coach.panel.swap_side" = "字幕欄換到另一邊";
 "recorder.highlight.marked" = "已標記 %@ 的重點，會後在逐字稿看得到";
+"chat.disabled.action" = "開啟";
+"chat.menu.button" = "聊天選單";
+"chat.index_pending.title" = "索引尚未就緒";
+"chat.index_pending.subtitle" = "逐字稿已備妥，但還沒建立搜尋索引。";
+"chat.index_pending.action" = "建立索引";

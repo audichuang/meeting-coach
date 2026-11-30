@@ -32,9 +32,9 @@ enum Theme {
     static let record = Color(uiColor: .systemRed)
     static let destructive = record
 
-    /// Alias for `record` / `destructive`. Prefer `Theme.tint` for general
-    /// interactive controls and selection; reserve red for recording/danger.
-    static let accent = record
+    /// General interactive accent (selection, links, primary actions). Use
+    /// `Theme.record` / `Theme.destructive` explicitly where red is meant.
+    static let accent = tint
 
     /// Readable semantic status tones in both dark and light appearances
     /// (>= 4.5:1 for small text against `Theme.background` and `Theme.surface`).

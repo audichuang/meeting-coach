@@ -211,7 +211,7 @@ struct MeetingCard: View {
         case .none: return Theme.textSecondary
         case .inProgress, .pending: return Theme.warning
         case .done: return Theme.success
-        case .failed: return Theme.accent
+        case .failed: return Theme.record
         }
     }
 }

@@ -856,8 +856,8 @@
 "chat.stop" = "Detener";
 "chat.disabled.title" = "La búsqueda semántica está desactivada";
 "chat.disabled.subtitle" = "Activa la búsqueda semántica en Ajustes para chatear sobre tus reuniones.";
-"chat.no_index.title" = "Aún no hay nada de qué hablar";
-"chat.no_index.subtitle" = "Transcribe una reunión primero y luego haz preguntas sobre lo que se dijo.";
+"chat.no_index.title" = "Aún no hay nada de qué chatear";
+"chat.no_index.subtitle" = "Graba o transcribe esta reunión desde la pestaña Grabaciones y luego haz preguntas.";
 "chat.ask.title" = "Pregunta a tus reuniones";
 "chat.retry" = "Reintentar";
 "chat.interrupted" = "Interrupted. Please ask again.";
@@ -1178,3 +1178,8 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"chat.disabled.action" = "Activar";
+"chat.menu.button" = "Menú del chat";
+"chat.index_pending.title" = "Índice no listo";
+"chat.index_pending.subtitle" = "La transcripción está lista, pero aún no se ha creado el índice de búsqueda.";
+"chat.index_pending.action" = "Crear índice";

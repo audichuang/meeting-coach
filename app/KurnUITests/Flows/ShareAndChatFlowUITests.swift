@@ -63,7 +63,7 @@ final class ShareAndChatFlowUITests: FlowUITestCase {
 
     // MARK: - Chat
 
-    func testAskWithoutAProviderShowsAnEmptyStateAndDisablesTheComposer() {
+    func testAskWithNothingToChatAboutShowsAnEmptyStateWithoutComposer() {
         let ask = app.buttons["meetings.ask"]
         XCTAssertTrue(ask.waitForExistence(timeout: 10))
         ask.tap()
@@ -74,12 +74,7 @@ final class ShareAndChatFlowUITests: FlowUITestCase {
         let expectation = XCTNSPredicateExpectation(predicate: rendered, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 10), .completed)
 
-        let send = app.buttons["chat.send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5))
-        XCTAssertFalse(send.isEnabled, "Composer must be disabled with nothing to chat about")
-        let input = anyElement("chat.input")
-        if input.exists {
-            XCTAssertFalse(input.isEnabled)
-        }
+        XCTAssertFalse(app.buttons["chat.send"].exists, "No composer over an empty state")
+        XCTAssertFalse(anyElement("chat.input").exists)
     }
 }

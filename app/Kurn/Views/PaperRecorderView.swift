@@ -131,6 +131,7 @@ struct PaperRecorderView: View {
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
+            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -292,7 +293,7 @@ struct PaperRecorderView: View {
             }
             .buttonStyle(.glassProminent)
             .buttonBorderShape(.circle)
-            .tint(Theme.accent)
+            .tint(Theme.record)
             .disabled(vm.state == .idle)
             .accessibilityLabel(NSLocalizedString("recorder.stop", comment: "Stop"))
             .accessibilityIdentifier("recorder.stop")
@@ -320,11 +321,11 @@ struct PaperRecorderView: View {
     private var statusPill: some View {
         HStack(spacing: 6) {
             if vm.state == .recording {
-                PulsingDot(color: Theme.accent)
+                PulsingDot(color: Theme.record)
                     .accessibilityHidden(true)
             } else {
                 Circle()
-                    .fill(vm.state == .paused ? Theme.warning : Theme.accent)
+                    .fill(vm.state == .paused ? Theme.warning : Theme.record)
                     .frame(width: 9, height: 9)
                     .accessibilityHidden(true)
             }

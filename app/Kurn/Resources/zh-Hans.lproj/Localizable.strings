@@ -857,7 +857,7 @@
 "chat.disabled.title" = "语义搜索已关闭";
 "chat.disabled.subtitle" = "在设置中开启语义搜索，即可就会议内容进行聊天。";
 "chat.no_index.title" = "暂时没有可聊天的内容";
-"chat.no_index.subtitle" = "请先转录一次会议，然后就所说内容提问。";
+"chat.no_index.subtitle" = "请先在“录音”标签录音或转写这场会议，再就所说内容提问。";
 "chat.ask.title" = "询问你的会议";
 "chat.retry" = "重试";
 "chat.interrupted" = "Interrupted. Please ask again.";
@@ -1178,3 +1178,8 @@
 "coach.transcript.show" = "显示字幕";
 "coach.panel.swap_side" = "字幕栏换到另一边";
 "recorder.highlight.marked" = "已标记 %@ 的重点，会后在逐字稿中可见";
+"chat.disabled.action" = "开启";
+"chat.menu.button" = "聊天菜单";
+"chat.index_pending.title" = "索引尚未就绪";
+"chat.index_pending.subtitle" = "逐字稿已备妥，但还没建立搜索索引。";
+"chat.index_pending.action" = "建立索引";

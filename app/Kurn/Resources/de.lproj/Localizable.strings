@@ -857,7 +857,7 @@
 "chat.disabled.title" = "Semantische Suche ist aus";
 "chat.disabled.subtitle" = "Aktiviere die semantische Suche in den Einstellungen, um über deine Meetings zu chatten.";
 "chat.no_index.title" = "Noch nichts zum Chatten";
-"chat.no_index.subtitle" = "Transkribiere zuerst ein Meeting und stelle dann Fragen zum Gesagten.";
+"chat.no_index.subtitle" = "Nimm dieses Meeting im Tab „Aufnahmen“ auf oder transkribiere es, und stelle dann Fragen dazu.";
 "chat.ask.title" = "Frag deine Meetings";
 "chat.retry" = "Erneut versuchen";
 "chat.interrupted" = "Interrupted. Please ask again.";
@@ -1178,3 +1178,8 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"chat.disabled.action" = "Aktivieren";
+"chat.menu.button" = "Chat-Menü";
+"chat.index_pending.title" = "Index nicht bereit";
+"chat.index_pending.subtitle" = "Das Transkript ist vorhanden, der Suchindex wurde aber noch nicht erstellt.";
+"chat.index_pending.action" = "Index erstellen";
