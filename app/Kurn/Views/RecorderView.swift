@@ -189,7 +189,7 @@ private struct RecorderContent: View {
     /// recorder header above it.
     private func coachLayout(_ coach: MeetingCoachSession) -> some View {
         GeometryReader { proxy in
-            let panel = MeetingCoachPanel(coach: coach, partialText: vm.livePartialText)
+            let panel = MeetingCoachPanel(coach: coach, partialText: { vm.livePartialText })
             if proxy.size.width > proxy.size.height {
                 HStack(spacing: 24) {
                     VStack(spacing: 0) {

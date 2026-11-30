@@ -39,7 +39,7 @@ struct PaperRecorderView: View {
                     if showsLandscapeSidebar, let coach = vm.coach {
                         MeetingCoachPanel(
                             coach: coach,
-                            partialText: vm.livePartialText,
+                            partialText: { vm.livePartialText },
                             style: .adaptive
                         )
                         .frame(width: PaperCanvasMetrics.coachColumnWidth(forContainerSize: proxy.size))
@@ -67,7 +67,7 @@ struct PaperRecorderView: View {
         if let coach = vm.coach {
             MeetingCoachPortraitDock(
                 coach: coach,
-                partialText: vm.livePartialText,
+                partialText: { vm.livePartialText },
                 isExpanded: $isPortraitCoachExpanded,
                 maxExpandedHeight: containerHeight * 0.44
             )

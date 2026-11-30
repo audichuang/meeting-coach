@@ -111,6 +111,30 @@ struct MeetingCoachCollapsedBarPresentation: Equatable, Sendable {
     }
 }
 
+/// One line of the live transcript, a final segment or an untranscribed gap, in time order.
+enum LiveTranscriptRow: Identifiable {
+    case segment(LiveTranscriptSegment)
+    case gap(LiveTranscriptGap)
+
+    var id: String {
+        switch self {
+        case .segment(let segment): return "s\(segment.start)"
+        case .gap(let gap): return "g\(gap.start)"
+        }
+    }
+
+    var start: TimeInterval {
+        switch self {
+        case .segment(let segment): return segment.start
+        case .gap(let gap): return gap.start
+        }
+    }
+
+    static func merged(segments: [LiveTranscriptSegment], gaps: [LiveTranscriptGap]) -> [LiveTranscriptRow] {
+        (segments.map(Self.segment) + gaps.map(Self.gap)).sorted { $0.start < $1.start }
+    }
+}
+
 /// Pure presentation model for one live transcript row's speaker badge and self-mark menu.
 struct LiveTranscriptSegmentPresentation: Equatable, Sendable {
     let badgeText: String?

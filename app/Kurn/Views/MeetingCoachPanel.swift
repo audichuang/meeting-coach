@@ -24,8 +24,9 @@ enum MeetingCoachPanelStyle {
 
 struct MeetingCoachPanel: View {
     let coach: MeetingCoachSession
-    /// The in-progress (not yet final) text from the live transcriber.
-    let partialText: String
+    /// Reads the in-progress (not yet final) text from the live transcriber. A reader, not a
+    /// value, so the screen hosting the panel does not re-render on every delta.
+    let partialText: () -> String
     var style: MeetingCoachPanelStyle = .dark
     /// Set to `false` when an outer host (like `MeetingCoachPortraitDock`)
     /// attaches the budget alert and wrap-up sheet so they still present while
@@ -38,7 +39,6 @@ struct MeetingCoachPanel: View {
     private var primaryText: Color { style == .dark ? .white : Theme.textPrimary }
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
     private var mutedText: Color { style == .dark ? .white.opacity(0.45) : Theme.textTertiary }
-    private var bodyText: Color { style == .dark ? .white.opacity(0.9) : Theme.textPrimary }
 
     var body: some View {
         let content = VStack(alignment: .leading, spacing: 12) {
@@ -173,45 +173,13 @@ struct MeetingCoachPanel: View {
         .disabled(coach.isWrappingUp || coach.isAIStopped || !coach.transcriptAvailable)
     }
 
-    private enum Row: Identifiable {
-        case segment(LiveTranscriptSegment)
-        case gap(LiveTranscriptGap)
-        var id: String {
-            switch self {
-            case .segment(let s): return "s\(s.start)"
-            case .gap(let g): return "g\(g.start)"
-            }
-        }
-        var start: TimeInterval {
-            switch self {
-            case .segment(let s): return s.start
-            case .gap(let g): return g.start
-            }
-        }
-    }
-
-    private var rows: [Row] {
-        (coach.segments.map(Row.segment) + coach.gaps.map(Row.gap)).sorted { $0.start < $1.start }
-    }
-
     private var transcript: some View {
-        ScrollViewReader { reader in
+        let partialText = partialText()
+        return ScrollViewReader { reader in
             ScrollView {
                 // Not lazy: a LazyVStack left a stale text line on screen after the card above it was swiped away.
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(rows) { row in
-                        switch row {
-                        case .segment(let segment):
-                            segmentRow(segment)
-                        case .gap(let gap):
-                            Label(
-                                String(format: NSLocalizedString("coach.gap", comment: "Untranscribed span"), gap.start.clockDisplay, gap.end.clockDisplay),
-                                systemImage: "wifi.slash"
-                            )
-                            .font(.caption)
-                            .foregroundStyle(Theme.warning)
-                        }
-                    }
+                    LiveTranscriptRows(coach: coach, style: style)
                     if !partialText.isEmpty {
                         Text(ChineseText.traditional(partialText))
                             .font(Theme.subheadline)
@@ -227,6 +195,33 @@ struct MeetingCoachPanel: View {
             }
             .onChange(of: coach.segments.count) { reader.scrollTo("bottom", anchor: .bottom) }
             .onChange(of: partialText) { reader.scrollTo("bottom", anchor: .bottom) }
+        }
+    }
+}
+
+/// The final lines and gaps of the live transcript. Its own view, reading `coach` itself and
+/// taking no partial text or closures, so a transcriber delta re-renders only the partial line
+/// in `MeetingCoachPanel` instead of every row of a two-to-three-hour meeting.
+private struct LiveTranscriptRows: View {
+    let coach: MeetingCoachSession
+    let style: MeetingCoachPanelStyle
+
+    private var mutedText: Color { style == .dark ? .white.opacity(0.45) : Theme.textTertiary }
+    private var bodyText: Color { style == .dark ? .white.opacity(0.9) : Theme.textPrimary }
+
+    var body: some View {
+        ForEach(LiveTranscriptRow.merged(segments: coach.segments, gaps: coach.gaps)) { row in
+            switch row {
+            case .segment(let segment):
+                segmentRow(segment)
+            case .gap(let gap):
+                Label(
+                    String(format: NSLocalizedString("coach.gap", comment: "Untranscribed span"), gap.start.clockDisplay, gap.end.clockDisplay),
+                    systemImage: "wifi.slash"
+                )
+                .font(.caption)
+                .foregroundStyle(Theme.warning)
+            }
         }
     }
 
@@ -296,12 +291,12 @@ struct MeetingCoachPanel: View {
 /// into an opaque drawer on tap without disturbing the paper or recording.
 struct MeetingCoachPortraitDock: View {
     let coach: MeetingCoachSession
-    let partialText: String
+    let partialText: () -> String
     @Binding var isExpanded: Bool
     let maxExpandedHeight: CGFloat
 
     private var bar: MeetingCoachCollapsedBarPresentation {
-        MeetingCoachCollapsedBarPresentation(coach: coach, partialText: partialText)
+        MeetingCoachCollapsedBarPresentation(coach: coach, partialText: partialText())
     }
 
     var body: some View {

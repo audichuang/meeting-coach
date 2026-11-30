@@ -163,6 +163,17 @@ struct MeetingCoachSelfMarkTests {
         }
     }
 
+    @Test func liveTranscriptRowsInterleaveGapsAndSegmentsByStart() {
+        let rows = LiveTranscriptRow.merged(
+            segments: [
+                LiveTranscriptSegment(start: 0, end: 20, text: "a", arrivedAt: 21),
+                LiveTranscriptSegment(start: 60, end: 80, text: "b", arrivedAt: 81)
+            ],
+            gaps: [LiveTranscriptGap(start: 20, end: 60)]
+        )
+        #expect(rows.map(\.id) == ["s0.0", "g20.0", "s60.0"])
+    }
+
     @Test func liveDiarizerSpansStayOnRecordingClockWhenAudioIsDroppedDuringModelLoad() async throws {
         let loadGate = TestGate()
         let stub = ClockStubDiarizerEngine()
