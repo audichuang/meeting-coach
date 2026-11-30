@@ -220,7 +220,10 @@
 "recorder.partial_saved" = "收音失敗後已儲存部分錄音。再次錄音前請檢查可用儲存空間。";
 "recorder.recovery_failed" = "錄音仍不可用。音訊已保留，您可以再次嘗試恢復。";
 "recorder.title" = "新增錄音";
-"recorder.discard" = "放棄錄音";
+"recorder.discard" = "捨棄這段錄音";
+"recorder.discard.confirm.title" = "捨棄這段錄音？";
+"recorder.discard.confirm.message" = "這段錄音和錄音中拍的照片會被刪除，無法復原。";
+"recorder.discard.confirm.action" = "捨棄";
 "recorder.title_field.accessibility_label" = "會議標題";
 "recorder.accessibility.timer_with_highlights" = "%1$@，%2$d 個標記";
 "recorder.add_title" = "新增標題…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "最近拍攝的照片";
 "recorder.photo_exposure" = "曝光";
 "recorder.photo_zoom_format" = "變焦 %@×";
+"recorder.photo_save_failed" = "照片沒有存進會議，請再拍一次";
+"playback.blocked_while_recording" = "錄音中無法播放，結束錄音後再聽";
 "transcript.jump_to_highlight" = "跳轉到標記";
 "transcript.view_photo" = "檢視照片";
 "photo.unavailable" = "照片不可用";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "全房間可收到所有人的聲音；聚焦講者更偏向正前方的人。";
 "micpickup.whole_room" = "全房間";
 "micpickup.focus_speaker" = "聚焦講者";
-"settings.always_use_built_in_mic" = "一律使用 iPhone 麥克風";
-"settings.always_use_built_in_mic_footer" = "一律使用 iPhone 內建麥克風錄音，即使已連線藍芽配件。";
+"settings.always_use_built_in_mic" = "一律使用內建麥克風";
+"settings.always_use_built_in_mic_footer" = "一律使用本裝置內建麥克風錄音，即使已連線藍牙配件。";
 "settings.diagnostics" = "診斷";
 "settings.log_level" = "記錄檔";
 "settings.log_level_footer" = "「關閉」將完全停用記錄檔；「詳盡」會新增對報告問題有用的細節。";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "綠色";
 "paper.canvas.accessibility" = "手寫紙面";
 "paper.title.edit" = "編輯會議標題";
+"paper.title.menu" = "會議選項";
 "paper.notes.section" = "手寫筆記";
 "paper.notes.title" = "手寫筆記";
 "paper.notes.open_hint" = "開啟全頁手寫筆記";

@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "La grabación sigue sin estar disponible. El audio se conservó para que puedas volver a intentar la recuperación.";
 "recorder.title" = "Nueva Grabación";
 "recorder.discard" = "Descartar Grabación";
+"recorder.discard.confirm.title" = "¿Descartar esta grabación?";
+"recorder.discard.confirm.message" = "Esta grabación y las fotos tomadas durante ella se eliminarán y no se podrán recuperar.";
+"recorder.discard.confirm.action" = "Descartar";
 "recorder.title_field.accessibility_label" = "Título de la reunión";
 "recorder.accessibility.timer_with_highlights" = "%1$@, %2$d destacados";
 "recorder.add_title" = "Añadir título…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "Última foto tomada";
 "recorder.photo_exposure" = "Exposición";
 "recorder.photo_zoom_format" = "Zoom %@×";
+"recorder.photo_save_failed" = "No se pudo guardar la foto en la reunión. Vuelve a tomarla.";
+"playback.blocked_while_recording" = "No se puede reproducir durante la grabación. Finaliza la grabación para escuchar.";
 "transcript.jump_to_highlight" = "Ir al destacado";
 "transcript.view_photo" = "Ver foto";
 "photo.unavailable" = "Foto no disponible";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "Toda la sala capta a todos; Enfocar al hablante prioriza a la persona de delante.";
 "micpickup.whole_room" = "Toda la sala";
 "micpickup.focus_speaker" = "Enfocar al hablante";
-"settings.always_use_built_in_mic" = "Usar siempre el micrófono del iPhone";
-"settings.always_use_built_in_mic_footer" = "Siempre graba con el micrófono integrado del iPhone, incluso si hay un accesorio Bluetooth conectado.";
+"settings.always_use_built_in_mic" = "Usar siempre el micrófono integrado";
+"settings.always_use_built_in_mic_footer" = "Siempre graba con el micrófono integrado de este dispositivo, incluso si hay un accesorio Bluetooth conectado.";
 "settings.diagnostics" = "Diagnóstico";
 "settings.log_level" = "Registro";
 "settings.log_level_footer" = "Desactivado inhabilita el registro por completo; Detallado añade información útil para reportar errores.";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "Green";
 "paper.canvas.accessibility" = "Handwriting paper";
 "paper.title.edit" = "Edit meeting title";
+"paper.title.menu" = "Opciones de la reunión";
 "paper.notes.section" = "Handwritten Notes";
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";

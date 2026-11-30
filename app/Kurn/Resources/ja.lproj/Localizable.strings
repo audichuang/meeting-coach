@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "この録音はまだ利用できません。もう一度復元を試せるよう、音声は保持されています。";
 "recorder.title" = "新規録音";
 "recorder.discard" = "録音を破棄";
+"recorder.discard.confirm.title" = "この録音を破棄しますか？";
+"recorder.discard.confirm.message" = "この録音と録音中に撮影した写真は削除され、復元できません。";
+"recorder.discard.confirm.action" = "破棄";
 "recorder.title_field.accessibility_label" = "会議のタイトル";
 "recorder.accessibility.timer_with_highlights" = "%1$@、ハイライト%2$d件";
 "recorder.add_title" = "タイトルを追加…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "最後に撮影した写真";
 "recorder.photo_exposure" = "露出";
 "recorder.photo_zoom_format" = "ズーム %@×";
+"recorder.photo_save_failed" = "写真を会議に保存できませんでした。もう一度撮影してください";
+"playback.blocked_while_recording" = "録音中は再生できません。録音を終了してからお聴きください";
 "transcript.jump_to_highlight" = "ハイライトへ移動";
 "transcript.view_photo" = "写真を表示";
 "photo.unavailable" = "写真を利用できません";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "「部屋全体」は全員の声を収録し、「話者に集中」は正面にいる人の声を優先します。";
 "micpickup.whole_room" = "部屋全体";
 "micpickup.focus_speaker" = "話者に集中";
-"settings.always_use_built_in_mic" = "常にiPhoneのマイクを使用";
-"settings.always_use_built_in_mic_footer" = "Bluetoothアクセサリが接続されていても、常にiPhone内蔵のマイクで録音します。";
+"settings.always_use_built_in_mic" = "常に内蔵マイクを使用";
+"settings.always_use_built_in_mic_footer" = "Bluetoothアクセサリが接続されていても、常にこのデバイスの内蔵マイクで録音します。";
 "settings.diagnostics" = "診断";
 "settings.log_level" = "ログ";
 "settings.log_level_footer" = "「オフ」はログをまったく記録しません。「詳細」は不具合の報告に役立つ情報を追加します。";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "グリーン";
 "paper.canvas.accessibility" = "手書きノート";
 "paper.title.edit" = "会議タイトルを編集";
+"paper.title.menu" = "会議オプション";
 "paper.notes.section" = "手書きノート";
 "paper.notes.title" = "ノート";
 "paper.notes.open_hint" = "手書きノートを全画面で開く";

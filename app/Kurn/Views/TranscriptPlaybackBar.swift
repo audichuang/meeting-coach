@@ -8,6 +8,7 @@ struct TranscriptPlaybackBar: View {
     let player: AudioPlayerService
     let recording: Recording
     let enhancement: PlaybackEnhancementViewModel
+    let onTogglePlay: () -> Void
     let onToggleEnhancement: () -> Void
 
     var body: some View {
@@ -22,7 +23,7 @@ struct TranscriptPlaybackBar: View {
             onSkip: { player.skip(by: $0) },
             onSetRate: { player.setRate($0) },
             onToggleEnhancement: onToggleEnhancement,
-            onTogglePlay: { player.togglePlayPause() },
+            onTogglePlay: onTogglePlay,
             leadingInset: 0
         )
         .padding(.horizontal, 16)

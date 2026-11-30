@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import KurnCore
 import Testing
 @testable import Kurn
 
@@ -72,5 +73,36 @@ struct PlaybackTransportTests {
         #expect(
             PlaybackTransport.skippedPosition(from: 110, by: AudioPlayerService.skipInterval, duration: 120) == 120
         )
+    }
+
+    // MARK: - Recording conflict guard
+
+    @Test func playbackIsAllowedOnlyWhenNoRecordingSessionIsActive() {
+        #expect(PlaybackTransport.blockReason(sessionActive: false, routerHasActiveSession: false) == nil)
+        #expect(PlaybackTransport.blockReason(sessionActive: true, routerHasActiveSession: false) == .recordingInProgress)
+        #expect(PlaybackTransport.blockReason(sessionActive: false, routerHasActiveSession: true) == .recordingInProgress)
+        #expect(PlaybackTransport.blockReason(sessionActive: true, routerHasActiveSession: true) == .recordingInProgress)
+        #expect(!PlaybackBlockReason.recordingInProgress.message.isEmpty)
+    }
+
+    @Test func audioPlayerRefusesToLoadOrPlayWhileRecordingIsActive() async {
+        let player = AudioPlayerService(isRecordingActive: { true })
+
+        do {
+            try await player.load(fileName: "synthetic.m4a")
+            Issue.record("expected load to throw while a recording is active")
+        } catch let error as AppError {
+            guard case .audioError(let message) = error else {
+                Issue.record("expected AppError.audioError, got \(error)")
+                return
+            }
+            #expect(message == PlaybackBlockReason.recordingInProgress.message)
+        } catch {
+            Issue.record("expected AppError.audioError, got \(error)")
+        }
+
+        player.play()
+        #expect(player.loadedFileName == nil)
+        #expect(!player.isPlaying)
     }
 }

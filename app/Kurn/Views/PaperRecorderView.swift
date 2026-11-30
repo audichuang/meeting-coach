@@ -14,6 +14,7 @@ struct PaperRecorderView: View {
     @Bindable var vm: RecorderViewModel
     let session: RecordingSessionController
     @Binding var showingPhotoCapture: Bool
+    let onRequestDiscard: () -> Void
 
     @State private var toolState = PaperToolState()
     @State private var canvasController = PaperCanvasController()
@@ -163,47 +164,71 @@ struct PaperRecorderView: View {
 
     private var titleCapsule: some View {
         HStack(spacing: 8) {
-            Button(role: hasRecordingInProgress ? .destructive : .cancel) {
-                session.discard()
-            } label: {
-                Image(systemName: hasRecordingInProgress ? "trash" : "xmark")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(hasRecordingInProgress ? Theme.accent : Theme.textPrimary)
-                    .accessibilityHidden(true)
-                    .frame(width: 32, height: 32)
-                    .contentShape(Circle())
+            if !hasRecordingInProgress {
+                Button(role: .cancel) {
+                    session.discard()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .accessibilityHidden(true)
+                        .frame(width: 32, height: 32)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(NSLocalizedString("common.cancel", comment: "Cancel"))
+                .accessibilityIdentifier("recorder.discard")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(
-                hasRecordingInProgress
-                    ? NSLocalizedString("recorder.discard", comment: "Discard the in-progress recording")
-                    : NSLocalizedString("common.cancel", comment: "Cancel")
-            )
-            .accessibilityIdentifier("recorder.discard")
 
             statusPill
 
-            Button {
-                showingTitlePopover = true
+            Menu {
+                Button {
+                    showingTitlePopover = true
+                } label: {
+                    Label(NSLocalizedString("paper.title.edit", comment: "Edit meeting title"), systemImage: "pencil")
+                }
+                if hasRecordingInProgress {
+                    Divider()
+                    Button(role: .destructive) {
+                        onRequestDiscard()
+                    } label: {
+                        Label(
+                            NSLocalizedString("recorder.discard", comment: "Discard the in-progress recording"),
+                            systemImage: "trash"
+                        )
+                    }
+                    .accessibilityIdentifier("recorder.discard")
+                }
             } label: {
-                Text(vm.meetingTitle.isEmpty
-                     ? NSLocalizedString("recorder.add_title", comment: "Add title…")
-                     : vm.meetingTitle)
-                    .font(Theme.subheadlineEmphasized)
-                    .foregroundStyle(vm.meetingTitle.isEmpty ? Theme.textSecondary : Theme.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 180, alignment: .leading)
+                HStack(spacing: 4) {
+                    Text(vm.meetingTitle.isEmpty
+                         ? NSLocalizedString("recorder.add_title", comment: "Add title…")
+                         : vm.meetingTitle)
+                        .font(Theme.subheadlineEmphasized)
+                        .foregroundStyle(vm.meetingTitle.isEmpty ? Theme.textSecondary : Theme.textPrimary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 180, alignment: .leading)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .accessibilityHidden(true)
+                }
+                .frame(minHeight: 32)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(NSLocalizedString("paper.title.edit", comment: "Edit meeting title"))
-            .popover(isPresented: $showingTitlePopover) {
-                titleEditorPopover
-            }
+            .accessibilityLabel(NSLocalizedString("paper.title.menu", comment: "Meeting options"))
+            .accessibilityValue(vm.meetingTitle)
+            .accessibilityIdentifier("recorder.title.menu")
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .glassEffect(.regular.interactive(), in: .capsule)
+        .popover(isPresented: $showingTitlePopover) {
+            titleEditorPopover
+        }
     }
 
     private var controlsCapsule: some View {
@@ -307,11 +332,6 @@ struct PaperRecorderView: View {
                 .font(.footnote.monospacedDigit().weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
                 .contentTransition(.numericText())
-            if vm.highlightCount > 0 {
-                Label("\(vm.highlightCount)", systemImage: "bookmark.fill")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(Theme.warning)
-            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("recorder.timer")

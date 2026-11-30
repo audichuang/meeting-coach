@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "L’enregistrement est toujours indisponible. L’audio a été conservé afin de réessayer la récupération.";
 "recorder.title" = "Nouvel Enregistrement";
 "recorder.discard" = "Supprimer l’enregistrement";
+"recorder.discard.confirm.title" = "Supprimer cet enregistrement ?";
+"recorder.discard.confirm.message" = "Cet enregistrement et les photos prises pendant celui-ci seront supprimés définitivement.";
+"recorder.discard.confirm.action" = "Supprimer";
 "recorder.title_field.accessibility_label" = "Titre de la réunion";
 "recorder.accessibility.timer_with_highlights" = "%1$@, %2$d repères";
 "recorder.add_title" = "Ajouter un titre…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "Dernière photo prise";
 "recorder.photo_exposure" = "Exposition";
 "recorder.photo_zoom_format" = "Zoom %@×";
+"recorder.photo_save_failed" = "La photo n’a pas pu être enregistrée dans la réunion. Veuillez reprendre la photo.";
+"playback.blocked_while_recording" = "Lecture impossible pendant l’enregistrement. Terminez l’enregistrement pour écouter.";
 "transcript.jump_to_highlight" = "Aller au marqueur";
 "transcript.view_photo" = "Voir la photo";
 "photo.unavailable" = "Photo indisponible";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "Toute la pièce capte tout le monde ; Focus sur l’intervenant privilégie la personne en face.";
 "micpickup.whole_room" = "Toute la pièce";
 "micpickup.focus_speaker" = "Focus sur l'intervenant";
-"settings.always_use_built_in_mic" = "Toujours utiliser le micro de l'iPhone";
-"settings.always_use_built_in_mic_footer" = "Enregistre toujours avec le micro intégré de l’iPhone, même si un accessoire Bluetooth est connecté.";
+"settings.always_use_built_in_mic" = "Toujours utiliser le micro intégré";
+"settings.always_use_built_in_mic_footer" = "Enregistre toujours avec le micro intégré de cet appareil, même si un accessoire Bluetooth est connecté.";
 "settings.diagnostics" = "Diagnostics";
 "settings.log_level" = "Journalisation";
 "settings.log_level_footer" = "Désactivé coupe entièrement la journalisation ; Détaillé ajoute des informations utiles pour signaler un bug.";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "Green";
 "paper.canvas.accessibility" = "Handwriting paper";
 "paper.title.edit" = "Edit meeting title";
+"paper.title.menu" = "Options de la réunion";
 "paper.notes.section" = "Handwritten Notes";
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";

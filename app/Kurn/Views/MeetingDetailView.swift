@@ -45,7 +45,7 @@ struct MeetingDetailView: View {
     @Environment(WikiCoordinator.self) var wiki
     /// The app-wide recording session "Add segment" starts (or re-opens, when
     /// a recording is already running minimized).
-    @Environment(RecordingSessionController.self) private var recordingSession
+    @Environment(RecordingSessionController.self) var recordingSession
 
     enum Tab: Hashable, CaseIterable {
         case recordings, transcript, summary, chat
@@ -79,6 +79,8 @@ struct MeetingDetailView: View {
     /// would surface on whichever screen happens to observe it next. Not
     /// `private` — the `MeetingDetail*` extensions set it.
     @State var actionError: AppError?
+    /// Transient notice shown when the user attempts playback while recording.
+    @State var playbackBlockedNoticeID: UUID?
     /// The recording whose audio is being fetched from iCloud for playback.
     @State var fetchingAudioFor: UUID?
     @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
@@ -185,6 +187,7 @@ struct MeetingDetailView: View {
         .toolbar { toolbarContent }
         .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
         .onDisappear { player.stop() }
+        .overlay(alignment: .bottom) { playbackBlockedToast }
         .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
         .errorAlert(Binding(get: { enhancement.error }, set: { enhancement.error = $0 }))
         .sheet(isPresented: $showingEdit) {

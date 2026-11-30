@@ -49,6 +49,7 @@ extension MeetingDetailView {
                 player: player,
                 recording: loaded,
                 enhancement: enhancement,
+                onTogglePlay: { togglePlay(loaded) },
                 onToggleEnhancement: { toggleEnhancement(loaded) }
             )
         } else if fetchingAudioFor != nil {

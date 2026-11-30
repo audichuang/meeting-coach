@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "The recording is still unavailable. Its audio was preserved so you can try recovery again.";
 "recorder.title" = "New Recording";
 "recorder.discard" = "Discard Recording";
+"recorder.discard.confirm.title" = "Discard this recording?";
+"recorder.discard.confirm.message" = "This recording and any photos taken during it will be deleted and cannot be recovered.";
+"recorder.discard.confirm.action" = "Discard";
 "recorder.title_field.accessibility_label" = "Meeting title";
 "recorder.accessibility.timer_with_highlights" = "%1$@, %2$d highlights";
 "recorder.add_title" = "Add title…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "Last photo taken";
 "recorder.photo_exposure" = "Exposure";
 "recorder.photo_zoom_format" = "Zoom %@×";
+"recorder.photo_save_failed" = "Photo wasn’t saved to the meeting. Please take it again.";
+"playback.blocked_while_recording" = "Can’t play while recording. Finish recording to listen.";
 "transcript.jump_to_highlight" = "Jump to highlight";
 "transcript.view_photo" = "View photo";
 "photo.unavailable" = "Photo unavailable";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "Whole room captures everyone; Focus on speaker favours who’s in front.";
 "micpickup.whole_room" = "Whole room";
 "micpickup.focus_speaker" = "Focus on speaker";
-"settings.always_use_built_in_mic" = "Always Use iPhone Microphone";
-"settings.always_use_built_in_mic_footer" = "Always records with the iPhone’s built-in mic, even if a Bluetooth accessory is connected.";
+"settings.always_use_built_in_mic" = "Always Use Built-In Microphone";
+"settings.always_use_built_in_mic_footer" = "Always records with this device’s built-in mic, even if a Bluetooth accessory is connected.";
 "settings.diagnostics" = "Diagnostics";
 "settings.log_level" = "Logging";
 "settings.log_level_footer" = "Off disables logging entirely; Verbose adds detail useful for bug reports.";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "Green";
 "paper.canvas.accessibility" = "Handwriting paper";
 "paper.title.edit" = "Edit meeting title";
+"paper.title.menu" = "Meeting options";
 "paper.notes.section" = "Handwritten Notes";
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";

@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "录音仍不可用。音频已保留，您可以再次尝试恢复。";
 "recorder.title" = "新建录音";
 "recorder.discard" = "放弃录音";
+"recorder.discard.confirm.title" = "放弃这段录音？";
+"recorder.discard.confirm.message" = "这段录音和录音中拍摄的照片将被删除，无法恢复。";
+"recorder.discard.confirm.action" = "放弃";
 "recorder.title_field.accessibility_label" = "会议标题";
 "recorder.accessibility.timer_with_highlights" = "%1$@，%2$d 个标记";
 "recorder.add_title" = "添加标题…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "最近拍摄的照片";
 "recorder.photo_exposure" = "曝光";
 "recorder.photo_zoom_format" = "变焦 %@×";
+"recorder.photo_save_failed" = "照片未存入会议，请重新拍摄";
+"playback.blocked_while_recording" = "录音中无法播放，结束录音后再听";
 "transcript.jump_to_highlight" = "跳转到标记";
 "transcript.view_photo" = "查看照片";
 "photo.unavailable" = "照片不可用";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "全房间可采集所有人的声音；聚焦发言人更偏向正前方的人。";
 "micpickup.whole_room" = "全房间";
 "micpickup.focus_speaker" = "聚焦发言人";
-"settings.always_use_built_in_mic" = "始终使用 iPhone 麦克风";
-"settings.always_use_built_in_mic_footer" = "始终使用 iPhone 内置麦克风录制，即使已连接蓝牙配件。";
+"settings.always_use_built_in_mic" = "始终使用内置麦克风";
+"settings.always_use_built_in_mic_footer" = "始终使用本设备内置麦克风录制，即使已连接蓝牙配件。";
 "settings.diagnostics" = "诊断";
 "settings.log_level" = "日志记录";
 "settings.log_level_footer" = "「关闭」将完全禁用日志；「详尽」会添加对报告问题有用的细节。";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "Green";
 "paper.canvas.accessibility" = "Handwriting paper";
 "paper.title.edit" = "Edit meeting title";
+"paper.title.menu" = "会议选项";
 "paper.notes.section" = "Handwritten Notes";
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";
