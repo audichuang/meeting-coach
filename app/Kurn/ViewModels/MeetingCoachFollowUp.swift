@@ -83,7 +83,8 @@ final class MeetingCoachFollowUp {
         resolveSummaryProvider: ProviderFactory.LLMResolver? = nil
     ) {
         for meetingID in summaries.pendingCoachSummaryMeetingIDs {
-            guard let meeting = summaries.existingMeeting(id: meetingID), meeting.hasAnyTranscript else {
+            guard let meeting = summaries.existingMeeting(id: meetingID), meeting.hasAnyTranscript,
+                  summaries.claimCoachSummaryResume(meetingID) else {
                 summaries.forgetPendingCoachSummary(meetingID)
                 continue
             }

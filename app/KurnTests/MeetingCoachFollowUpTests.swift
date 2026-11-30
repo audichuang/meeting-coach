@@ -630,6 +630,36 @@ struct MeetingCoachFollowUpTests {
         await awaitAllSummaries(first)
     }
 
+    @Test func recapKilledOnEveryLaunchStopsBeingRestarted() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))
+        let meeting = Meeting(title: "Killed every time")
+        context.insert(meeting)
+        let recording = Recording(meeting: meeting, fileName: "k.m4a", duration: 60, transcriptionStatus: .done)
+        context.insert(recording)
+        insertTranscript("transcript", on: recording, in: context)
+        try context.save()
+        defaults.set([meeting.id.uuidString], forKey: SummaryViewModel.pendingCoachSummariesKey)
+
+        // Each launch restarts the recap and the process dies again before it ends.
+        let gated = GatedSummaryLLM()
+        var launches: [SummaryViewModel] = []
+        for _ in 0...SummaryViewModel.maxCoachSummaryResumes {
+            let launch = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
+            MeetingCoachFollowUp.resumePendingSummaries(summaries: launch, resolveSummaryProvider: { _, _ in gated })
+            launches.append(launch)
+        }
+
+        #expect(launches.prefix(SummaryViewModel.maxCoachSummaryResumes).allSatisfy { $0.isSummarizing })
+        #expect(launches.last?.isSummarizing == false)
+        #expect(launches.last?.pendingCoachSummaryMeetingIDs.isEmpty == true)
+
+        for launch in launches { launch.cancelSummary() }
+        gated.release()
+        for launch in launches { await awaitAllSummaries(launch) }
+    }
+
     @Test func resumeForgetsRecapsWhoseMeetingIsGone() throws {
         let container = TestModelContainer.make()
         let defaults = try #require(UserDefaults(suiteName: "MeetingCoachFollowUpTests-\(UUID().uuidString)"))

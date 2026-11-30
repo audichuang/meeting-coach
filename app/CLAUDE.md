@@ -1642,8 +1642,9 @@ keyed by `recordingID` (cascade only through `Meeting`), so
   `gpt-6.1-terra` and `SummaryTemplate.meetingCoach` (agreements,
   disagreements, action items, open questions). A recap's meeting id stays in
   `UserDefaults` (`SummaryViewModel.pendingCoachSummariesKey`) from queueing until the
-  run ends, and `AppComposition.environment(for:)` starts any left over again, so a
-  process killed between the formal transcript and its summary still gets one. The live transcript stays in
+  run ends, and `AppComposition.environment(for:)` starts any left over again (at most
+  `maxCoachSummaryResumes` times), so a process killed between the formal transcript
+  and its summary still gets one. The live transcript stays in
   `CoachRecord`. Cloud consent is implied for that run because the coach
   already streamed the audio to OpenAI.
 - Backend (`Providers/CoachBackend.swift`): Release talks only to the
