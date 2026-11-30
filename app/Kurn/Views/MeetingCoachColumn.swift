@@ -26,7 +26,9 @@ struct MeetingCoachColumn: View {
 
     @State private var dragOffset: CGFloat = 0
     @AppStorage(MeetingCoachDisplay.gripHintShownKey) private var gripHintShown = false
-    @State private var showsGripHint = false
+    @State private var gripHintWidth: CGFloat = 0
+    /// Long-press menu. Not `.contextMenu`: its UIKit interaction swallows the grip's drag.
+    @State private var showsGripMenu = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -40,7 +42,7 @@ struct MeetingCoachColumn: View {
                         .frame(width: expandedWidth)
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxHeight: .infinity, alignment: isRail ? .center : .top)
             if onLeading { grip }
         }
         .offset(x: dragOffset)
@@ -57,11 +59,16 @@ struct MeetingCoachColumn: View {
             .frame(width: MeetingCoachLayout.gripWidth, height: 88)
             .contentShape(Rectangle())
             .frame(maxHeight: .infinity)
-            .overlay(alignment: onLeading ? .trailing : .leading) {
-                if showsGripHint { gripHint }
+            .overlay {
+                if !gripHintShown {
+                    // Beside the grip, on the paper side.
+                    let shift = (MeetingCoachLayout.gripWidth + gripHintWidth) / 2
+                    gripHint.offset(x: onLeading ? shift : -shift)
+                }
             }
             .onTapGesture { commit(isRail: !isRail, onLeading: onLeading) }
-            .gesture(
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.5).onEnded { _ in showsGripMenu = true })
+            .highPriorityGesture(
                 DragGesture(minimumDistance: 6, coordinateSpace: .named(coordinateSpace))
                     .onChanged { value in
                         dragOffset = value.translation.width
@@ -80,7 +87,10 @@ struct MeetingCoachColumn: View {
                         commit(isRail: drop.isRail, onLeading: drop.onLeading)
                     }
             )
-            .contextMenu { gripActions }
+            .confirmationDialog(
+                NSLocalizedString("coach.grip.label", comment: "Handle of the coach column"),
+                isPresented: $showsGripMenu
+            ) { gripActions }
             .accessibilityElement()
             .accessibilityLabel(NSLocalizedString("coach.grip.label", comment: "Handle of the coach column"))
             .accessibilityHint(NSLocalizedString("coach.grip.hint", comment: "Drag this to expand or move the coach"))
@@ -89,15 +99,11 @@ struct MeetingCoachColumn: View {
             .accessibilityAction(named: Text(toggleTitle)) { commit(isRail: !isRail, onLeading: onLeading) }
             .accessibilityAction(named: Text(moveTitle)) { commit(isRail: isRail, onLeading: !onLeading) }
             .accessibilityIdentifier("coach.column.grip")
-            .onAppear {
+            // Shown once: gone after a few seconds or the first use of the grip.
+            .task {
                 guard !gripHintShown else { return }
-                gripHintShown = true
-                showsGripHint = true
-            }
-            .task(id: showsGripHint) {
-                guard showsGripHint else { return }
                 try? await Task.sleep(for: .seconds(6))
-                withAnimation { showsGripHint = false }
+                if !Task.isCancelled { withAnimation { gripHintShown = true } }
             }
     }
 
@@ -120,9 +126,8 @@ struct MeetingCoachColumn: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
             .glassEffect(.regular, in: .capsule)
-            .alignmentGuide(onLeading ? .trailing : .leading) { dimensions in
-                onLeading ? dimensions[.leading] - 4 : dimensions[.trailing] + 4
-            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gripHintWidth = $0 }
+            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme)
             .accessibilityHidden(true)
             .transition(.opacity)
     }
@@ -141,7 +146,7 @@ struct MeetingCoachColumn: View {
 
     private func commit(isRail newRail: Bool, onLeading newLeading: Bool) {
         showsDropZone = false
-        showsGripHint = false
+        gripHintShown = true
         withAnimation(.spring(duration: 0.35)) {
             dragOffset = 0
             isRail = newRail
@@ -161,8 +166,10 @@ private struct MeetingCoachRail: View {
     /// The card the user last opened; a different current card shows the badge.
     @State private var seenCardID: UUID?
 
+    /// No badge for a card left over after the AI stopped; the status text explains instead.
     private var hasUnseenCard: Bool {
         coach.currentCardID != nil && coach.currentCardID != seenCardID
+            && !MeetingCoachStatusPresentation(coach: coach).prioritizesStatus
     }
 
     var body: some View {
@@ -263,7 +270,6 @@ private struct MeetingCoachRail: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(caption)
         .accessibilityIdentifier(identifier)
     }

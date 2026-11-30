@@ -40,7 +40,10 @@ final class MeetingCoachSelfMarkUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         // Skip the first-launch Sign in with Apple screen.
         app.launchArguments += ["-settings.coachSignInPromptShown", "YES"]
+        // The live transcript shows in the expanded column; fresh installs start with the rail.
+        app.launchArguments += ["-coach.columnRail", "NO", "-coach.gripHintShown", "YES"]
         app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft   // a rotation requested before launch does not always stick
 
         let recordButton = app.buttons["meetings.record"].firstMatch
         XCTAssertTrue(recordButton.waitForExistence(timeout: 15), "Record button should be reachable")

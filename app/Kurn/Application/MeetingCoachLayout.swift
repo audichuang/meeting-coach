@@ -72,6 +72,12 @@ enum MeetingCoachDisplay {
     static let columnRailKey = "coach.columnRail"
     static let gripHintShownKey = "coach.gripHintShown"
 
+    static func reset(_ defaults: UserDefaults) {
+        for key in [transcriptHiddenKey, panelOnLeadingKey, columnRailKey, gripHintShownKey] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     /// Carries the old hide-transcript choice over to the column (hidden → rail,
     /// shown → expanded); a fresh install starts with the rail.
     static func migrate(_ defaults: UserDefaults) {

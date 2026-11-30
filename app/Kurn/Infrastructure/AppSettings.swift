@@ -737,6 +737,12 @@ final class AppSettings {
         coachAppleUserID = defaults.string(forKey: Keys.coachAppleUserID) ?? ""
         coachAccountLabel = defaults.string(forKey: Keys.coachAccountLabel) ?? ""
         coachSignInPromptShown = defaults.bool(forKey: Keys.coachSignInPromptShown)
+        #if DEBUG
+        // UI tests start from a fresh install's coach layout; launch arguments would pin it instead.
+        if ProcessInfo.processInfo.environment["KURN_DEBUG_RESET_COACH_LAYOUT"] == "1" {
+            MeetingCoachDisplay.reset(defaults)
+        }
+        #endif
         MeetingCoachDisplay.migrate(defaults)
         speakerModelPromptDismissed = defaults.bool(forKey: Keys.speakerModelPromptDismissed)
         coachSignOutPending = defaults.bool(forKey: Keys.coachSignOutPending)
