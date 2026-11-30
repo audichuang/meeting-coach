@@ -1249,5 +1249,7 @@
 "player.enhancement.processing" = "处理中 %d%%";
 "player.enhancement.on" = "增强";
 "player.enhancement.failed" = "失败";
+"player.enhancement.swap_failed" = "语音增强切换失败，仍在播放原声";
+"player.prepare_failed" = "无法准备这段音频进行播放";
 "player.enhancement.original" = "原声";
 "player.enhancement.footnote" = "语音增强的开关会被记住，之后播放的录音也会使用。";

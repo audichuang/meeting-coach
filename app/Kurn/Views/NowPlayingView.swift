@@ -13,6 +13,7 @@ import SwiftUI
 
 struct NowPlayingView: View {
     let context: NowPlayingContext
+    var zoomNamespace: Namespace.ID?
 
     @Environment(\.dismiss) private var dismiss
     /// The playing segment's index. Updated by `ActiveSegmentTracker` only when
@@ -45,15 +46,22 @@ struct NowPlayingView: View {
                 }
             }
         }
-        .background(Theme.background.ignoresSafeArea())
         .background(ActiveSegmentTracker(player: context.player, timeline: context.timeline, activeIndex: $activeIndex))
         // iPad: a page-sized sheet (detents only apply in compact width).
         .presentationSizing(.page)
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        .modifier(ZoomDestination(namespace: zoomNamespace))
     }
 
     private var header: some View {
+        VStack(spacing: 8) {
+            EnhancementSwapNotice(context: context)
+            titleRow
+        }
+    }
+
+    private var titleRow: some View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(context.meetingTitle)
@@ -145,6 +153,18 @@ struct NowPlayingView: View {
             withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(id, anchor: anchor) }
         } else {
             proxy.scrollTo(id, anchor: anchor)
+        }
+    }
+}
+
+private struct ZoomDestination: ViewModifier {
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.navigationTransition(.zoom(sourceID: PlayerZoom.sourceID, in: namespace))
+        } else {
+            content
         }
     }
 }

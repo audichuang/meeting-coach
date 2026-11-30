@@ -49,7 +49,7 @@ extension MeetingDetailView {
     var miniPlayer: some View {
         if !recordingSession.isActive {
             if let context = nowPlayingContext {
-                MiniPlayerBar(context: context) { showingNowPlaying = true }
+                MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, zoomNamespace: playerZoom)
             } else if fetchingAudioFor != nil {
                 MiniPlayerNotice(
                     isLoading: true,
@@ -67,24 +67,10 @@ extension MeetingDetailView {
         }
     }
 
-    /// Full-width fade behind the mini player, so content scrolling under it
-    /// fades out instead of showing through around and below the capsule.
-    var miniPlayerFade: some View {
-        LinearGradient(
-            stops: [.init(color: Theme.background.opacity(0), location: 0),
-                    .init(color: Theme.background.opacity(0.9), location: 0.45),
-                    .init(color: Theme.background, location: 1)],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea(edges: .bottom)
-        .allowsHitTesting(false)
-    }
-
     @ViewBuilder
     var nowPlayingSheet: some View {
         if let context = nowPlayingContext {
-            NowPlayingView(context: context)
+            NowPlayingView(context: context, zoomNamespace: playerZoom)
         } else {
             // The recording was unloaded (deleted, or the detail stopped it).
             Color.clear.onAppear { showingNowPlaying = false }

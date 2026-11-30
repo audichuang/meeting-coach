@@ -145,6 +145,7 @@ struct PaperNoteEditorView: View {
     @State private var error: AppError?
     @State private var playbackBlockedNoticeID: UUID?
     @State private var showingNowPlaying = false
+    @Namespace private var playerZoom
 
     private var recording: Recording? {
         guard let id = note?.recordingID else { return nil }
@@ -198,7 +199,7 @@ struct PaperNoteEditorView: View {
         .onDisappear { session?.finishInBackground() }
         .sheet(item: $shareItem) { item in ActivityView(items: item.urls) }
         .sheet(isPresented: $showingNowPlaying) {
-            if let context = playback() { NowPlayingView(context: context) }
+            if let context = playback() { NowPlayingView(context: context, zoomNamespace: playerZoom) }
         }
         .errorAlert($error)
     }
@@ -246,7 +247,7 @@ struct PaperNoteEditorView: View {
                 }
                 .accessibilityIdentifier("paper.editor.playback.blocked_notice")
         } else if recordingSession?.isActive != true, let context = playback() {
-            MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play")
+            MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play", zoomNamespace: playerZoom)
                 // The page is always light paper; dark-scheme glass text would vanish on it.
                 .environment(\.colorScheme, .light)
         } else if canSeek {

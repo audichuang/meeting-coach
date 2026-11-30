@@ -1249,5 +1249,7 @@
 "player.enhancement.processing" = "Processando %d%%";
 "player.enhancement.on" = "Realçado";
 "player.enhancement.failed" = "Falhou";
+"player.enhancement.swap_failed" = "Não foi possível alternar o aprimoramento de voz. Continua tocando o áudio anterior.";
+"player.prepare_failed" = "Não foi possível preparar este áudio para reprodução.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "O realce de voz é lembrado e vale para as próximas gravações.";

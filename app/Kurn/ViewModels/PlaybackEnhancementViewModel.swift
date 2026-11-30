@@ -32,6 +32,9 @@ final class PlaybackEnhancementViewModel {
     /// Recordings whose last render failed, so the player can say so in its
     /// enhancement control instead of only in a one-off alert.
     private(set) var failedIDs: Set<UUID> = []
+    /// Recordings whose switch to the other variant failed while the old player kept
+    /// playing; the player says so until the user dismisses it.
+    private(set) var swapFailedIDs: Set<UUID> = []
     var error: AppError?
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -52,6 +55,14 @@ final class PlaybackEnhancementViewModel {
 
     func hasFailed(_ recording: Recording) -> Bool {
         failedIDs.contains(recording.id)
+    }
+
+    func hasSwapFailed(_ recording: Recording) -> Bool {
+        swapFailedIDs.contains(recording.id)
+    }
+
+    func setSwapFailed(_ failed: Bool, for recording: Recording) {
+        if failed { swapFailedIDs.insert(recording.id) } else { swapFailedIDs.remove(recording.id) }
     }
 
     func isEnhancing(_ recording: Recording) -> Bool {

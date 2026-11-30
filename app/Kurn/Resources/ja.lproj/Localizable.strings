@@ -1249,5 +1249,7 @@
 "player.enhancement.processing" = "処理中 %d%%";
 "player.enhancement.on" = "強調";
 "player.enhancement.failed" = "失敗";
+"player.enhancement.swap_failed" = "音声強調の切り替えに失敗しました。元の音声を再生中です。";
+"player.prepare_failed" = "この音声を再生用に準備できませんでした。";
 "player.enhancement.original" = "オリジナル";
 "player.enhancement.footnote" = "音声強調の設定は記憶され、次に再生する録音にも適用されます。";

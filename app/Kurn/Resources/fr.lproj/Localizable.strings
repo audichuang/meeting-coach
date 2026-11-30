@@ -1249,5 +1249,7 @@
 "player.enhancement.processing" = "Traitement %d %%";
 "player.enhancement.on" = "Améliorée";
 "player.enhancement.failed" = "Échec";
+"player.enhancement.swap_failed" = "Impossible de changer l’amélioration vocale. La lecture continue avec l’audio précédent.";
+"player.prepare_failed" = "Impossible de préparer cet audio pour la lecture.";
 "player.enhancement.original" = "Originale";
 "player.enhancement.footnote" = "L’amélioration de la voix est mémorisée et s’applique aux prochains enregistrements.";

@@ -1249,5 +1249,7 @@
 "player.enhancement.processing" = "Wird verarbeitet %d %%";
 "player.enhancement.on" = "Verbessert";
 "player.enhancement.failed" = "Fehlgeschlagen";
+"player.enhancement.swap_failed" = "Umschalten der Sprachverbesserung fehlgeschlagen. Das bisherige Audio läuft weiter.";
+"player.prepare_failed" = "Diese Audiodatei konnte nicht für die Wiedergabe vorbereitet werden.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Die Sprachverbesserung wird gespeichert und gilt auch für die nächsten Aufnahmen.";
