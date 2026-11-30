@@ -779,9 +779,10 @@ extension AudioRecorderService {
     func handleCaptureEvent(_ event: AudioCaptureEvent) {
         switch event {
         case .interruptionBegan:
+            // A resume still waiting on reactivation means we were recording before this one too.
+            wasRecordingBeforeInterruption = state == .recording || interruptionResumeTask != nil
             interruptionResumeTask?.cancel()
             interruptionResumeTask = nil
-            wasRecordingBeforeInterruption = (state == .recording)
             if state == .recording { pause(reason: .audioInterruption) }
         case .interruptionEnded(let shouldResume):
             let wasRecording = wasRecordingBeforeInterruption
@@ -807,6 +808,8 @@ extension AudioRecorderService {
     /// Restart the engine only once the session is active again; a failed
     /// reactivation stays paused and is reported like any failed auto-resume.
     private func resumeAfterInterruption() async {
+        // A cancelled task has already been replaced or cleared by whoever cancelled it.
+        defer { if !Task.isCancelled { interruptionResumeTask = nil } }
         let activated = await engine.activateSessionForResume()
         // Whatever happened meanwhile (a new interruption, the user resuming,
         // pausing or stopping) owns the recording now.

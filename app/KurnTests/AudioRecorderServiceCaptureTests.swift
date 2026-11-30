@@ -303,6 +303,28 @@ struct AudioRecorderServiceCaptureTests {
         #expect(harness.recorder.lastResumeOutcome == .autoResumed)
     }
 
+    @Test func aSecondInterruptionDuringReactivationStillResumesWhenItEnds() async throws {
+        let harness = Harness()
+        defer { harness.cleanUp() }
+        try await harness.start()
+        harness.recorder.handleCaptureEvent(.interruptionBegan)
+        harness.engine.stopBehindTheRecordersBack()
+        harness.engine.holdActivation()
+        harness.recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        let superseded = harness.recorder.interruptionResumeTask
+
+        harness.recorder.handleCaptureEvent(.interruptionBegan)
+        harness.engine.releaseActivation()
+        await superseded?.value
+        #expect(harness.recorder.state == .paused)
+
+        harness.recorder.handleCaptureEvent(.interruptionEnded(shouldResume: true))
+        await harness.recorder.interruptionResumeTask?.value
+
+        #expect(harness.recorder.state == .recording)
+        #expect(harness.recorder.interruptionResumeTask == nil)
+    }
+
     @Test func failedReactivationAfterAnInterruptionStaysPausedAndReportsIt() async throws {
         let harness = Harness()
         defer { harness.cleanUp() }
