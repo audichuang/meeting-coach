@@ -141,7 +141,10 @@ final class RecorderViewModel {
                 state: state,
                 elapsed: elapsed,
                 highlightCount: self.recorder.highlights.count,
-                pauseReason: self.recorder.pauseReason
+                pauseReason: self.recorder.pauseReason,
+                isInBackground: self.isInBackground(),
+                notificationWillDeliver: self.notifyOnRecordingInterruption
+                    && self.notificationCoordinator.lastKnownAuthorization == .authorized
             )
             self.pushWatchState(state: state, elapsed: elapsed)
             self.syncInterruptionNotification()
@@ -623,6 +626,7 @@ final class RecorderViewModel {
     }
 
     func handleSceneDidBecomeActive() {
+        Task { await notificationCoordinator.refreshAuthorization() }
         syncInterruptionNotification(isInBackground: false)
     }
 

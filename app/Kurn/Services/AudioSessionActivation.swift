@@ -5,8 +5,8 @@
 //  The one call `AVAudioSession` itself documents as synchronous and
 //  blocking: `setActive(_:options:)`. iOS 27 added a completion-handler async
 //  variant (`activate(options:completionHandler:)`), but the app's floor is
-//  iOS 26.0 and the project does not branch on `#available` for a pre-26
-//  fallback, so that API is out of reach.
+//  iOS 26.0 and this call site does not branch on `#available(iOS 27, *)`
+//  to adopt it, so the 26.0-compatible approach below serves every OS version.
 //
 //  The fix available at 26.0 is the one `AudioRecorderService.setUpEngine`
 //  already relies on for the rest of session setup: a plain function with no

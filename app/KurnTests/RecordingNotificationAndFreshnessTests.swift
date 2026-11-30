@@ -198,12 +198,34 @@ struct RecordingNotificationAndFreshnessTests {
             .audioInterruption, .routeChanged, .captureStalled, .sinkFailure, .engineRecoveryFailed, .engineRestartFailed
         ]
         for reason in involuntary {
-            #expect(LockScreenRecordingController.shouldAlert(state: .paused, pauseReason: reason), "\(reason.rawValue)")
+            #expect(alert(.paused, reason), "\(reason.rawValue)")
         }
-        #expect(!LockScreenRecordingController.shouldAlert(state: .paused, pauseReason: .userToggle))
-        #expect(!LockScreenRecordingController.shouldAlert(state: .paused, pauseReason: nil))
-        #expect(!LockScreenRecordingController.shouldAlert(state: .recording, pauseReason: nil))
-        #expect(!LockScreenRecordingController.shouldAlert(state: .idle, pauseReason: .audioInterruption))
+        #expect(!alert(.paused, .userToggle))
+        #expect(!alert(.paused, nil))
+        #expect(!alert(.recording, nil))
+        #expect(!alert(.idle, .audioInterruption))
+    }
+
+    @Test func liveActivityAlertIsOnlyTheFallbackForTheLocalNotificationAndNeverInForeground() {
+        // Notification will be delivered: no second sound.
+        #expect(!alert(.paused, .audioInterruption, notificationWillDeliver: true))
+        // Foreground: never alert, even without a notification.
+        #expect(!alert(.paused, .audioInterruption, isInBackground: false))
+        #expect(!alert(.paused, .audioInterruption, isInBackground: false, notificationWillDeliver: true))
+    }
+
+    private func alert(
+        _ state: AudioRecorderService.State,
+        _ reason: AudioRecorderPauseReason?,
+        isInBackground: Bool = true,
+        notificationWillDeliver: Bool = false
+    ) -> Bool {
+        LockScreenRecordingController.shouldAlert(
+            state: state,
+            pauseReason: reason,
+            isInBackground: isInBackground,
+            notificationWillDeliver: notificationWillDeliver
+        )
     }
 
     @Test func failedResumeAfterUserPauseNotifiesInBackgroundAndReturningToForegroundRemovesIt() {

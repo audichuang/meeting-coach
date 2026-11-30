@@ -103,6 +103,9 @@ final class RecordingNotificationCoordinator {
     private let delivery: any RecordingNotificationDelivering
     private var hasRequestedPermission = false
     private var syncGeneration = 0
+    /// Last authorization seen; the Live Activity update path is synchronous, so it reads this
+    /// instead of awaiting. Unknown counts as not authorized (the activity then alerts).
+    private(set) var lastKnownAuthorization: RecordingNotificationAuthorization = .denied
 
     init(delivery: any RecordingNotificationDelivering = UserNotificationRecordingDelivery()) {
         self.delivery = delivery
@@ -113,11 +116,17 @@ final class RecordingNotificationCoordinator {
     func requestPermissionIfNeeded(isEnabled: Bool) {
         guard isEnabled, !hasRequestedPermission else { return }
         hasRequestedPermission = true
-        let delivery = self.delivery
-        Task {
-            guard await delivery.authorizationStatus() == .notDetermined else { return }
-            _ = await delivery.requestAuthorization()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if await self.delivery.authorizationStatus() == .notDetermined {
+                _ = await self.delivery.requestAuthorization()
+            }
+            await self.refreshAuthorization()
         }
+    }
+
+    func refreshAuthorization() async {
+        lastKnownAuthorization = await delivery.authorizationStatus()
     }
 
     /// Evaluates the notification policy for the latest recorder state and
@@ -141,6 +150,7 @@ final class RecordingNotificationCoordinator {
         let authorization: RecordingNotificationAuthorization
         if snapshot.state == .paused, snapshot.isInBackground, snapshot.isEnabledInSettings {
             authorization = await delivery.authorizationStatus()
+            lastKnownAuthorization = authorization
         } else {
             authorization = .denied
         }

@@ -104,19 +104,33 @@ final class LockScreenRecordingController {
         state: AudioRecorderService.State,
         elapsed: TimeInterval,
         highlightCount: Int,
-        pauseReason: AudioRecorderPauseReason? = nil
+        pauseReason: AudioRecorderPauseReason? = nil,
+        isInBackground: Bool = false,
+        notificationWillDeliver: Bool = true
     ) {
         guard isActive else { return }
         let staleDate = RecordingSurfacePayloads.activityStaleDate(for: state)
-        let alert = Self.shouldAlert(state: state, pauseReason: pauseReason) ? Self.interruptionAlert : nil
+        let alert = Self.shouldAlert(
+            state: state,
+            pauseReason: pauseReason,
+            isInBackground: isInBackground,
+            notificationWillDeliver: notificationWillDeliver
+        ) ? Self.interruptionAlert : nil
         pushUpdate(state: state, elapsed: elapsed, highlightCount: highlightCount, staleDate: staleDate, alert: alert)
     }
 
     /// An involuntary pause re-presents the activity as a banner on devices
     /// without a Dynamic Island (iPad), where it is otherwise only on the Lock
-    /// Screen; the user's own pause stays quiet.
-    nonisolated static func shouldAlert(state: AudioRecorderService.State, pauseReason: AudioRecorderPauseReason?) -> Bool {
-        state == .paused && pauseReason?.isInvoluntary == true
+    /// Screen; the user's own pause stays quiet. It alerts only as the fallback
+    /// for the local interruption notification (never both sounds) and never
+    /// while the app is on screen.
+    nonisolated static func shouldAlert(
+        state: AudioRecorderService.State,
+        pauseReason: AudioRecorderPauseReason?,
+        isInBackground: Bool,
+        notificationWillDeliver: Bool
+    ) -> Bool {
+        state == .paused && pauseReason?.isInvoluntary == true && isInBackground && !notificationWillDeliver
     }
 
     // No meeting title: the banner can show on a locked or shared screen.
