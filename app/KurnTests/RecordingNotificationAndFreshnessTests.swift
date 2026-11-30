@@ -57,6 +57,8 @@ struct RecordingNotificationAndFreshnessTests {
             self.grantOnRequest = grantOnRequest
         }
 
+        func setStatus(_ new: RecordingNotificationAuthorization) { lock.withLock { status = new } }
+
         func holdNextStatusCheck() { lock.withLock { holdAuthorizationStatus = true } }
 
         func releaseStatusCheck() {
@@ -239,6 +241,53 @@ struct RecordingNotificationAndFreshnessTests {
             let rec = await liveActivityAlerts(status: status, state: .recording, reason: nil)
             #expect(rec.alerts == 0 && rec.posts == 0)
         }
+    }
+
+    private static let pausedInBackground = RecordingNotificationSnapshot(
+        state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true
+    )
+
+    @Test func rapidSecondInterruptionStillAlertsWhenResumeSnapshotWasSuperseded() async {
+        let spy = SpyNotificationDelivery(status: .denied)
+        let coordinator = RecordingNotificationCoordinator(delivery: spy)
+        var alerts = 0
+        let alert: @MainActor () -> Void = { alerts += 1 }
+        let paused = Self.pausedInBackground
+        var recording = paused
+        recording.state = .recording
+        recording.pauseReason = nil
+
+        await coordinator.syncNow(paused, alertLiveActivity: alert)
+        #expect(alerts == 1)
+
+        // Resume and the next interruption land before the resume task ever runs.
+        coordinator.sync(recording, alertLiveActivity: alert)
+        coordinator.sync(paused, alertLiveActivity: alert)
+        for _ in 0..<50 { await Task.yield() }
+
+        #expect(alerts == 2)
+    }
+
+    @Test func authorizationChangingMidPauseNeverAlertsOnBothChannels() async {
+        let spy = SpyNotificationDelivery(status: .denied)
+        let coordinator = RecordingNotificationCoordinator(delivery: spy)
+        var alerts = 0
+        let alert: @MainActor () -> Void = { alerts += 1 }
+
+        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
+        spy.setStatus(.authorized)
+        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
+        #expect(alerts == 1 && spy.snapshotPosted.isEmpty)
+
+        // Next interruption: posted by notification, then authorization revoked mid-pause.
+        var recording = Self.pausedInBackground
+        recording.state = .recording
+        recording.pauseReason = nil
+        await coordinator.syncNow(recording, alertLiveActivity: alert)
+        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
+        spy.setStatus(.denied)
+        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
+        #expect(spy.snapshotPosted.count == 1 && alerts == 1)
     }
 
     @Test func liveActivityAlertFiresOncePerInterruption() {

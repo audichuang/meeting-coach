@@ -42,12 +42,27 @@ struct RecordingNotificationPolicy: Sendable {
     static let notificationIdentifier = "recording.interrupted"
 
     private(set) var hasActiveNotification = false
-    private var hasAlertedLiveActivity = false
+
+    private enum AlertChannel { case liveActivity, notification }
+
+    /// Identity of the current interruption; bumped on each transition into an interruption.
+    private var interruptionID = 0
+    private var wasInterrupted = false
+    /// The one alert (if any) already given for `interruptionID`, shared by both channels.
+    private var alert: (interruption: Int, channel: AlertChannel)?
 
     private static func isInterruption(_ snapshot: RecordingNotificationSnapshot) -> Bool {
         guard snapshot.state == .paused else { return false }
         if snapshot.lastResumeOutcome?.didFail == true { return true }
         return snapshot.pauseReason?.isInvoluntary == true
+    }
+
+    /// Must run synchronously when the recorder state changes (not after an async hop) so a
+    /// snapshot that is later superseded still counts toward interruption identity. Idempotent.
+    mutating func observe(_ snapshot: RecordingNotificationSnapshot) {
+        let interrupted = Self.isInterruption(snapshot)
+        if interrupted && !wasInterrupted { interruptionID += 1 }
+        wasInterrupted = interrupted
     }
 
     /// The single choice between the two channels: the Live Activity banner is only the
@@ -56,13 +71,10 @@ struct RecordingNotificationPolicy: Sendable {
         _ snapshot: RecordingNotificationSnapshot,
         authorization: RecordingNotificationAuthorization
     ) -> Bool {
-        guard Self.isInterruption(snapshot) else {
-            hasAlertedLiveActivity = false
-            return false
-        }
-        guard snapshot.isEnabledInSettings, snapshot.isInBackground, authorization != .authorized,
-              !hasAlertedLiveActivity else { return false }
-        hasAlertedLiveActivity = true
+        observe(snapshot)
+        guard Self.isInterruption(snapshot), snapshot.isEnabledInSettings, snapshot.isInBackground,
+              authorization != .authorized, alert?.interruption != interruptionID else { return false }
+        alert = (interruptionID, .liveActivity)
         return true
     }
 
@@ -70,6 +82,7 @@ struct RecordingNotificationPolicy: Sendable {
         _ snapshot: RecordingNotificationSnapshot,
         authorization: RecordingNotificationAuthorization
     ) -> RecordingNotificationAction {
+        observe(snapshot)
         switch snapshot.state {
         case .idle, .recording:
             guard hasActiveNotification else { return .none }
@@ -89,8 +102,11 @@ struct RecordingNotificationPolicy: Sendable {
                 return .none
             }
             guard !hasActiveNotification else { return .none }
+            // The other channel already alerted for this interruption.
+            if let alert, alert.interruption == interruptionID, alert.channel != .notification { return .none }
 
             hasActiveNotification = true
+            alert = (interruptionID, .notification)
             return .post(RecordingNotificationContent(
                 identifier: Self.notificationIdentifier,
                 body: NSLocalizedString(
@@ -140,6 +156,7 @@ final class RecordingNotificationCoordinator {
     func sync(_ snapshot: RecordingNotificationSnapshot, alertLiveActivity: (@MainActor () -> Void)? = nil) {
         syncGeneration += 1
         let generation = syncGeneration
+        policy.observe(snapshot)
         Task { @MainActor [weak self] in
             guard let self else { return }
             await self.syncNow(snapshot, generation: generation, alertLiveActivity: alertLiveActivity)
@@ -149,6 +166,7 @@ final class RecordingNotificationCoordinator {
     /// Async entry point for deterministic tests.
     func syncNow(_ snapshot: RecordingNotificationSnapshot, alertLiveActivity: (@MainActor () -> Void)? = nil) async {
         syncGeneration += 1
+        policy.observe(snapshot)
         await syncNow(snapshot, generation: syncGeneration, alertLiveActivity: alertLiveActivity)
     }
 
