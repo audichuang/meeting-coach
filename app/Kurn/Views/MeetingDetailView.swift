@@ -83,6 +83,10 @@ struct MeetingDetailView: View {
     @State var playbackBlockedNoticeID: UUID?
     /// The recording whose audio is being fetched from iCloud for playback.
     @State var fetchingAudioFor: UUID?
+    /// A recording that failed to load for playback, shown in the mini player.
+    @State var playbackFailure: PlaybackFailure?
+    /// The "Now Playing" sheet the mini player opens.
+    @State var showingNowPlaying = false
     @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
     /// The first transcription failure among this meeting's own recordings
     /// (H9 PR 21) — `transcription` is one app-wide shared instance, so this screen
@@ -183,6 +187,8 @@ struct MeetingDetailView: View {
             Divider().overlay(Theme.separator)
             tabContent.readingColumn()
         }
+        // Every section but Chat, which stacks the player above its composer.
+        .safeAreaBar(edge: .bottom) { if tab != .chat { miniPlayer } }
         // The Chat tab sits on the system background so the keyboard blends
         // with it (see `MeetingChatView`); the header follows so the two
         // don't meet in a visible seam at the divider.
@@ -192,6 +198,8 @@ struct MeetingDetailView: View {
         .toolbar { toolbarContent }
         .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
         .onDisappear { player.stop() }
+        .sheet(isPresented: $showingNowPlaying) { nowPlayingSheet }
+        .onChange(of: recordingSession.isActive) { if $1 { showingNowPlaying = false } }
         .overlay(alignment: .bottom) { playbackBlockedToast }
         .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
         .errorAlert(Binding(get: { enhancement.error }, set: { enhancement.error = $0 }))
@@ -208,9 +216,7 @@ struct MeetingDetailView: View {
             PhotoViewerView(photo: photo, onDelete: { deletePhoto(photo) })
         }
         .sheet(item: $presentedPaperNote) { sheet in
-            PaperNoteEditorView(note: sheet.note, meeting: meeting, player: player) { recording, time in
-                seek(recording, to: time)
-            }
+            PaperNoteEditorView(note: sheet.note, meeting: meeting, playback: { nowPlayingContext }, onSeek: { seek($0, to: $1) })
         }
         .fileImporter(
             isPresented: $attachments.isShowingImporter,
@@ -370,7 +376,6 @@ struct MeetingDetailView: View {
                 ScrollView {
                     transcriptTab.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
                 }
-                .safeAreaInset(edge: .bottom) { transcriptPlaybackBar }
                 // `task`, not `onChange`: a jump from the Chat tab sets the target in the same
                 // update that creates this view, which `onChange` would never see.
                 .task(id: transcriptScrollTarget) {
@@ -408,7 +413,7 @@ struct MeetingDetailView: View {
                 selectedSummaryID = meeting.latestSummary?.id
             }
         case .chat:
-            MeetingChatView(meeting: meeting, onJump: jumpToCitation, onJumpToTime: jumpToTime)
+            MeetingChatView(meeting: meeting, onJump: jumpToCitation, onJumpToTime: jumpToTime, playerAccessory: AnyView(miniPlayer))
         }
     }
 
@@ -436,7 +441,6 @@ struct MeetingDetailView: View {
                         pendingRetranscribe: $pendingRetranscribe,
                         isAwaitingAudio: isAwaitingAudio(recording),
                         onTogglePlay: { togglePlay(recording) },
-                        onToggleEnhancement: { toggleEnhancement(recording) },
                         onCancelTranscription: { cancelTranscription(recording) },
                         onStopTranscription: { stopTranscription(recording) },
                         onStartTranscription: { startTranscription(recording) },

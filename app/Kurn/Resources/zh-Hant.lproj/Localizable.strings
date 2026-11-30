@@ -1221,3 +1221,18 @@
 "materials.paper" = "手寫";
 "detail.add_recording" = "新增錄音";
 "detail.recording_actions" = "更多操作";
+
+/* Mini player and Now Playing */
+"player.open_hint" = "打開「正在播放」";
+"player.retry" = "重試";
+"player.dismiss" = "關閉";
+"player.close" = "收起播放器";
+"player.no_transcript" = "這段錄音還沒有逐字稿";
+"player.back_to_current" = "回到播放位置";
+"player.airplay" = "選擇音訊輸出";
+"player.enhancement" = "語音增強";
+"player.enhancement.processing" = "處理中 %d%%";
+"player.enhancement.on" = "增強";
+"player.enhancement.failed" = "失敗";
+"player.enhancement.original" = "原聲";
+"player.enhancement.footnote" = "語音增強的開關會記住，之後播放的錄音也會套用。";

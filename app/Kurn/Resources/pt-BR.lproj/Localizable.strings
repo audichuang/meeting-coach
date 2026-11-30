@@ -1221,3 +1221,18 @@
 "materials.paper" = "Manuscrito";
 "detail.add_recording" = "Adicionar gravação";
 "detail.recording_actions" = "Mais ações";
+
+/* Mini player and Now Playing */
+"player.open_hint" = "Abre Reproduzindo";
+"player.retry" = "Tentar novamente";
+"player.dismiss" = "Fechar";
+"player.close" = "Fechar o player";
+"player.no_transcript" = "Esta gravação ainda não tem transcrição";
+"player.back_to_current" = "Voltar à reprodução";
+"player.airplay" = "Saída de áudio";
+"player.enhancement" = "Realce de voz";
+"player.enhancement.processing" = "Processando %d%%";
+"player.enhancement.on" = "Realçado";
+"player.enhancement.failed" = "Falhou";
+"player.enhancement.original" = "Original";
+"player.enhancement.footnote" = "O realce de voz é lembrado e vale para as próximas gravações.";

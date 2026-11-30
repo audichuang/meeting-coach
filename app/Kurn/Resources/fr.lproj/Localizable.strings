@@ -1221,3 +1221,18 @@
 "materials.paper" = "Écriture";
 "detail.add_recording" = "Ajouter un enregistrement";
 "detail.recording_actions" = "Plus d'actions";
+
+/* Mini player and Now Playing */
+"player.open_hint" = "Ouvre « À l’écoute »";
+"player.retry" = "Réessayer";
+"player.dismiss" = "Fermer";
+"player.close" = "Fermer le lecteur";
+"player.no_transcript" = "Cet enregistrement n’a pas encore de transcription";
+"player.back_to_current" = "Revenir à la lecture";
+"player.airplay" = "Sortie audio";
+"player.enhancement" = "Amélioration de la voix";
+"player.enhancement.processing" = "Traitement %d %%";
+"player.enhancement.on" = "Améliorée";
+"player.enhancement.failed" = "Échec";
+"player.enhancement.original" = "Originale";
+"player.enhancement.footnote" = "L’amélioration de la voix est mémorisée et s’applique aux prochains enregistrements.";

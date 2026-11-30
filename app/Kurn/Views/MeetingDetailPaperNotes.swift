@@ -130,7 +130,8 @@ private struct PaperNotePreviewCard: View {
 struct PaperNoteEditorView: View {
     let note: PaperNote?
     let meeting: Meeting
-    let player: AudioPlayerService
+    /// The meeting's loaded recording, if any, for the shared mini player.
+    let playback: () -> NowPlayingContext?
     let onSeek: (Recording, TimeInterval) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -143,6 +144,7 @@ struct PaperNoteEditorView: View {
     @State private var shareItem: ShareItem?
     @State private var error: AppError?
     @State private var playbackBlockedNoticeID: UUID?
+    @State private var showingNowPlaying = false
 
     private var recording: Recording? {
         guard let id = note?.recordingID else { return nil }
@@ -154,11 +156,6 @@ struct PaperNoteEditorView: View {
 
     private var canSeek: Bool {
         session == nil && recording?.isReadyForConsumption == true && note?.anchors.isEmpty == false
-    }
-
-    private var isPlayingThisRecording: Bool {
-        guard let recording else { return false }
-        return player.loadedFileName == recording.fileName
     }
 
     private var drawing: PKDrawing {
@@ -200,6 +197,9 @@ struct PaperNoteEditorView: View {
         // Swiping the sheet away still saves the last strokes.
         .onDisappear { session?.finishInBackground() }
         .sheet(item: $shareItem) { item in ActivityView(items: item.urls) }
+        .sheet(isPresented: $showingNowPlaying) {
+            if let context = playback() { NowPlayingView(context: context) }
+        }
         .errorAlert($error)
     }
 
@@ -245,26 +245,8 @@ struct PaperNoteEditorView: View {
                     }
                 }
                 .accessibilityIdentifier("paper.editor.playback.blocked_notice")
-        } else if isPlayingThisRecording {
-            HStack(spacing: 10) {
-                Button { togglePlayback() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("paper.editor.play")
-                .accessibilityLabel(player.isPlaying
-                    ? NSLocalizedString("recorder.pause", comment: "Pause")
-                    : NSLocalizedString("recorder.resume", comment: "Resume"))
-                Text(player.currentTime.clockDisplay)
-                    .font(.footnote.monospacedDigit().weight(.semibold))
-                    .contentTransition(.numericText())
-            }
-            .padding(.horizontal, 14)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .padding(.bottom, 8)
+        } else if recordingSession?.isActive != true, let context = playback() {
+            MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play")
         } else if canSeek {
             hint(NSLocalizedString("paper.notes.seek_hint", comment: "Tap ink to play from when it was written"))
         } else if isBeingRecorded {
@@ -281,15 +263,6 @@ struct PaperNoteEditorView: View {
         }
         playbackBlockedNoticeID = UUID()
         return true
-    }
-
-    private func togglePlayback() {
-        if player.isPlaying {
-            player.pause()
-            return
-        }
-        guard !blockPlaybackIfRecording() else { return }
-        player.play()
     }
 
     private func hint(_ text: String) -> some View {

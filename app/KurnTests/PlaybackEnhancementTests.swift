@@ -217,6 +217,27 @@ struct PlaybackEnhancementTests {
         #expect(viewModel.progress(for: recording) == nil)
     }
 
+    /// A failed render is remembered per recording so the player can show it,
+    /// and a retry clears it before the next attempt.
+    @MainActor
+    @Test func failedEnhancementIsRememberedUntilRetried() async {
+        let context = ModelContext(TestModelContainer.make())
+        let recording = Recording(fileName: "fails.m4a", duration: 10)
+        context.insert(recording)
+        let viewModel = PlaybackEnhancementViewModel(modelContext: context, renderer: FailingEnhancementRenderer())
+
+        viewModel.ensureEnhancedAudio(for: recording)
+        for _ in 0..<50 where viewModel.isEnhancing(recording) {
+            await Task.yield()
+        }
+        #expect(viewModel.hasFailed(recording))
+        #expect(viewModel.error != nil)
+
+        viewModel.ensureEnhancedAudio(for: recording)
+        #expect(!viewModel.hasFailed(recording))
+        viewModel.cancel(recording)
+    }
+
     // MARK: - Helpers
 
     /// Put a file where an enhanced copy would live, without running the
@@ -292,6 +313,12 @@ private struct SuspendedEnhancementRenderer: PlaybackEnhancementRendering {
         onProgress?(0.25)
         try await Task.sleep(nanoseconds: 60_000_000_000)
         return 1
+    }
+}
+
+private struct FailingEnhancementRenderer: PlaybackEnhancementRendering {
+    func render(fileName: String, onProgress: (@Sendable (Double) -> Void)?) async throws -> Int64 {
+        throw AppError.audioError("synthetic failure")
     }
 }
 

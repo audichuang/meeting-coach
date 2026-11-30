@@ -125,6 +125,7 @@ extension MeetingDetailView {
         }
         if blockPlaybackIfRecording() { return }
         guard fetchingAudioFor == nil else { return }
+        playbackFailure = nil
         Task {
             do {
                 guard try await ensureAudioIsHere(recording) else { return }
@@ -136,10 +137,8 @@ extension MeetingDetailView {
                     enhanced: shouldUseEnhanced(recording)
                 )
                 player.play()
-            } catch let error as AppError {
-                actionError = error
             } catch {
-                actionError = .audioError(error.localizedDescription)
+                reportPlaybackFailure(error, for: recording)
             }
         }
     }
@@ -154,10 +153,10 @@ extension MeetingDetailView {
         defer { fetchingAudioFor = nil }
         let fetched = try await fileSync.fetchNow(.init(kind: .recording, fileName: recording.fileName, isReady: true))
         if !fetched {
-            actionError = .audioError(NSLocalizedString(
+            reportPlaybackFailure(AppError.audioError(NSLocalizedString(
                 "detail.audio_not_uploaded",
                 comment: "The recording is still being uploaded from the device that made it"
-            ))
+            )), for: recording)
         }
         return fetched
     }
@@ -191,23 +190,22 @@ extension MeetingDetailView {
         settings.playbackEnhancementEnabled = wantEnhanced
 
         guard wantEnhanced else {
-            applyEnhancement(false)
+            applyEnhancement(false, to: recording)
             return
         }
         enhancement.ensureEnhancedAudio(for: recording) {
-            applyEnhancement(true)
+            applyEnhancement(true, to: recording)
         }
     }
 
-    private func applyEnhancement(_ enhanced: Bool) {
+    private func applyEnhancement(_ enhanced: Bool, to recording: Recording) {
         guard !blockPlaybackIfRecording() else { return }
         Task {
             do {
                 try await player.reload(enhanced: enhanced)
-            } catch let error as AppError {
-                actionError = error
             } catch {
-                actionError = .audioError(error.localizedDescription)
+                // A failed reload leaves nothing loaded, so the mini player shows this.
+                reportPlaybackFailure(error, for: recording)
             }
         }
     }
@@ -216,6 +214,7 @@ extension MeetingDetailView {
         guard !enhancement.isEnhancing(recording) else { return }
         if blockPlaybackIfRecording() { return }
         guard fetchingAudioFor == nil else { return }
+        playbackFailure = nil
         Task {
             do {
                 if player.loadedFileName != recording.fileName {
@@ -230,10 +229,8 @@ extension MeetingDetailView {
                 }
                 player.seek(to: time)
                 player.play()
-            } catch let error as AppError {
-                actionError = error
             } catch {
-                actionError = .audioError(error.localizedDescription)
+                reportPlaybackFailure(error, for: recording)
             }
         }
     }

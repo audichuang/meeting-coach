@@ -29,6 +29,9 @@ extension PlaybackEnhancementRenderer: PlaybackEnhancementRendering {}
 final class PlaybackEnhancementViewModel {
 
     private(set) var progressByID: [UUID: Double] = [:]
+    /// Recordings whose last render failed, so the player can say so in its
+    /// enhancement control instead of only in a one-off alert.
+    private(set) var failedIDs: Set<UUID> = []
     var error: AppError?
 
     private var tasks: [UUID: Task<Void, Never>] = [:]
@@ -45,6 +48,10 @@ final class PlaybackEnhancementViewModel {
 
     func progress(for recording: Recording) -> Double? {
         progressByID[recording.id]
+    }
+
+    func hasFailed(_ recording: Recording) -> Bool {
+        failedIDs.contains(recording.id)
     }
 
     func isEnhancing(_ recording: Recording) -> Bool {
@@ -79,6 +86,7 @@ final class PlaybackEnhancementViewModel {
         let id = recording.id
         let fileName = recording.fileName
         progressByID[id] = 0
+        failedIDs.remove(id)
         tasks[id] = Task { [weak self] in
             let succeeded = await self?.run(recordingID: id, fileName: fileName) ?? false
             self?.tasks[id] = nil
@@ -130,6 +138,7 @@ final class PlaybackEnhancementViewModel {
         } catch let failure {
             error = .audioError(failure.localizedDescription)
         }
+        failedIDs.insert(recordingID)
         return false
     }
 

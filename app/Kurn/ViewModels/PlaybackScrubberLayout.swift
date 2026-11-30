@@ -2,7 +2,7 @@
 //  PlaybackScrubberLayout.swift
 //  Kurn
 //
-//  The arithmetic behind `SegmentPlaybackScrubber`: slider bounds and the
+//  The arithmetic behind the Now Playing scrub bar: slider bounds and the
 //  clamped playhead.
 //
 

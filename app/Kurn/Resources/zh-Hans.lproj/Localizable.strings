@@ -1221,3 +1221,18 @@
 "materials.paper" = "手写";
 "detail.add_recording" = "新增录音";
 "detail.recording_actions" = "更多操作";
+
+/* Mini player and Now Playing */
+"player.open_hint" = "打开“正在播放”";
+"player.retry" = "重试";
+"player.dismiss" = "关闭";
+"player.close" = "收起播放器";
+"player.no_transcript" = "这段录音还没有转写稿";
+"player.back_to_current" = "回到播放位置";
+"player.airplay" = "选择音频输出";
+"player.enhancement" = "语音增强";
+"player.enhancement.processing" = "处理中 %d%%";
+"player.enhancement.on" = "增强";
+"player.enhancement.failed" = "失败";
+"player.enhancement.original" = "原声";
+"player.enhancement.footnote" = "语音增强的开关会被记住，之后播放的录音也会使用。";

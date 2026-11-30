@@ -21,7 +21,6 @@ struct RecordingSegmentRow: View {
     /// The audio is still on its way from iCloud (synced from another device).
     var isAwaitingAudio = false
     let onTogglePlay: () -> Void
-    let onToggleEnhancement: () -> Void
     let onCancelTranscription: () -> Void
     let onStopTranscription: () -> Void
     let onStartTranscription: () -> Void
@@ -231,26 +230,10 @@ struct RecordingSegmentRow: View {
                         .foregroundStyle(Theme.textTertiary)
                 }
             }
+            // Loaded, the mini player shows enhancement progress instead.
             if !isLoaded, let enhancementProgress {
                 EnhancementProgressView(progress: enhancementProgress)
                     .padding(.leading, 46)
-            }
-            // Show the scrubber whenever this recording is the loaded one — even
-            // while transcription is still running, so playback started mid-
-            // transcription still surfaces the slider and speed control.
-            if isLoaded {
-                SegmentPlaybackScrubber(
-                    currentTime: player.currentTime,
-                    duration: player.duration > 0 ? player.duration : recording.duration,
-                    isPlaying: player.isPlaying,
-                    playbackRate: player.playbackRate,
-                    isEnhanced: player.isPlayingEnhanced,
-                    enhancementProgress: enhancementProgress,
-                    onSeek: { player.seek(to: $0) },
-                    onSkip: { player.skip(by: $0) },
-                    onSetRate: { player.setRate($0) },
-                    onToggleEnhancement: onToggleEnhancement
-                )
             }
         }
         .kurnCard(padding: 14, cornerRadius: 16)

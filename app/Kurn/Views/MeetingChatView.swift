@@ -25,6 +25,10 @@ struct MeetingChatView: View {
     /// Invoked when the user taps a cited `[mm:ss]` in a full-context answer;
     /// the host seeks that absolute meeting time. Per-meeting scope only.
     var onJumpToTime: ((TimeInterval) -> Void)?
+    /// The meeting's mini player, stacked above the composer (an inset on the
+    /// detail would sit under it, between composer and keyboard). Hidden while
+    /// typing.
+    var playerAccessory: AnyView?
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.modelContext) private var modelContext
@@ -65,11 +69,12 @@ struct MeetingChatView: View {
         // respects the keyboard safe area, so the bottom-aligned overlay
         // rides up with it for free.
         .overlay(alignment: .bottom) {
-            // Empty states carry their own action; a disabled composer over them is noise.
-            if canChat {
-                composer
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
+            VStack(spacing: 0) {
+                if let playerAccessory, !inputFocused { playerAccessory }
+                // Empty states carry their own action; a disabled composer over them is noise.
+                if canChat { composer }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
         }
         .errorAlert(Binding(get: { vm.error }, set: { vm.error = $0 }))
         .toolbar { historyToolbar }

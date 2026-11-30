@@ -1221,3 +1221,18 @@
 "materials.paper" = "Handwriting";
 "detail.add_recording" = "Add recording";
 "detail.recording_actions" = "More actions";
+
+/* Mini player and Now Playing */
+"player.open_hint" = "Opens Now Playing";
+"player.retry" = "Retry";
+"player.dismiss" = "Dismiss";
+"player.close" = "Close Now Playing";
+"player.no_transcript" = "This recording has no transcript yet";
+"player.back_to_current" = "Back to Playing Line";
+"player.airplay" = "Audio Output";
+"player.enhancement" = "Voice Enhancement";
+"player.enhancement.processing" = "Processing %d%%";
+"player.enhancement.on" = "Enhanced";
+"player.enhancement.failed" = "Failed";
+"player.enhancement.original" = "Original";
+"player.enhancement.footnote" = "Voice Enhancement is remembered and applies to recordings you play next.";

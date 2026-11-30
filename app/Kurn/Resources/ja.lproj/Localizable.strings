@@ -1221,3 +1221,18 @@
 "materials.paper" = "手書き";
 "detail.add_recording" = "録音を追加";
 "detail.recording_actions" = "その他の操作";
+
+/* Mini player and Now Playing */
+"player.open_hint" = "「再生中」を開きます";
+"player.retry" = "再試行";
+"player.dismiss" = "閉じる";
+"player.close" = "再生画面を閉じる";
+"player.no_transcript" = "この録音にはまだ文字起こしがありません";
+"player.back_to_current" = "再生位置に戻る";
+"player.airplay" = "オーディオ出力";
+"player.enhancement" = "音声強調";
+"player.enhancement.processing" = "処理中 %d%%";
+"player.enhancement.on" = "強調";
+"player.enhancement.failed" = "失敗";
+"player.enhancement.original" = "オリジナル";
+"player.enhancement.footnote" = "音声強調の設定は記憶され、次に再生する録音にも適用されます。";
