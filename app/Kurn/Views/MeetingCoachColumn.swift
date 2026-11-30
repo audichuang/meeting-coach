@@ -23,6 +23,8 @@ struct MeetingCoachColumn: View {
     @Binding var onLeading: Bool
     /// True while a drag would move the column; the screen draws the drop zone.
     @Binding var showsDropZone: Bool
+    /// The tip floats over the paper, so it takes the paper's colour scheme.
+    var paperAppearance: PaperAppearance = .light
 
     /// Resets by itself when the drag is cancelled (rotation, a system gesture), unlike @State.
     @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.35))) private var dragOffset: CGFloat = 0
@@ -123,7 +125,7 @@ struct MeetingCoachColumn: View {
             .padding(.vertical, 6)
             .glassEffect(.regular, in: .capsule)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gripHintWidth = $0 }
-            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme)
+            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme(paperAppearance))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .transition(.opacity)

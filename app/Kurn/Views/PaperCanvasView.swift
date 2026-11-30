@@ -47,6 +47,7 @@ struct PaperCanvasView: UIViewRepresentable {
     let drawing: PKDrawing
     var pageWidth: CGFloat = PaperCanvasMetrics.defaultPageWidth
     var tool: PKTool = PaperToolState().makePKTool()
+    var appearance: PaperAppearance = .light
     var isEditable: Bool = true
     var controller: PaperCanvasController?
     var onDrawingChange: ((PKDrawing) -> Void)?
@@ -76,6 +77,7 @@ struct PaperCanvasView: UIViewRepresentable {
     func makeUIView(context: Context) -> PaperCanvasContainerView {
         let container = PaperCanvasContainerView(pageWidth: pageWidth)
         let canvas = container.canvasView
+        container.appearance = appearance
         canvas.delegate = context.coordinator
         canvas.tool = tool
         canvas.drawingPolicy = isEditable ? Self.defaultDrawingPolicy : .pencilOnly
@@ -97,6 +99,7 @@ struct PaperCanvasView: UIViewRepresentable {
     func updateUIView(_ container: PaperCanvasContainerView, context: Context) {
         context.coordinator.parent = self
         container.pageWidth = pageWidth
+        container.appearance = appearance
         let canvas = container.canvasView
         canvas.drawingPolicy = isEditable ? Self.defaultDrawingPolicy : .pencilOnly
         canvas.drawingGestureRecognizer.isEnabled = isEditable
@@ -157,11 +160,16 @@ struct PaperCanvasView: UIViewRepresentable {
     }
 }
 
-/// Opaque warm-paper backing + ruled guide layer + `PKCanvasView` zoomed to
+/// Opaque paper backing + ruled guide layer + `PKCanvasView` zoomed to
 /// fit the logical page width without ever mutating `PKDrawing` coordinates.
 final class PaperCanvasContainerView: UIView {
-    static let paperBackgroundColor = PaperCanvasMetrics.paperBackgroundColor
-    static let ruledLineColor = UIColor(red: 0.85, green: 0.88, blue: 0.86, alpha: 0.62)
+    /// Light or dark paper; dark makes PencilKit render stored ink in its dark-style colours.
+    var appearance: PaperAppearance = .light {
+        didSet {
+            guard oldValue != appearance else { return }
+            applyAppearance()
+        }
+    }
 
     var pageWidth: CGFloat {
         didSet {
@@ -179,17 +187,12 @@ final class PaperCanvasContainerView: UIView {
         self.pageWidth = pageWidth
         super.init(frame: .zero)
         isOpaque = true
-        backgroundColor = Self.paperBackgroundColor
-        overrideUserInterfaceStyle = .light
         clipsToBounds = true
 
         ruledView.isUserInteractionEnabled = false
         ruledView.backgroundColor = .clear
         addSubview(ruledView)
 
-        // Keep ink rendering in light appearance over opaque warm paper so dark
-        // mode never inverts pen strokes into invisible white-on-paper.
-        canvasView.overrideUserInterfaceStyle = .light
         canvasView.isOpaque = false
         canvasView.backgroundColor = .clear
         canvasView.alwaysBounceVertical = true
@@ -198,6 +201,17 @@ final class PaperCanvasContainerView: UIView {
         canvasView.contentInsetAdjustmentBehavior = .never
         canvasView.maximumZoomScale = 3.0
         addSubview(canvasView)
+        applyAppearance()
+    }
+
+    /// The paper and the canvas follow `appearance` instead of the system, so ink never
+    /// ends up dark-on-dark; stored stroke colours are untouched.
+    private func applyAppearance() {
+        backgroundColor = appearance.backgroundColor
+        overrideUserInterfaceStyle = appearance.interfaceStyle
+        canvasView.overrideUserInterfaceStyle = appearance.interfaceStyle
+        ruledView.ruledLineColor = appearance.ruledLineColor
+        ruledView.setNeedsDisplay()
     }
 
     @available(*, unavailable)
@@ -276,11 +290,12 @@ final class PaperCanvasContainerView: UIView {
 /// and scale cleanly in lockstep with `PKCanvasView`.
 private final class PaperRuledLinesView: UIView {
     var zoomScale: CGFloat = 1
+    var ruledLineColor = PaperAppearance.light.ruledLineColor
     var contentOffsetY: CGFloat = 0
 
     override func draw(_ rect: CGRect) {
         guard let ctx = UIGraphicsGetCurrentContext(), zoomScale > 0 else { return }
-        ctx.setStrokeColor(PaperCanvasContainerView.ruledLineColor.cgColor)
+        ctx.setStrokeColor(ruledLineColor.cgColor)
         ctx.setLineWidth(1.0 / max(1, traitCollection.displayScale))
 
         let spacing = PaperCanvasMetrics.ruledLineSpacing * zoomScale

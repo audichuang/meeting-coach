@@ -1221,6 +1221,8 @@
 "recorder.status.paused_accessibility" = "In pausa %@";
 "coach.cost.estimate" = "Stima US$%.2f";
 "settings.meeting_coach_show_live_cost" = "Mostra la spesa IA durante la registrazione";
+"settings.paper_follows_dark_mode" = "La carta manoscritta segue la modalità scura";
+"settings.pencil_squeeze_asks_coach" = "Stringi Apple Pencil per chiedere «Cosa dico?»";
 "coach.grip.label" = "Maniglia della colonna coach";
 "coach.grip.hint" = "Trascina per espandere o cambiare lato";
 "coach.grip.expand" = "Espandi";

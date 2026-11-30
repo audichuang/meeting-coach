@@ -1221,6 +1221,8 @@
 "recorder.status.paused_accessibility" = "已暫停 %@";
 "coach.cost.estimate" = "估算 US$%.2f";
 "settings.meeting_coach_show_live_cost" = "錄音時顯示 AI 花費";
+"settings.paper_follows_dark_mode" = "手寫紙跟隨深色模式";
+"settings.pencil_squeeze_asks_coach" = "捏一下 Apple Pencil 就問「我該說什麼」";
 "coach.grip.label" = "教練欄把手";
 "coach.grip.hint" = "拖這條可以展開或換邊";
 "coach.grip.expand" = "展開";

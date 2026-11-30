@@ -53,7 +53,7 @@ enum PaperNoteThumbnail {
         pageWidth: CGFloat,
         targetSize: CGSize = cardSize,
         displayScale: CGFloat,
-        render: @MainActor (PKDrawing, CGRect, CGFloat) -> UIImage = defaultRender
+        render: @MainActor (PKDrawing, CGRect, CGFloat) -> UIImage = { defaultRender(drawing: $0, rect: $1, scale: $2) }
     ) -> UIImage? {
         guard !drawing.strokes.isEmpty else { return nil }
         let spec = renderSpec(
@@ -66,9 +66,14 @@ enum PaperNoteThumbnail {
     }
 
     @MainActor
-    static func defaultRender(drawing: PKDrawing, rect: CGRect, scale: CGFloat) -> UIImage {
+    static func defaultRender(
+        drawing: PKDrawing,
+        rect: CGRect,
+        scale: CGFloat,
+        appearance: PaperAppearance = .light
+    ) -> UIImage {
         var rendered = UIImage()
-        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+        UITraitCollection(userInterfaceStyle: appearance.interfaceStyle).performAsCurrent {
             rendered = drawing.image(from: rect, scale: scale)
         }
         return rendered
@@ -112,6 +117,7 @@ final class PaperNoteThumbnailCache {
         let updatedAt: Date
         let byteCount: Int
         let scaleBucket: Int
+        let appearance: PaperAppearance
     }
 
     private var cachedKey: Key?
@@ -120,14 +126,16 @@ final class PaperNoteThumbnailCache {
     func image(
         for note: PaperNote,
         displayScale: CGFloat,
+        appearance: PaperAppearance = .light,
         decode: (PaperNote) -> PKDrawing = { $0.loadDrawing() },
-        render: @MainActor (PKDrawing, CGRect, CGFloat) -> UIImage = PaperNoteThumbnail.defaultRender
+        render: (@MainActor (PKDrawing, CGRect, CGFloat) -> UIImage)? = nil
     ) -> UIImage? {
         let key = Key(
             noteID: note.id,
             updatedAt: note.updatedAt,
             byteCount: note.drawingData.count,
-            scaleBucket: Int((displayScale * 100).rounded())
+            scaleBucket: Int((displayScale * 100).rounded()),
+            appearance: appearance
         )
         if cachedKey == key {
             return cachedImage
@@ -137,7 +145,7 @@ final class PaperNoteThumbnailCache {
             drawing: drawing,
             pageWidth: CGFloat(note.pageWidth),
             displayScale: displayScale,
-            render: render
+            render: render ?? { PaperNoteThumbnail.defaultRender(drawing: $0, rect: $1, scale: $2, appearance: appearance) }
         )
         cachedKey = key
         cachedImage = rendered

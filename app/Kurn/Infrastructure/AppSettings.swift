@@ -45,6 +45,8 @@ final class AppSettings {
         static let coachBudgetUSD = "settings.coachBudgetUSD"
         static let coachCooldownSeconds = "settings.coachCooldownSeconds"
         static let coachShowsLiveCost = "settings.coachShowsLiveCost"
+        static let paperFollowsDarkMode = "settings.paperFollowsDarkMode"
+        static let pencilSqueezeAsksCoach = "settings.pencilSqueezeAsksCoach"
         static let coachMaxCardsPerWindow = "settings.coachMaxCardsPerWindow"
         static let coachChatModel = "settings.coachChatModel"
         static let diarizationEngine = "settings.diarizationEngine"
@@ -224,6 +226,16 @@ final class AppSettings {
     /// the meeting table, and the budget warning still appears either way.
     var coachShowsLiveCost: Bool {
         didSet { defaults.set(coachShowsLiveCost, forKey: Keys.coachShowsLiveCost) }
+    }
+
+    /// The handwriting paper turns charcoal in dark mode. Off keeps it white. PDF export is always white.
+    var paperFollowsDarkMode: Bool {
+        didSet { defaults.set(paperFollowsDarkMode, forKey: Keys.paperFollowsDarkMode) }
+    }
+
+    /// Squeezing an Apple Pencil Pro on the recorder paper asks the coach 「我該說什麼」.
+    var pencilSqueezeAsksCoach: Bool {
+        didSet { defaults.set(pencilSqueezeAsksCoach, forKey: Keys.pencilSqueezeAsksCoach) }
     }
 
     /// Minimum gap between two automatic suggestion cards, in seconds.
@@ -749,6 +761,8 @@ final class AppSettings {
         coachBudgetUSD = (defaults.object(forKey: Keys.coachBudgetUSD) as? Double) ?? 10
         coachCooldownSeconds = (defaults.object(forKey: Keys.coachCooldownSeconds) as? Double) ?? 90
         coachShowsLiveCost = defaults.bool(forKey: Keys.coachShowsLiveCost)
+        paperFollowsDarkMode = defaults.bool(forKey: Keys.paperFollowsDarkMode, default: true)
+        pencilSqueezeAsksCoach = defaults.bool(forKey: Keys.pencilSqueezeAsksCoach, default: true)
         coachMaxCardsPerWindow = (defaults.object(forKey: Keys.coachMaxCardsPerWindow) as? Int) ?? 3
         coachChatModel = defaults.string(forKey: Keys.coachChatModel)
             .flatMap { CoachPricing.chatModels.contains($0) ? $0 : nil } ?? CoachPricing.cardModel

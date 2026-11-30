@@ -1221,6 +1221,8 @@
 "recorder.status.paused_accessibility" = "一時停止中 %@";
 "coach.cost.estimate" = "推定 US$%.2f";
 "settings.meeting_coach_show_live_cost" = "録音中にAI費用を表示";
+"settings.paper_follows_dark_mode" = "手書きの紙をダークモードに合わせる";
+"settings.pencil_squeeze_asks_coach" = "Apple Pencil をつまむと「何て言う？」を尋ねる";
 "coach.grip.label" = "コーチ欄のハンドル";
 "coach.grip.hint" = "ドラッグで展開・左右の切り替え";
 "coach.grip.expand" = "展開";

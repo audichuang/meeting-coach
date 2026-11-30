@@ -75,6 +75,11 @@ struct CoachSettingsView: View {
                 isOn: Binding(get: { settings.coachShowsLiveCost }, set: { settings.coachShowsLiveCost = $0 })
             )
             .accessibilityIdentifier("settings.coach.showLiveCost")
+            Toggle(
+                NSLocalizedString("settings.pencil_squeeze_asks_coach", comment: "Squeeze Apple Pencil to ask what to say"),
+                isOn: Binding(get: { settings.pencilSqueezeAsksCoach }, set: { settings.pencilSqueezeAsksCoach = $0 })
+            )
+            .accessibilityIdentifier("settings.coach.pencilSqueeze")
             Stepper(
                 value: Binding(get: { settings.coachCooldownSeconds }, set: { settings.coachCooldownSeconds = $0 }),
                 in: 30...600,

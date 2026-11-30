@@ -108,6 +108,11 @@ struct RecordingSettingsView: View {
                 )
             }
             .accessibilityIdentifier("settings.notify_recording_interruption")
+            Toggle(
+                NSLocalizedString("settings.paper_follows_dark_mode", comment: "Handwriting paper follows dark mode"),
+                isOn: Binding(get: { settings.paperFollowsDarkMode }, set: { settings.paperFollowsDarkMode = $0 })
+            )
+            .accessibilityIdentifier("settings.paper.followsDarkMode")
         } header: {
             Text(NSLocalizedString("settings.recording_section_capture", comment: "Capture"))
         }
