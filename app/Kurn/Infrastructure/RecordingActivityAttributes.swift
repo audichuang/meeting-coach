@@ -18,6 +18,21 @@ struct RecordingActivityAttributes: ActivityAttributes {
         var highlightCount: Int
     }
 
+    /// How long a running recording Live Activity remains fresh without a
+    /// verified frame-progress renewal. Past this point `context.isStale`
+    /// becomes `true` and the widget stops its live timer.
+    static let freshnessWindow: TimeInterval = 90
+
+    /// Minimum spacing between frame-progress renewals sent to ActivityKit.
+    static let freshnessRenewalInterval: TimeInterval = 30
+
+    /// Freshness deadline for a given pause state. Paused activities already
+    /// freeze their timer and receive no audio frames, so they carry no stale
+    /// date; active recordings expire unless renewed as written frames advance.
+    static func staleDate(isPaused: Bool, from now: Date = Date()) -> Date? {
+        isPaused ? nil : now.addingTimeInterval(freshnessWindow)
+    }
+
     var meetingTitle: String
 }
 

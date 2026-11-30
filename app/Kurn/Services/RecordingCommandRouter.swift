@@ -25,6 +25,7 @@ final class RecordingCommandRouter {
     /// the Watch command reply's `WatchAckPhase` (H8 PR 20).
     private var onStop: (() -> Bool)?
     private var onHighlight: (() -> Void)?
+    private var activityStateProvider: (() -> RecordingActivityAttributes.ContentState?)?
 
     /// Recently handled Watch command IDs, oldest first, so a redelivered
     /// duplicate (the watch retrying after a lost reply) replays the cached
@@ -65,13 +66,15 @@ final class RecordingCommandRouter {
         onPause: @escaping () -> Void,
         onResume: @escaping () -> Void,
         onStop: @escaping () -> Bool,
-        onHighlight: @escaping () -> Void
+        onHighlight: @escaping () -> Void,
+        activityState: (() -> RecordingActivityAttributes.ContentState?)? = nil
     ) {
         self.onTogglePause = onTogglePause
         self.onPause = onPause
         self.onResume = onResume
         self.onStop = onStop
         self.onHighlight = onHighlight
+        self.activityStateProvider = activityState
         observeTermination()
     }
 
@@ -94,6 +97,7 @@ final class RecordingCommandRouter {
         onResume = nil
         onStop = nil
         onHighlight = nil
+        activityStateProvider = nil
         recentCommands.removeAll()
         if let terminationObserver {
             NotificationCenter.default.removeObserver(terminationObserver)
@@ -121,6 +125,15 @@ final class RecordingCommandRouter {
             onHighlight()
         }
         return true
+    }
+
+    /// Runs a Live Activity intent action and snapshots the recorder's real
+    /// post-action state so `RecordingControlIntent` never reports a failed
+    /// resume as recording.
+    func handleForIntent(_ action: RecordingControlAction) -> RecordingControlOutcome {
+        let handled = handle(action)
+        let state = handled ? activityStateProvider?() : nil
+        return RecordingControlOutcome(handled: handled, activityState: state)
     }
 
     /// Apply a command issued from the Watch app, deduplicated by

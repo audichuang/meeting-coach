@@ -20,3 +20,4 @@
 /* Live Activity button intent (hidden from Shortcuts) */
 "intent.recordingControl.title" = "録音をコントロール";
 "intent.recordingControl.action" = "アクション";
+"live_activity.stale" = "状態が更新されていません。App を開いて確認してください";

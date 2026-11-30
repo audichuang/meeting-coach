@@ -37,10 +37,10 @@ enum AudioRecorderState: Equatable {
     case paused
 }
 
-/// Why `pause()` was invoked. Attached to the diagnostic log line so
-/// Console / exported logs show WHY a recording paused — especially for
-/// the automatic triggers that fire without any user interaction.
-enum AudioRecorderPauseReason: String {
+/// Why `pause()` was invoked. Attached to the diagnostic log line and surfaced
+/// to the UI / background notification policy so callers can tell a user pause
+/// apart from an involuntary interruption or capture failure.
+enum AudioRecorderPauseReason: String, Equatable, Sendable {
     case userToggle = "user toggled pause (in-app button or Live Activity pill)"
     case watchCommand = "Watch app pause command"
     case audioInterruption = "audio session interruption began"
@@ -49,4 +49,28 @@ enum AudioRecorderPauseReason: String {
     case routeChanged = "input route became unavailable (oldDeviceUnavailable)"
     case sinkFailure = "audio conversion or file write failed"
     case captureStalled = "no output frames reached the recording file"
+
+    var isUserInitiated: Bool {
+        switch self {
+        case .userToggle, .watchCommand:
+            return true
+        case .audioInterruption, .engineRecoveryFailed, .engineRestartFailed,
+             .routeChanged, .sinkFailure, .captureStalled:
+            return false
+        }
+    }
+
+    var isInvoluntary: Bool { !isUserInitiated }
+}
+
+/// Result of the most recent attempt to resume a paused recording.
+enum AudioRecorderResumeOutcome: Equatable, Sendable {
+    case resumed
+    case autoResumed
+    case failed
+    case autoResumeFailed
+
+    var didFail: Bool {
+        self == .failed || self == .autoResumeFailed
+    }
 }

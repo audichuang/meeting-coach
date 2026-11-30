@@ -20,3 +20,4 @@
 /* Live Activity button intent (hidden from Shortcuts) */
 "intent.recordingControl.title" = "Controlar Grabación";
 "intent.recordingControl.action" = "Acción";
+"live_activity.stale" = "Estado sin actualizar: abre la app para comprobarlo";

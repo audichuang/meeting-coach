@@ -1172,3 +1172,15 @@
 "coach.transcript.show" = "Show transcript";
 "coach.panel.swap_side" = "Move to the other side";
 "recorder.highlight.marked" = "Marked %@ — it shows in the transcript after the meeting";
+"recorder.notification.interrupted" = "Registrazione in pausa: l'audio è stato interrotto. Tocca per tornare a Meeting Coach e riprendere.";
+"recorder.banner.interrupted_at" = "Registrazione interrotta alle %@ — in pausa";
+"recorder.banner.interrupted" = "Registrazione interrotta — in pausa";
+"recorder.banner.route_lost_at" = "Registrazione in pausa alle %@: ingresso audio cambiato";
+"recorder.banner.engine_stalled_at" = "Registrazione in pausa alle %@: il sistema ha interrotto l'acquisizione";
+"recorder.banner.capture_stalled_at" = "Registrazione in pausa alle %@: scrittura audio interrotta";
+"recorder.banner.auto_resume_failed_at" = "Registrazione interrotta alle %@; ripresa automatica non riuscita";
+"recorder.banner.auto_resume_failed" = "Registrazione interrotta; ripresa automatica non riuscita";
+"recorder.banner.resume_failed_at" = "Registrazione in pausa alle %@ — impossibile riprendere";
+"recorder.banner.resume_failed" = "Impossibile riprendere la registrazione — riprova";
+"settings.notify_recording_interruption" = "Avvisa se la registrazione viene interrotta";
+"settings.notify_recording_interruption_footer" = "Invia una notifica locale se la registrazione va in pausa in background, senza titolo né contenuto.";

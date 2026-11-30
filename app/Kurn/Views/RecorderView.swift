@@ -364,12 +364,25 @@ private struct RecorderContent: View {
 
     @ViewBuilder
     private var routeMessage: some View {
-        if let message = vm.routeMessage {
-            Label(message, systemImage: "exclamationmark.triangle.fill")
-                .font(.footnote)
-                .foregroundStyle(Theme.warning)
-                .multilineTextAlignment(.center)
-                .padding(.top, 16)
+        if let banner = vm.pauseBanner {
+            VStack(spacing: 8) {
+                Label(banner.message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.warning)
+                    .multilineTextAlignment(.center)
+                if banner.showsResumeAction {
+                    Button(NSLocalizedString("recorder.resume", comment: "Resume")) {
+                        vm.togglePause()
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .accessibilityIdentifier("recorder.banner.resume")
+                }
+            }
+            .padding(.top, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("recorder.pause.banner")
         }
     }
 

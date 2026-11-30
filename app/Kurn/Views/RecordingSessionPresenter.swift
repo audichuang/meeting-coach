@@ -159,7 +159,7 @@ private struct RecordingSessionPresenter: ViewModifier {
 
     private var needsAttention: Bool {
         guard let vm = session.viewModel else { return false }
-        return vm.error != nil || vm.permissionDenied
+        return vm.error != nil || vm.permissionDenied || vm.hasInvoluntaryPause
     }
 }
 
