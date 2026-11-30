@@ -79,6 +79,28 @@ struct NowPlayingControllerTests {
         #expect(negative[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? TimeInterval == 0)
     }
 
+    /// The Lock Screen speed control is offered only while an owner with a speed
+    /// (the recording player) holds the controls, with the app's own speed steps.
+    @Test func playbackRateCommandFollowsTheActiveOwner() {
+        let center = MPRemoteCommandCenter.shared()
+        let controller = NowPlayingController()
+        let noop: () -> Void = {}
+        controller.activate(handlers: .init(
+            play: noop, pause: noop, toggle: noop, skip: { _ in }, seek: { _ in }, setRate: { _ in }
+        ))
+        #expect(center.changePlaybackRateCommand.isEnabled)
+        #expect(center.changePlaybackRateCommand.supportedPlaybackRates == AudioPlayerService.rateOptions.map { NSNumber(value: $0) })
+
+        controller.activate(handlers: .init(play: noop, pause: noop, toggle: noop, skip: { _ in }, seek: { _ in }))
+        #expect(!center.changePlaybackRateCommand.isEnabled)
+
+        controller.activate(handlers: .init(
+            play: noop, pause: noop, toggle: noop, skip: { _ in }, seek: { _ in }, setRate: { _ in }
+        ))
+        controller.deactivate()
+        #expect(!center.changePlaybackRateCommand.isEnabled)
+    }
+
     @Test func skipIntervalMatchesThePlayer() {
         #expect(AudioPlayerService.skipInterval == NowPlayingController.skipInterval)
         #expect(NowPlayingController.skipInterval == 15)

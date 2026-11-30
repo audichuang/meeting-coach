@@ -1223,6 +1223,8 @@
 "recorder.status.paused_accessibility" = "Paused %@";
 "coach.cost.estimate" = "Est. US$%.2f";
 "settings.meeting_coach_show_live_cost" = "Show AI spend while recording";
+"settings.paper_follows_dark_mode" = "Handwriting paper follows Dark Mode";
+"settings.pencil_squeeze_asks_coach" = "Squeeze Apple Pencil to ask “What should I say”";
 "coach.grip.label" = "Coach column handle";
 "coach.grip.hint" = "Drag to expand or switch sides";
 "coach.grip.expand" = "Expand";
@@ -1251,5 +1253,7 @@
 "player.enhancement.processing" = "Processing %d%%";
 "player.enhancement.on" = "Enhanced";
 "player.enhancement.failed" = "Failed";
+"player.enhancement.swap_failed" = "Couldn't switch voice enhancement. Still playing the previous audio.";
+"player.prepare_failed" = "This audio couldn't be prepared for playback.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Voice Enhancement is remembered and applies to recordings you play next.";

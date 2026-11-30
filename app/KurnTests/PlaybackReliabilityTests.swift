@@ -128,6 +128,27 @@ struct PlaybackReliabilityTests {
         player.stop()
     }
 
+    @Test func prepareToPlayFalseIsAFailure() throws {
+        #expect(throws: AppError.self) { try AudioPlayerService.requirePrepared(false) }
+        try AudioPlayerService.requirePrepared(true)
+    }
+
+    /// The enhanced copy is missing, so the swap fails; the original keeps playing.
+    @Test func failedVariantSwapKeepsTheOldPlayer() async throws {
+        let name = try makeRecording()
+        defer { remove(name) }
+        let player = AudioPlayerService(isRecordingActive: { false })
+        try await player.load(fileName: name, title: "T")
+        player.play()
+
+        await #expect(throws: AppError.self) { try await player.reload(enhanced: true, ifLoaded: name) }
+
+        #expect(player.loadedFileName == name)
+        #expect(!player.isPlayingEnhanced)
+        #expect(player.isPlaying)
+        player.stop()
+    }
+
     // MARK: 3. Stale load after stop
 
     @Test func stopDuringLoadInstallsNothing() async throws {

@@ -23,9 +23,37 @@ struct PaperRecorderView: View {
     @State private var showingTitlePopover = false
     /// Recording time of the highlight just marked, shown briefly so the button explains itself.
     @State private var markedHighlightAt: TimeInterval?
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.preferredPencilSqueezeAction) private var preferredSqueezeAction
+    @Environment(AppSettings.self) private var settings: AppSettings?
+    /// When the last squeeze asked the coach, for the 10 s debounce.
+    @State private var lastSqueezeAskAt: Date?
+    @State private var squeezeHapticCount = 0
     @AppStorage(MeetingCoachDisplay.panelOnLeadingKey) private var coachOnLeading = false
     @AppStorage(MeetingCoachDisplay.columnRailKey) private var coachRail = true
     private static let coordinateSpace = "paperRecorder"
+
+    private var paperAppearance: PaperAppearance {
+        .resolve(followsSystemDarkMode: settings?.paperFollowsDarkMode ?? true, systemIsDark: systemColorScheme == .dark)
+    }
+
+    /// Pencil Pro squeeze asks 「我該說什麼」; the policy decides, and Pencil 2 never fires this.
+    private func handleSqueeze(_ phase: PencilSqueezeGesturePhase) {
+        var isEnded = false
+        if case .ended = phase { isEnded = true }
+        let now = Date()
+        guard let coach = vm.coach,
+              PaperSqueezePolicy.shouldAsk(
+                  isEnded: isEnded,
+                  settingEnabled: settings?.pencilSqueezeAsksCoach ?? true,
+                  systemIgnoresSqueeze: preferredSqueezeAction == .ignore,
+                  lastAskAt: lastSqueezeAskAt,
+                  now: now
+              ) else { return }
+        lastSqueezeAskAt = now
+        squeezeHapticCount += 1
+        Task { await coach.askForCard() }
+    }
 
     private var hasRecordingInProgress: Bool {
         vm.state != .idle || vm.isStarting
@@ -84,7 +112,8 @@ struct PaperRecorderView: View {
             coordinateSpace: Self.coordinateSpace,
             isRail: $coachRail,
             onLeading: $coachOnLeading,
-            showsDropZone: $showsCoachDropZone
+            showsDropZone: $showsCoachDropZone,
+            paperAppearance: paperAppearance
         )
     }
 
@@ -126,6 +155,7 @@ struct PaperRecorderView: View {
                 drawing: vm.paperNotes.drawing,
                 pageWidth: CGFloat(vm.paperNotes.pageWidth),
                 tool: toolState.makePKTool(),
+                appearance: paperAppearance,
                 isEditable: true,
                 controller: canvasController,
                 onDrawingChange: { vm.paperNotes.drawingDidChange($0) }
@@ -136,19 +166,23 @@ struct PaperRecorderView: View {
                     .strokeBorder(Color.black.opacity(0.08), lineWidth: 0.75)
             )
             .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+            .onPencilSqueeze { handleSqueeze($0) }
+            .sensoryFeedback(.impact(weight: .light), trigger: squeezeHapticCount)
 
-            VStack(spacing: 8) {
-                topControlBar
-                // A narrow iPhone gets the compact palette (colours and redo behind menus) so nothing is cut off.
-                ViewThatFits(in: .horizontal) {
-                    toolPalette(compact: false)
-                    toolPalette(compact: true)
+            GlassEffectContainer(spacing: 8) {
+                VStack(spacing: 8) {
+                    topControlBar
+                    // A narrow iPhone gets the compact palette (colours and redo behind menus) so nothing is cut off.
+                    ViewThatFits(in: .horizontal) {
+                        toolPalette(compact: false)
+                        toolPalette(compact: true)
+                    }
+                    statusBanners
                 }
-                statusBanners
             }
             .padding(.horizontal, 12)
             .padding(.top, 10)
-            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme)
+            .environment(\.colorScheme, PaperCanvasMetrics.paperColorScheme(paperAppearance))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -160,7 +194,8 @@ struct PaperRecorderView: View {
             canRedo: canvasController.canRedo,
             onUndo: { canvasController.undo() },
             onRedo: { canvasController.redo() },
-            compact: compact
+            compact: compact,
+            appearance: paperAppearance
         )
     }
 

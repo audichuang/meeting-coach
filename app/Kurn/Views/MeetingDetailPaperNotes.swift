@@ -80,17 +80,24 @@ struct PaperNoteSheet: Identifiable {
 private struct PaperNotePreviewCard: View {
     let note: PaperNote
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @State private var thumbnailCache = PaperNoteThumbnailCache()
     @State private var thumbnail: UIImage?
 
+    /// Matches the editor, so a card never shows white paper where the note opens charcoal.
+    private var appearance: PaperAppearance {
+        .resolve(followsSystemDarkMode: settings?.paperFollowsDarkMode ?? true, systemIsDark: systemColorScheme == .dark)
+    }
+
     private var renderKey: String {
-        "\(note.id.uuidString)-\(note.updatedAt.timeIntervalSinceReferenceDate)-\(note.strokeCount)-\(note.drawingData.count)-\(Int((displayScale * 100).rounded()))"
+        "\(note.id.uuidString)-\(note.updatedAt.timeIntervalSinceReferenceDate)-\(note.strokeCount)-\(note.drawingData.count)-\(Int((displayScale * 100).rounded()))-\(appearance.rawValue)"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             ZStack {
-                Color(uiColor: PaperCanvasContainerView.paperBackgroundColor)
+                Color(uiColor: appearance.backgroundColor)
                 if let image = thumbnail {
                     Image(uiImage: image)
                         .resizable()
@@ -118,7 +125,7 @@ private struct PaperNotePreviewCard: View {
         .frame(width: PaperNoteThumbnail.cardSize.width, alignment: .leading)
         .contentShape(Rectangle())
         .task(id: renderKey) {
-            thumbnail = thumbnailCache.image(for: note, displayScale: displayScale)
+            thumbnail = thumbnailCache.image(for: note, displayScale: displayScale, appearance: appearance)
         }
     }
 }
@@ -135,6 +142,8 @@ struct PaperNoteEditorView: View {
     let onSeek: (Recording, TimeInterval) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(\.modelContext) private var modelContext
     @Environment(RecordingSessionController.self) private var recordingSession: RecordingSessionController?
     @State private var session: PaperNoteSession?
@@ -145,6 +154,7 @@ struct PaperNoteEditorView: View {
     @State private var error: AppError?
     @State private var playbackBlockedNoticeID: UUID?
     @State private var showingNowPlaying = false
+    @Namespace private var playerZoom
 
     private var recording: Recording? {
         guard let id = note?.recordingID else { return nil }
@@ -156,6 +166,10 @@ struct PaperNoteEditorView: View {
 
     private var canSeek: Bool {
         session == nil && recording?.isReadyForConsumption == true && note?.anchors.isEmpty == false
+    }
+
+    private var paperAppearance: PaperAppearance {
+        .resolve(followsSystemDarkMode: settings?.paperFollowsDarkMode ?? true, systemIsDark: systemColorScheme == .dark)
     }
 
     private var drawing: PKDrawing {
@@ -178,6 +192,7 @@ struct PaperNoteEditorView: View {
                     drawing: drawing,
                     pageWidth: max(200, CGFloat(note?.pageWidth ?? PaperNote.defaultPageWidth)),
                     tool: toolState.makePKTool(),
+                    appearance: paperAppearance,
                     isEditable: session != nil,
                     controller: canvasController,
                     onDrawingChange: { session?.drawingDidChange($0) },
@@ -198,7 +213,7 @@ struct PaperNoteEditorView: View {
         .onDisappear { session?.finishInBackground() }
         .sheet(item: $shareItem) { item in ActivityView(items: item.urls) }
         .sheet(isPresented: $showingNowPlaying) {
-            if let context = playback() { NowPlayingView(context: context) }
+            if let context = playback() { NowPlayingView(context: context, zoomNamespace: playerZoom) }
         }
         .errorAlert($error)
     }
@@ -209,7 +224,8 @@ struct PaperNoteEditorView: View {
             canUndo: canvasController.canUndo,
             canRedo: canvasController.canRedo,
             onUndo: { canvasController.undo() },
-            onRedo: { canvasController.redo() }
+            onRedo: { canvasController.redo() },
+            appearance: paperAppearance
         )
     }
 
@@ -246,9 +262,9 @@ struct PaperNoteEditorView: View {
                 }
                 .accessibilityIdentifier("paper.editor.playback.blocked_notice")
         } else if recordingSession?.isActive != true, let context = playback() {
-            MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play")
-                // The page is always light paper; dark-scheme glass text would vanish on it.
-                .environment(\.colorScheme, .light)
+            MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play", zoomNamespace: playerZoom)
+                // Glass text over the page must match the paper, not the system.
+                .environment(\.colorScheme, paperAppearance.colorScheme)
         } else if canSeek {
             hint(NSLocalizedString("paper.notes.seek_hint", comment: "Tap ink to play from when it was written"))
         } else if isBeingRecorded {

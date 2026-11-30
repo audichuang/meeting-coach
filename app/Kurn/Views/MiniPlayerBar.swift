@@ -44,12 +44,42 @@ struct NowPlayingContext {
     }
 }
 
+/// Zoom-transition identity shared by the mini bar (source) and the Now Playing sheet.
+enum PlayerZoom {
+    static let sourceID = "miniPlayer"
+}
+
+/// Says the enhancement switch failed and the original audio is still playing.
+struct EnhancementSwapNotice: View {
+    let context: NowPlayingContext
+
+    var body: some View {
+        if context.enhancement.hasSwapFailed(context.recording) {
+            MiniPlayerNotice(
+                isLoading: false,
+                message: NSLocalizedString("player.enhancement.swap_failed", comment: "Switching voice enhancement failed; still playing the previous audio"),
+                onDismiss: { context.enhancement.setSwapFailed(false, for: context.recording) }
+            )
+        }
+    }
+}
+
 struct MiniPlayerBar: View {
     let context: NowPlayingContext
     let onExpand: () -> Void
     var playButtonID = "player.mini.play"
+    /// Lets the Now Playing sheet zoom out of this bar; nil skips the transition.
+    var zoomNamespace: Namespace.ID?
 
     var body: some View {
+        VStack(spacing: 0) {
+            EnhancementSwapNotice(context: context)
+            bar
+        }
+    }
+
+    @ViewBuilder
+    private var bar: some View {
         let player = context.player
         let time = player.currentTime
         let duration = context.duration
@@ -93,7 +123,7 @@ struct MiniPlayerBar: View {
         }
         .padding(.leading, 20)
         .padding(.trailing, 8)
-        .frame(height: 56)
+        .frame(minHeight: 56)
         .overlay(alignment: .bottom) {
             GeometryReader { proxy in
                 Capsule()
@@ -108,6 +138,7 @@ struct MiniPlayerBar: View {
             .accessibilityHidden(true)
         }
         .glassEffect(.regular.interactive(), in: .capsule)
+        .modifier(ZoomSource(namespace: zoomNamespace))
         .simultaneousGesture(
             DragGesture(minimumDistance: 16).onEnded { value in
                 if value.translation.height < -24 { onExpand() }
@@ -162,6 +193,18 @@ struct MiniPlayerNotice: View {
         .glassEffect(.regular, in: .capsule)
         .accessibilityIdentifier("player.mini.notice")
         .miniPlayerPlacement()
+    }
+}
+
+private struct ZoomSource: ViewModifier {
+    let namespace: Namespace.ID?
+
+    func body(content: Content) -> some View {
+        if let namespace {
+            content.matchedTransitionSource(id: PlayerZoom.sourceID, in: namespace)
+        } else {
+            content
+        }
     }
 }
 

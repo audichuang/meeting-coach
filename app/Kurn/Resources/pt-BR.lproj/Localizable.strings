@@ -1223,6 +1223,8 @@
 "recorder.status.paused_accessibility" = "Pausado %@";
 "coach.cost.estimate" = "Est. US$%.2f";
 "settings.meeting_coach_show_live_cost" = "Mostrar gasto de IA ao gravar";
+"settings.paper_follows_dark_mode" = "Papel manuscrito segue o modo escuro";
+"settings.pencil_squeeze_asks_coach" = "Apertar a Apple Pencil para perguntar “O que dizer?”";
 "coach.grip.label" = "Alça da coluna do coach";
 "coach.grip.hint" = "Arraste para expandir ou trocar de lado";
 "coach.grip.expand" = "Expandir";
@@ -1251,5 +1253,7 @@
 "player.enhancement.processing" = "Processando %d%%";
 "player.enhancement.on" = "Realçado";
 "player.enhancement.failed" = "Falhou";
+"player.enhancement.swap_failed" = "Não foi possível alternar o aprimoramento de voz. Continua tocando o áudio anterior.";
+"player.prepare_failed" = "Não foi possível preparar este áudio para reprodução.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "O realce de voz é lembrado e vale para as próximas gravações.";

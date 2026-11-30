@@ -1223,6 +1223,8 @@
 "recorder.status.paused_accessibility" = "En pause %@";
 "coach.cost.estimate" = "Estim. US$%.2f";
 "settings.meeting_coach_show_live_cost" = "Afficher le coût de l'IA pendant l'enregistrement";
+"settings.paper_follows_dark_mode" = "Le papier manuscrit suit le mode sombre";
+"settings.pencil_squeeze_asks_coach" = "Presser l’Apple Pencil pour demander « Que dire ? »";
 "coach.grip.label" = "Poignée de la colonne du coach";
 "coach.grip.hint" = "Faites glisser pour agrandir ou changer de côté";
 "coach.grip.expand" = "Agrandir";
@@ -1251,5 +1253,7 @@
 "player.enhancement.processing" = "Traitement %d %%";
 "player.enhancement.on" = "Améliorée";
 "player.enhancement.failed" = "Échec";
+"player.enhancement.swap_failed" = "Impossible de changer l’amélioration vocale. La lecture continue avec l’audio précédent.";
+"player.prepare_failed" = "Impossible de préparer cet audio pour la lecture.";
 "player.enhancement.original" = "Originale";
 "player.enhancement.footnote" = "L’amélioration de la voix est mémorisée et s’applique aux prochains enregistrements.";

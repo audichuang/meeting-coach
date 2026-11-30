@@ -87,6 +87,7 @@ struct MeetingDetailView: View {
     @State var playbackFailure: PlaybackFailure?
     /// The "Now Playing" sheet the mini player opens.
     @State var showingNowPlaying = false
+    @Namespace var playerZoom
     @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
     /// The first transcription failure among this meeting's own recordings
     /// (H9 PR 21) — `transcription` is one app-wide shared instance, so this screen
@@ -186,9 +187,10 @@ struct MeetingDetailView: View {
                 .readingColumn()
             Divider().overlay(Theme.separator)
             tabContent.readingColumn()
+                .scrollEdgeEffectStyle(.soft, for: .bottom)
         }
         // Every section but Chat, which stacks the player above its composer.
-        .safeAreaBar(edge: .bottom) { if tab != .chat { miniPlayer.background { miniPlayerFade } } }
+        .safeAreaBar(edge: .bottom) { if tab != .chat { miniPlayer } }
         // The Chat tab sits on the system background so the keyboard blends
         // with it (see `MeetingChatView`); the header follows so the two
         // don't meet in a visible seam at the divider.

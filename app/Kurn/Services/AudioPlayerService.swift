@@ -183,8 +183,17 @@ final class AudioPlayerService: NSObject {
         let player = try AVAudioPlayer(contentsOf: url)
         player.enableRate = true
         player.rate = rate
-        player.prepareToPlay()
+        try requirePrepared(player.prepareToPlay())
         return player
+    }
+
+    /// `prepareToPlay()` returning false means the file cannot be played; treating it as
+    /// success installed a player that stays silent. Failing here makes a fresh load
+    /// report it and a variant swap keep the old player.
+    nonisolated static func requirePrepared(_ prepared: Bool) throws {
+        guard prepared else {
+            throw AppError.audioError(NSLocalizedString("player.prepare_failed", comment: "The audio file could not be prepared for playback"))
+        }
     }
 
     func play() {
@@ -290,7 +299,8 @@ final class AudioPlayerService: NSObject {
             pause: { [weak self] in self?.pause() },
             toggle: { [weak self] in self?.togglePlayPause() },
             skip: { [weak self] interval in self?.skip(by: interval) },
-            seek: { [weak self] position in self?.seek(to: position) }
+            seek: { [weak self] position in self?.seek(to: position) },
+            setRate: { [weak self] rate in self?.setRate(rate) }
         )
     }
 

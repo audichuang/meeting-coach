@@ -1223,6 +1223,8 @@
 "recorder.status.paused_accessibility" = "已暂停 %@";
 "coach.cost.estimate" = "估算 US$%.2f";
 "settings.meeting_coach_show_live_cost" = "录音时显示 AI 花费";
+"settings.paper_follows_dark_mode" = "手写纸跟随深色模式";
+"settings.pencil_squeeze_asks_coach" = "捏一下 Apple Pencil 就问“我该说什么”";
 "coach.grip.label" = "教练栏把手";
 "coach.grip.hint" = "拖这条可以展开或换边";
 "coach.grip.expand" = "展开";
@@ -1251,5 +1253,7 @@
 "player.enhancement.processing" = "处理中 %d%%";
 "player.enhancement.on" = "增强";
 "player.enhancement.failed" = "失败";
+"player.enhancement.swap_failed" = "语音增强切换失败，仍在播放原声";
+"player.prepare_failed" = "无法准备这段音频进行播放";
 "player.enhancement.original" = "原声";
 "player.enhancement.footnote" = "语音增强的开关会被记住，之后播放的录音也会使用。";

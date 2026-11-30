@@ -76,7 +76,7 @@ struct MeetingCard: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     if meeting.isFavorite {
                         Image(systemName: "star.fill")
@@ -96,7 +96,7 @@ struct MeetingCard: View {
                     Text(preview)
                         .font(Theme.footnote)
                         .foregroundStyle(Theme.textSecondary)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
 
                 classifiers
@@ -110,31 +110,31 @@ struct MeetingCard: View {
         .kurnCard()
     }
 
-    @ViewBuilder
+    /// One quiet line: date, duration, and a state only when it needs attention.
     private var metadata: some View {
-        FlowLayout(horizontalSpacing: 10, verticalSpacing: 4) {
-            metadataItem(systemImage: "calendar", text: meeting.createdAt.meetingDisplay)
-            if meeting.totalDuration > 0 {
-                metadataItem(systemImage: "clock", text: meeting.totalDuration.clockDisplay)
+        let parts = [meeting.createdAt.meetingDisplay, meeting.totalDuration > 0 ? meeting.totalDuration.clockDisplay : nil]
+        return HStack(spacing: 8) {
+            Text(parts.compactMap { $0 }.joined(separator: " · "))
+                .font(Theme.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+            if needsAttention {
+                metadataItem(systemImage: transcriptionIcon, text: meeting.aggregateStatus.displayName, tint: transcriptionColor)
             }
-            metadataItem(
-                systemImage: transcriptionIcon,
-                text: meeting.aggregateStatus.displayName,
-                tint: transcriptionColor
-            )
-            if !meeting.summaries.isEmpty {
-                metadataItem(
-                    systemImage: "sparkles",
-                    text: summaryCountText,
-                    tint: Theme.info
-                )
-            }
+        }
+    }
+
+    /// Finished and untranscribed meetings are the normal case and stay unmarked.
+    private var needsAttention: Bool {
+        switch meeting.aggregateStatus {
+        case .inProgress, .pending, .failed: return true
+        case .none, .done: return false
         }
     }
 
     @ViewBuilder
     private var classifiers: some View {
-        let visibleTags = Array(meeting.tags.prefix(3))
+        let visibleTags = Array(meeting.tags.prefix(2))
         let overflowCount = max(0, meeting.tags.count - visibleTags.count)
         if meeting.folder != nil || !meeting.tags.isEmpty {
             FlowLayout(horizontalSpacing: 6, verticalSpacing: 6) {
@@ -185,15 +185,6 @@ struct MeetingCard: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(Color(hex: folder.colorHex).opacity(0.12), in: Capsule())
-    }
-
-    private var summaryCountText: String {
-        let count = meeting.summaries.count
-        let key = count == 1 ? "meetings.summary_count.one" : "meetings.summary_count.other"
-        return String(
-            format: NSLocalizedString(key, comment: "Number of summaries on a meeting card"),
-            count
-        )
     }
 
     private var transcriptionIcon: String {

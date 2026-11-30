@@ -53,8 +53,8 @@ struct PaperInkColor: Identifiable, Equatable {
     let highlighterColor: UIColor
 
     /// The swatch shows the ink the selected tool actually lays down.
-    func displayColor(for tool: PaperToolKind) -> Color {
-        Color(uiColor: tool == .highlighter ? highlighterColor : penColor)
+    func displayColor(for tool: PaperToolKind, appearance: PaperAppearance = .light) -> Color {
+        Color(uiColor: appearance.displayInk(tool == .highlighter ? highlighterColor : penColor))
     }
     var accessibilityLabel: String { NSLocalizedString(localizationKey, comment: "Ink color") }
 
@@ -180,6 +180,8 @@ struct PaperToolPalette: View {
     /// Narrow screens (iPhone portrait): colours behind one swatch and redo, lasso and
     /// stroke width behind ⋯, so nothing scrolls off the edge.
     var compact = false
+    /// The swatches show the ink as it will appear on this paper.
+    var appearance: PaperAppearance = .light
 
     /// Tool whose options popover is open; tapping the already selected pen,
     /// highlighter or eraser opens it, as in other note apps.
@@ -223,7 +225,7 @@ struct PaperToolPalette: View {
             }
         } label: {
             Circle()
-                .fill(selection.selectedColor.displayColor(for: selection.kind))
+                .fill(selection.selectedColor.displayColor(for: selection.kind, appearance: appearance))
                 .frame(width: 18, height: 18)
                 .frame(width: 34, height: 34)
                 .contentShape(Circle())
@@ -393,7 +395,7 @@ struct PaperToolPalette: View {
                     optionsTool = nil
                 } label: {
                     Circle()
-                        .fill(selection.selectedColor.displayColor(for: selection.kind))
+                        .fill(selection.selectedColor.displayColor(for: selection.kind, appearance: appearance))
                         .frame(width: option.previewDiameter, height: option.previewDiameter)
                         .frame(width: 44, height: 44)
                         .background(isSelected ? Theme.accent.opacity(0.14) : Color.clear, in: Circle())
@@ -414,7 +416,7 @@ struct PaperToolPalette: View {
         } label: {
             ZStack {
                 Circle()
-                    .fill(ink.displayColor(for: selection.kind))
+                    .fill(ink.displayColor(for: selection.kind, appearance: appearance))
                     .frame(width: 18, height: 18)
                 if isSelected {
                     Circle()
