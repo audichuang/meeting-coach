@@ -9,6 +9,8 @@
 
 import Foundation
 import KurnCore
+import PDFKit
+import PencilKit
 import SwiftData
 import Testing
 @testable import Kurn
@@ -263,5 +265,33 @@ struct MeetingShareSelectionTests {
                 #expect(url.deletingLastPathComponent().lastPathComponent.hasPrefix(MeetingExport.exportDirectoryPrefix))
             }
         }
+    }
+
+    @Test func handwritingCountsOnceAndBecomesOnePDF() throws {
+        let stroke = PKStroke(
+            ink: PKInk(.pen, color: .black),
+            path: PKStrokePath(controlPoints: [
+                PKStrokePoint(location: CGPoint(x: 100, y: 100), timeOffset: 0, size: CGSize(width: 4, height: 4),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2),
+                PKStrokePoint(location: CGPoint(x: 300, y: 120), timeOffset: 0.1, size: CGSize(width: 4, height: 4),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            ], creationDate: Date())
+        )
+        let data = PKDrawing(strokes: [stroke]).dataRepresentation()
+        context.insert(PaperNote(meeting: meeting, drawingData: data))
+        context.insert(PaperNote(meeting: meeting, drawingData: data))
+        context.insert(PaperNote(meeting: meeting)) // blank page: not exported
+
+        var selection = MeetingShareSelection(meeting: meeting, preselectedSummary: nil)
+        #expect(selection.handwrittenNotes.count == 2)
+        #expect(selection.selectionCount == 0)
+        #expect(try selection.handwritingFile() == nil)
+
+        selection.includesHandwriting = true
+        #expect(selection.selectionCount == 1)
+        let url = try #require(try selection.handwritingFile())
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        #expect(url.pathExtension == "pdf")
+        #expect(PDFDocument(url: url)?.pageCount == 2)
     }
 }

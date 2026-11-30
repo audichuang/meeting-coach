@@ -50,6 +50,8 @@ struct PaperCanvasView: UIViewRepresentable {
     var isEditable: Bool = true
     var controller: PaperCanvasController?
     var onDrawingChange: ((PKDrawing) -> Void)?
+    /// Read-only canvases only: a tap, in page coordinates.
+    var onTap: ((CGPoint) -> Void)?
 
     /// On the simulator there is no Apple Pencil, so DEBUG simulator/UI-test
     /// builds enable `.anyInput`. Release builds follow
@@ -83,6 +85,10 @@ struct PaperCanvasView: UIViewRepresentable {
         canvas.isScrollEnabled = true
         canvas.accessibilityIdentifier = isEditable ? "paper.canvas" : "paper.canvas.readonly"
         canvas.accessibilityLabel = NSLocalizedString("paper.canvas.accessibility", comment: "Handwriting paper")
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
+        canvas.addGestureRecognizer(tap)
+        context.coordinator.tapRecognizer = tap
+        tap.isEnabled = !isEditable && onTap != nil
         context.coordinator.applyExternalDrawing(drawing, to: container)
         controller?.attach(canvas)
         return container
@@ -96,9 +102,11 @@ struct PaperCanvasView: UIViewRepresentable {
         canvas.drawingGestureRecognizer.isEnabled = isEditable
         canvas.isUserInteractionEnabled = true
         canvas.isScrollEnabled = true
+        canvas.accessibilityIdentifier = isEditable ? "paper.canvas" : "paper.canvas.readonly"
         if isEditable {
             canvas.tool = tool
         }
+        context.coordinator.tapRecognizer?.isEnabled = !isEditable && onTap != nil
         if canvas.drawing != drawing {
             context.coordinator.applyExternalDrawing(drawing, to: container)
         }
@@ -108,6 +116,7 @@ struct PaperCanvasView: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, PKCanvasViewDelegate, UIScrollViewDelegate {
         var parent: PaperCanvasView
+        weak var tapRecognizer: UITapGestureRecognizer?
         private var isApplyingExternalDrawing = false
 
         init(parent: PaperCanvasView) {
@@ -131,6 +140,13 @@ struct PaperCanvasView: UIViewRepresentable {
             parent.onDrawingChange?(canvasView.drawing)
         }
 
+        @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
+            guard let canvas = recognizer.view as? PKCanvasView, canvas.zoomScale > 0 else { return }
+            // Content coordinates are page coordinates times the zoom scale.
+            let location = recognizer.location(in: canvas)
+            parent.onTap?(CGPoint(x: location.x / canvas.zoomScale, y: location.y / canvas.zoomScale))
+        }
+
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             (scrollView.superview as? PaperCanvasContainerView)?.syncRuledOverlay()
         }
@@ -144,7 +160,7 @@ struct PaperCanvasView: UIViewRepresentable {
 /// Opaque warm-paper backing + ruled guide layer + `PKCanvasView` zoomed to
 /// fit the logical page width without ever mutating `PKDrawing` coordinates.
 final class PaperCanvasContainerView: UIView {
-    static let paperBackgroundColor = UIColor(red: 1.0, green: 0.992, blue: 0.969, alpha: 1.0)
+    static let paperBackgroundColor = PaperCanvasMetrics.paperBackgroundColor
     static let ruledLineColor = UIColor(red: 0.85, green: 0.88, blue: 0.86, alpha: 0.62)
 
     var pageWidth: CGFloat {

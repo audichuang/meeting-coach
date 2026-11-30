@@ -113,7 +113,7 @@ struct MeetingDetailView: View {
     @State var presentedPhoto: MeetingPhoto?
     /// Read-only full-page handwritten note viewer. Not `private` —
     /// `MeetingDetailPaperNotes.swift` drives it.
-    @State var presentedPaperNote: PaperNote?
+    @State var presentedPaperNote: PaperNoteSheet?
     /// The Documents section's state. Not `private` —
     /// `MeetingDetailAttachments.swift` and the toolbar need it.
     @State var attachments = MeetingAttachmentsViewModel()
@@ -197,8 +197,10 @@ struct MeetingDetailView: View {
         .sheet(item: $presentedPhoto) { photo in
             PhotoViewerView(photo: photo, onDelete: { deletePhoto(photo) })
         }
-        .sheet(item: $presentedPaperNote) { note in
-            PaperNoteViewerView(note: note)
+        .sheet(item: $presentedPaperNote) { sheet in
+            PaperNoteEditorView(note: sheet.note, meeting: meeting, player: player) { recording, time in
+                seek(recording, to: time)
+            }
         }
         .fileImporter(
             isPresented: $attachments.isShowingImporter,

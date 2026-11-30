@@ -170,6 +170,14 @@ struct MeetingLibrary {
         ))
     }
 
+    /// Deletes one page of handwritten notes. Refused while its recording is
+    /// still being captured: the live recorder keeps writing to that row.
+    func deletePaperNote(_ note: PaperNote, in meeting: Meeting) throws(AppError) {
+        try requireNoCaptureInProgress(meeting.recordings.filter { $0.id == note.recordingID })
+        context.delete(note)
+        try save()
+    }
+
     /// Deletes one photo and its file. A photo is meeting-derived content like
     /// any other, so it gets the same crash-safety guarantee as a recording.
     func deletePhoto(_ photo: MeetingPhoto) throws(AppError) {

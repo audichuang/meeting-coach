@@ -1130,6 +1130,20 @@
 "paper.notes.title" = "手寫筆記";
 "paper.notes.open_hint" = "開啟全頁手寫筆記";
 "paper.notes.updated" = "更新於 %@";
+"paper.size.fine" = "細";
+"paper.size.medium" = "中";
+"paper.size.bold" = "粗";
+"paper.eraser.stroke" = "整筆擦除";
+"paper.eraser.partial" = "局部擦除";
+"paper.tool.options_hint" = "再點一下可選粗細或擦法";
+"paper.notes.add" = "新增手寫頁";
+"paper.notes.delete" = "刪除這一頁";
+"paper.notes.edit" = "編輯";
+"paper.notes.share_pdf" = "分享 PDF";
+"paper.notes.seek_hint" = "點筆跡，從寫下那時的錄音開始播放";
+"paper.notes.recording_in_progress" = "還在錄音中，停止後才能編輯";
+"share.handwriting.title" = "所有手寫頁";
+"share.handwriting.subtitle" = "一律以 PDF 分享";
 "coach.portrait.expand" = "展開會議教練";
 "coach.portrait.collapse" = "收合會議教練";
 

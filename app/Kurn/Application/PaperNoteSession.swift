@@ -2,7 +2,8 @@
 //  PaperNoteSession.swift
 //  Kurn
 //
-//  Owns handwritten-note persistence for one live recording session.
+//  Owns handwritten-note persistence for one live recording session, or for
+//  one page edited outside a recording (`init(editing:meeting:modelContext:)`).
 //  Completely off the audio path: writing strokes schedules a debounced
 //  background serialization of a `PKDrawing` value snapshot (at most one
 //  serialization in flight, coalescing rapid edits) and applies the bytes to
@@ -49,12 +50,18 @@ final class PaperNoteSession {
     private(set) var hasUnsavedChanges = false
     /// Recording-relative time anchors for stroke batches.
     private(set) var anchors: [PaperStrokeAnchor] = []
-    /// Active recording id once capture owns a `Recording` row.
+    /// Active recording id once capture owns a `Recording` row; nil for a
+    /// page written outside a recording.
     private(set) var recordingID: UUID?
+    /// True once saves may reach SwiftData: after `begin(recordingID:)` for a
+    /// live recording, or from the start for a page edited outside one.
+    private(set) var isAttached = false
 
     @ObservationIgnored private let meeting: Meeting
     @ObservationIgnored private let modelContext: ModelContext
-    @ObservationIgnored private let elapsed: @MainActor () -> TimeInterval
+    /// Recording clock for time anchors; nil when no recording is running, so
+    /// strokes added after the meeting get no recording offset.
+    @ObservationIgnored private let elapsed: (@MainActor () -> TimeInterval)?
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let debounceInterval: Duration
     @ObservationIgnored private let maxWaitInterval: Duration
@@ -94,7 +101,7 @@ final class PaperNoteSession {
         retryBaseInterval: Duration = .seconds(1),
         maxAutomaticRetries: Int = 3,
         sleepClock: any SleepClock = SystemClock(),
-        elapsed: @escaping @MainActor () -> TimeInterval,
+        elapsed: (@MainActor () -> TimeInterval)?,
         now: @escaping @MainActor () -> Date = { Date() },
         persist: @escaping @MainActor (ModelContext) -> AppError? = { $0.saveOrError() },
         serialize: @escaping DrawingSerializer = { await PaperNoteSession.serializeOffMain($0) }
@@ -120,6 +127,7 @@ final class PaperNoteSession {
     func begin(recordingID: UUID) {
         guard !isCancelled else { return }
         self.recordingID = recordingID
+        isAttached = true
         if hasUnsavedChanges {
             scheduleDebouncedSave()
         }
@@ -136,7 +144,7 @@ final class PaperNoteSession {
         consecutiveSaveFailures = 0
         retryTask?.cancel()
         retryTask = nil
-        if pendingBatchOffset == nil {
+        if pendingBatchOffset == nil, let elapsed {
             pendingBatchOffset = max(0, elapsed())
         }
         scheduleDebouncedSave()
@@ -159,7 +167,7 @@ final class PaperNoteSession {
         if !hasUnsavedChanges, serializationTask == nil {
             return true
         }
-        guard recordingID != nil else { return false }
+        guard isAttached else { return false }
         consecutiveSaveFailures = 0
         startCoalescedBackgroundFlush()
         await waitForInFlightFlush()
@@ -172,38 +180,6 @@ final class PaperNoteSession {
         while let task = serializationTask {
             await task.value
         }
-    }
-
-    /// Flushes unsaved strokes when the app moves to the background, requesting
-    /// brief background execution time so serialization and save complete
-    /// before iOS suspends the process. Returns the background flush task
-    /// reporting `true` on success and `false` on failure, or `nil` when
-    /// nothing needed flushing.
-    @discardableResult
-    func flushForBackground() -> Task<Bool, Never>? {
-        guard !isCancelled, hasUnsavedChanges, recordingID != nil else { return nil }
-        #if canImport(UIKit)
-        let application = UIApplication.shared
-        var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
-        backgroundTaskID = application.beginBackgroundTask(withName: "PaperNoteBackgroundFlush") {
-            if backgroundTaskID != .invalid {
-                application.endBackgroundTask(backgroundTaskID)
-                backgroundTaskID = .invalid
-            }
-        }
-        return Task { @MainActor [weak self] in
-            let succeeded = await self?.flush() ?? false
-            if backgroundTaskID != .invalid {
-                application.endBackgroundTask(backgroundTaskID)
-                backgroundTaskID = .invalid
-            }
-            return succeeded
-        }
-        #else
-        return Task { @MainActor [weak self] in
-            await self?.flush() ?? false
-        }
-        #endif
     }
 
     /// Waits for any in-flight serialization to complete and then serializes
@@ -235,7 +211,7 @@ final class PaperNoteSession {
         maxWaitTask = nil
         retryTask?.cancel()
         retryTask = nil
-        guard hasUnsavedChanges || serializationTask != nil, recordingID != nil else { return nil }
+        guard hasUnsavedChanges || serializationTask != nil, isAttached else { return nil }
         #if canImport(UIKit)
         let application = UIApplication.shared
         var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
@@ -278,6 +254,7 @@ final class PaperNoteSession {
         needsFollowUpFlush = false
         note = nil
         recordingID = nil
+        isAttached = false
         hasUnsavedChanges = false
         lastSaveError = nil
         pendingBatchOffset = nil
@@ -285,7 +262,7 @@ final class PaperNoteSession {
 
     private func scheduleDebouncedSave() {
         debounceTask?.cancel()
-        guard recordingID != nil else { return }
+        guard isAttached else { return }
         let debounceSeconds = Self.seconds(from: debounceInterval)
         let clock = sleepClock
         debounceTask = Task { [weak self] in
@@ -303,7 +280,7 @@ final class PaperNoteSession {
     }
 
     private func scheduleMaxWaitIfNeeded() {
-        guard recordingID != nil, maxWaitTask == nil else { return }
+        guard isAttached, maxWaitTask == nil else { return }
         let maxWaitSeconds = Self.seconds(from: maxWaitInterval)
         let clock = sleepClock
         maxWaitTask = Task { [weak self] in
@@ -329,7 +306,7 @@ final class PaperNoteSession {
         retryTask = nil
         maxWaitTask?.cancel()
         maxWaitTask = nil
-        guard !isCancelled, hasUnsavedChanges, recordingID != nil else { return }
+        guard !isCancelled, hasUnsavedChanges, isAttached else { return }
         guard consecutiveSaveFailures <= maxAutomaticRetries else {
             AppLog.persistence.atError.error(
                 "PaperNoteSession: retry budget exhausted after \(self.consecutiveSaveFailures, privacy: .public) failures"
@@ -359,7 +336,7 @@ final class PaperNoteSession {
         debounceTask = nil
         retryTask?.cancel()
         retryTask = nil
-        guard !isCancelled, hasUnsavedChanges, recordingID != nil else { return }
+        guard !isCancelled, hasUnsavedChanges, isAttached else { return }
 
         if serializationTask != nil {
             needsFollowUpFlush = true
@@ -403,7 +380,7 @@ final class PaperNoteSession {
             inFlightGeneration = 0
         }
 
-        guard !isCancelled, let recordingID else { return }
+        guard !isCancelled, isAttached else { return }
         guard generation > persistedGeneration else {
             if hasUnsavedChanges, needsFollowUpFlush {
                 needsFollowUpFlush = false
@@ -448,7 +425,7 @@ final class PaperNoteSession {
     private func applySerializedDrawing(
         data: Data,
         strokeCount: Int,
-        recordingID: UUID,
+        recordingID: UUID?,
         generation: UInt64,
         batchOffset: TimeInterval?
     ) -> Bool {
@@ -503,5 +480,57 @@ final class PaperNoteSession {
         persistedGeneration = generation
         lastSavedAt = timestamp
         return true
+    }
+}
+
+extension PaperNoteSession {
+    /// Opens `note` (or, when nil, a new page of `meeting`) for writing
+    /// outside a recording: from the meeting screen after the meeting, or
+    /// before it. The note keeps its recording link and time anchors; new
+    /// strokes get none, because no recording is running.
+    convenience init(editing note: PaperNote?, meeting: Meeting, modelContext: ModelContext) {
+        self.init(
+            meeting: meeting,
+            modelContext: modelContext,
+            pageWidth: note?.pageWidth ?? PaperNote.defaultPageWidth,
+            elapsed: nil
+        )
+        self.note = note
+        drawing = note?.loadDrawing() ?? PKDrawing()
+        anchors = note?.anchors ?? []
+        recordingID = note?.recordingID
+        isAttached = true
+    }
+
+    /// Flushes unsaved strokes when the app moves to the background, requesting
+    /// brief background execution time so serialization and save complete
+    /// before iOS suspends the process. Returns the background flush task
+    /// reporting `true` on success and `false` on failure, or `nil` when
+    /// nothing needed flushing.
+    @discardableResult
+    func flushForBackground() -> Task<Bool, Never>? {
+        guard !isCancelled, hasUnsavedChanges, isAttached else { return nil }
+        #if canImport(UIKit)
+        let application = UIApplication.shared
+        var backgroundTaskID = UIBackgroundTaskIdentifier.invalid
+        backgroundTaskID = application.beginBackgroundTask(withName: "PaperNoteBackgroundFlush") {
+            if backgroundTaskID != .invalid {
+                application.endBackgroundTask(backgroundTaskID)
+                backgroundTaskID = .invalid
+            }
+        }
+        return Task { @MainActor [weak self] in
+            let succeeded = await self?.flush() ?? false
+            if backgroundTaskID != .invalid {
+                application.endBackgroundTask(backgroundTaskID)
+                backgroundTaskID = .invalid
+            }
+            return succeeded
+        }
+        #else
+        return Task { @MainActor [weak self] in
+            await self?.flush() ?? false
+        }
+        #endif
     }
 }

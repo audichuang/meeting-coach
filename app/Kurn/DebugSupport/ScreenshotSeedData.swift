@@ -24,6 +24,7 @@
 import AVFoundation
 import Foundation
 import KurnCore
+import PencilKit
 import SwiftData
 
 @MainActor
@@ -117,6 +118,9 @@ enum ScreenshotSeedData {
         )
         context.insert(recording)
         writeSilentAudioFile(fileName: recording.fileName)
+        if ProcessInfo.processInfo.environment["KURN_DEBUG_SEED_PAPER_NOTE"] == "1" {
+            seedPaperNote(into: context, meeting: meeting, recording: recording)
+        }
 
         let segments = timedSegments(text.roadmapLines, [
             ("Speaker 1", 0, 18),
@@ -168,6 +172,26 @@ enum ScreenshotSeedData {
             fileSize: 482_000,
             pageCount: 6,
             extractedText: text.roadmapAttachmentText
+        ))
+    }
+
+    /// Two lines of ink written during `recording`, with one time anchor, for
+    /// checking tap-to-play on handwritten notes. Off by default so store
+    /// screenshots stay as they were.
+    private static func seedPaperNote(into context: ModelContext, meeting: Meeting, recording: Recording) {
+        let written = Date().addingTimeInterval(-600)
+        let strokes = [220.0, 300.0].map { y in
+            let points = [100.0, 400.0, 640.0].map { x in
+                PKStrokePoint(location: CGPoint(x: x, y: y), timeOffset: 0, size: CGSize(width: 4, height: 4),
+                              opacity: 1, force: 1, azimuth: 0, altitude: .pi / 2)
+            }
+            return PKStroke(ink: PKInk(.pen, color: .black), path: PKStrokePath(controlPoints: points, creationDate: written))
+        }
+        context.insert(PaperNote(
+            meeting: meeting,
+            recordingID: recording.id,
+            drawingData: PKDrawing(strokes: strokes).dataRepresentation(),
+            anchors: [PaperStrokeAnchor(strokeCount: 2, recordingOffset: 0.5, recordedAt: written.addingTimeInterval(3))]
         ))
     }
 

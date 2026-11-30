@@ -4,7 +4,8 @@
 //
 //  Compact floating Liquid Glass drawing palette for the paper recording
 //  screen: pen, highlighter, eraser, lasso, curated opaque ink colors, and
-//  undo/redo. Avoids `PKToolPicker` layout conflicts with the portrait coach
+//  undo/redo. Tapping the selected pen, highlighter or eraser again opens its
+//  size or erase-mode options. Avoids `PKToolPicker` layout conflicts with the portrait coach
 //  bar and landscape sidebar while keeping tools one tap away.
 //
 
@@ -86,20 +87,81 @@ struct PaperInkColor: Identifiable, Equatable {
     }
 }
 
+/// Stroke thickness offered for the pen and the highlighter.
+enum PaperStrokeSize: String, CaseIterable, Identifiable {
+    case fine
+    case medium
+    case bold
+
+    var id: String { rawValue }
+
+    var penWidth: CGFloat {
+        switch self {
+        case .fine: return 1.8
+        case .medium: return 3.0
+        case .bold: return 5.5
+        }
+    }
+
+    var highlighterWidth: CGFloat {
+        switch self {
+        case .fine: return 10
+        case .medium: return 18
+        case .bold: return 28
+        }
+    }
+
+    /// Diameter of the dot that previews this size in the options popover.
+    var previewDiameter: CGFloat {
+        switch self {
+        case .fine: return 5
+        case .medium: return 9
+        case .bold: return 14
+        }
+    }
+
+    var accessibilityLabel: String {
+        NSLocalizedString("paper.size.\(rawValue)", comment: "Stroke size")
+    }
+}
+
+/// Whole-stroke erasing (tap a stroke to remove it) or partial erasing
+/// (rub out only the ink under the eraser).
+enum PaperEraserMode: String, CaseIterable, Identifiable {
+    case stroke
+    case partial
+
+    var id: String { rawValue }
+
+    var systemImage: String {
+        switch self {
+        case .stroke: return "scribble"
+        case .partial: return "eraser.line.dashed"
+        }
+    }
+
+    var label: String {
+        NSLocalizedString("paper.eraser.\(rawValue)", comment: "Eraser mode")
+    }
+}
+
 struct PaperToolState: Equatable {
     var kind: PaperToolKind = .pen
     var colorID: String = PaperInkColor.palette[0].id
+    var penSize: PaperStrokeSize = .medium
+    var highlighterSize: PaperStrokeSize = .medium
+    var eraserMode: PaperEraserMode = .stroke
 
     var selectedColor: PaperInkColor { PaperInkColor.resolve(colorID) }
 
     func makePKTool() -> PKTool {
         switch kind {
         case .pen:
-            return PKInkingTool(.pen, color: selectedColor.penColor, width: 3.0)
+            return PKInkingTool(.pen, color: selectedColor.penColor, width: penSize.penWidth)
         case .highlighter:
-            return PKInkingTool(.marker, color: selectedColor.highlighterColor, width: 18.0)
+            return PKInkingTool(.marker, color: selectedColor.highlighterColor, width: highlighterSize.highlighterWidth)
         case .eraser:
-            return PKEraserTool(.vector)
+            return eraserMode == .stroke ? PKEraserTool(.vector) : PKEraserTool(.bitmap, width: 16)
         case .lasso:
             return PKLassoTool()
         }
@@ -112,6 +174,10 @@ struct PaperToolPalette: View {
     let canRedo: Bool
     let onUndo: () -> Void
     let onRedo: () -> Void
+
+    /// Tool whose options popover is open; tapping the already selected pen,
+    /// highlighter or eraser opens it, as in other note apps.
+    @State private var optionsTool: PaperToolKind?
 
     var body: some View {
         HStack(spacing: 4) {
@@ -157,7 +223,11 @@ struct PaperToolPalette: View {
     private func toolButton(_ tool: PaperToolKind) -> some View {
         let isSelected = selection.kind == tool
         return Button {
-            selection.kind = tool
+            if isSelected, tool != .lasso {
+                optionsTool = tool
+            } else {
+                selection.kind = tool
+            }
         } label: {
             Image(systemName: tool.systemImage)
                 .font(.system(size: 16, weight: isSelected ? .semibold : .regular))
@@ -173,7 +243,74 @@ struct PaperToolPalette: View {
         .buttonStyle(.plain)
         .accessibilityLabel(tool.accessibilityLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(isSelected && tool != .lasso
+            ? NSLocalizedString("paper.tool.options_hint", comment: "Tap again for size or eraser mode")
+            : "")
         .accessibilityIdentifier(tool.accessibilityIdentifier)
+        .popover(isPresented: Binding(
+            get: { optionsTool == tool },
+            set: { if !$0 { optionsTool = nil } }
+        )) {
+            toolOptions(tool)
+                .padding(12)
+                .presentationCompactAdaptation(.popover)
+        }
+    }
+
+    @ViewBuilder
+    private func toolOptions(_ tool: PaperToolKind) -> some View {
+        switch tool {
+        case .pen:
+            sizeOptions(selection: $selection.penSize)
+        case .highlighter:
+            sizeOptions(selection: $selection.highlighterSize)
+        case .eraser:
+            HStack(spacing: 8) {
+                ForEach(PaperEraserMode.allCases) { mode in
+                    let isSelected = selection.eraserMode == mode
+                    Button {
+                        selection.eraserMode = mode
+                        optionsTool = nil
+                    } label: {
+                        Label(mode.label, systemImage: mode.systemImage)
+                            .font(Theme.footnoteEmphasized)
+                            .foregroundStyle(isSelected ? Theme.accent : Theme.textPrimary)
+                            .padding(.horizontal, 12)
+                            .frame(minHeight: 44)
+                            .background(isSelected ? Theme.accent.opacity(0.14) : Color.clear, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    .accessibilityIdentifier("paper.eraser.\(mode.rawValue)")
+                }
+            }
+        case .lasso:
+            EmptyView()
+        }
+    }
+
+    private func sizeOptions(selection size: Binding<PaperStrokeSize>) -> some View {
+        HStack(spacing: 6) {
+            ForEach(PaperStrokeSize.allCases) { option in
+                let isSelected = size.wrappedValue == option
+                Button {
+                    size.wrappedValue = option
+                    optionsTool = nil
+                } label: {
+                    Circle()
+                        .fill(selection.selectedColor.displayColor)
+                        .frame(width: option.previewDiameter, height: option.previewDiameter)
+                        .frame(width: 44, height: 44)
+                        .background(isSelected ? Theme.accent.opacity(0.14) : Color.clear, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(option.accessibilityLabel)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityIdentifier("paper.size.\(option.rawValue)")
+            }
+        }
     }
 
     private func colorButton(_ ink: PaperInkColor) -> some View {

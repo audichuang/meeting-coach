@@ -365,7 +365,7 @@ struct PaperNoteTests {
             pageWidth: PaperNote.defaultPageWidth
         )
 
-        let hosting = UIHostingController(rootView: PaperNoteViewerView(note: note))
+        let hosting = UIHostingController(rootView: PaperNoteEditorView(note: note, meeting: Meeting(title: "Viewer"), player: AudioPlayerService()) { _, _ in })
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 744, height: 1_000))
         window.rootViewController = hosting
         window.makeKeyAndVisible()
@@ -375,7 +375,7 @@ struct PaperNoteTests {
 
         let canvas = try #require(
             findSubview(of: PKCanvasView.self, in: hosting.view),
-            "PaperNoteViewerView must render via a read-only PKCanvasView instead of allocating a full-height bitmap"
+            "PaperNoteEditorView must render via a read-only PKCanvasView instead of allocating a full-height bitmap"
         )
         #expect(!canvas.drawingGestureRecognizer.isEnabled)
         #expect(canvas.isUserInteractionEnabled)

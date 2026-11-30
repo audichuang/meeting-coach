@@ -1130,6 +1130,20 @@
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";
 "paper.notes.updated" = "Updated %@";
+"paper.size.fine" = "Fine";
+"paper.size.medium" = "Medium";
+"paper.size.bold" = "Bold";
+"paper.eraser.stroke" = "Whole stroke";
+"paper.eraser.partial" = "Partial";
+"paper.tool.options_hint" = "Tap again for size or eraser mode";
+"paper.notes.add" = "New handwritten page";
+"paper.notes.delete" = "Delete page";
+"paper.notes.edit" = "Edit";
+"paper.notes.share_pdf" = "Share as PDF";
+"paper.notes.seek_hint" = "Tap ink to play from when it was written";
+"paper.notes.recording_in_progress" = "Still recording. Edit after it stops.";
+"share.handwriting.title" = "All handwritten pages";
+"share.handwriting.subtitle" = "Always shared as PDF";
 "coach.portrait.expand" = "Expand meeting coach";
 "coach.portrait.collapse" = "Collapse meeting coach";
 

@@ -47,6 +47,9 @@ struct MeetingShareSelection {
     var selectedSummaryIDs: Set<UUID>
     var selectedRecordingIDs: Set<UUID>
     var format: MeetingExportFormat = .standard
+    /// Adds the handwritten pages as one PDF, whatever `format` is: ink has
+    /// no text form for the other formats to carry.
+    var includesHandwriting = false
 
     /// Defaults to every transcribed recording plus the summary currently
     /// shown on screen, matching the export this replaces.
@@ -74,7 +77,14 @@ struct MeetingShareSelection {
             .map { (index: $0.offset, recording: $0.element) }
     }
 
-    var selectionCount: Int { selectedSummaryIDs.count + selectedRecordingIDs.count }
+    /// Handwritten pages with ink, oldest first.
+    var handwrittenNotes: [PaperNote] { meeting.sortedPaperNotes.filter(\.hasStrokes) }
+
+    private var exportsHandwriting: Bool { includesHandwriting && !handwrittenNotes.isEmpty }
+
+    var selectionCount: Int {
+        selectedSummaryIDs.count + selectedRecordingIDs.count + (exportsHandwriting ? 1 : 0)
+    }
 
     var hasSelection: Bool { selectionCount > 0 }
 
@@ -142,6 +152,16 @@ struct MeetingShareSelection {
             items.append(ExportItem(suggestedName: name, document: document, format: format))
         }
         return items
+    }
+
+    /// The handwritten-notes PDF when it is selected, else nil.
+    func handwritingFile() throws -> URL? {
+        guard exportsHandwriting else { return nil }
+        let name = "\(meeting.title)-\(NSLocalizedString("paper.notes.title", comment: "Notes"))"
+        return try PaperNotePDF.temporaryFile(
+            handwrittenNotes.map { ($0.loadDrawing(), CGFloat($0.pageWidth)) },
+            suggestedName: name
+        )
     }
 
     /// Every selected export joined into a single clipboard payload; empty

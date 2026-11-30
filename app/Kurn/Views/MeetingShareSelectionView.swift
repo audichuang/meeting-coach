@@ -54,6 +54,18 @@ struct MeetingShareSelectionView: View {
                         }
                     }
                 }
+                if !selection.handwrittenNotes.isEmpty {
+                    Section(NSLocalizedString("paper.notes.section", comment: "Handwritten Notes")) {
+                        selectableLabel(
+                            title: NSLocalizedString("share.handwriting.title", comment: "All handwritten pages"),
+                            subtitle: NSLocalizedString("share.handwriting.subtitle", comment: "Always shared as PDF"),
+                            isSelected: selection.includesHandwriting
+                        ) {
+                            selection.includesHandwriting.toggle()
+                        }
+                        .accessibilityIdentifier("share.handwriting")
+                    }
+                }
             }
             .navigationTitle(NSLocalizedString("share.select.title", comment: "Share"))
             .navigationBarTitleDisplayMode(.inline)
@@ -233,7 +245,7 @@ struct MeetingShareSelectionView: View {
     /// then renders and writes the files in the background.
     private func performShare() {
         let items = selection.exportItems()
-        guard !items.isEmpty, !isExporting else { return }
+        guard hasSelection, !isExporting else { return }
         let pageSize = ExportPageSize.preferred(forRegion: Locale.current.region?.identifier)
         isExporting = true
         Task {
@@ -241,7 +253,9 @@ struct MeetingShareSelectionView: View {
                 Result { try items.map { try $0.writeTemporaryFile(pageSize: pageSize) } }
             }.value
             isExporting = false
-            switch result {
+            // Ink renders through UIKit on the main actor, after the documents.
+            let handwriting = result.flatMap { urls in Result { try urls + [selection.handwritingFile()].compactMap { $0 } } }
+            switch handwriting {
             case .success(let urls):
                 dismiss()
                 onShare(urls)

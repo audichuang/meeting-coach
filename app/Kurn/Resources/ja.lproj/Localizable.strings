@@ -1130,6 +1130,20 @@
 "paper.notes.title" = "ノート";
 "paper.notes.open_hint" = "手書きノートを全画面で開く";
 "paper.notes.updated" = "更新 %@";
+"paper.size.fine" = "細";
+"paper.size.medium" = "中";
+"paper.size.bold" = "太";
+"paper.eraser.stroke" = "ストローク全体";
+"paper.eraser.partial" = "部分消去";
+"paper.tool.options_hint" = "もう一度タップでサイズや消し方を選択";
+"paper.notes.add" = "手書きページを追加";
+"paper.notes.delete" = "ページを削除";
+"paper.notes.edit" = "編集";
+"paper.notes.share_pdf" = "PDFで共有";
+"paper.notes.seek_hint" = "筆跡をタップすると書いた時点から再生";
+"paper.notes.recording_in_progress" = "録音中です。停止後に編集できます";
+"share.handwriting.title" = "すべての手書きページ";
+"share.handwriting.subtitle" = "常にPDFで共有";
 "coach.portrait.expand" = "会議コーチを展開";
 "coach.portrait.collapse" = "会議コーチを折りたたむ";
 
