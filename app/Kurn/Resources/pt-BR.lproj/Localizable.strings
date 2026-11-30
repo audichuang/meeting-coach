@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "A gravação ainda está indisponível. O áudio foi preservado para que você tente recuperá-lo novamente.";
 "recorder.title" = "Nova Gravação";
 "recorder.discard" = "Descartar Gravação";
+"recorder.discard.confirm.title" = "Descartar esta gravação?";
+"recorder.discard.confirm.message" = "Esta gravação e as fotos tiradas durante ela serão excluídas e não poderão ser recuperadas.";
+"recorder.discard.confirm.action" = "Descartar";
 "recorder.title_field.accessibility_label" = "Título da reunião";
 "recorder.accessibility.timer_with_highlights" = "%1$@, %2$d destaques";
 "recorder.add_title" = "Adicionar título…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "Última foto tirada";
 "recorder.photo_exposure" = "Exposição";
 "recorder.photo_zoom_format" = "Zoom %@×";
+"recorder.photo_save_failed" = "A foto não foi salva na reunião. Tire novamente.";
+"playback.blocked_while_recording" = "Não é possível reproduzir durante a gravação. Encerre a gravação para ouvir.";
 "transcript.jump_to_highlight" = "Ir para o destaque";
 "transcript.view_photo" = "Ver foto";
 "photo.unavailable" = "Foto indisponível";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "Sala toda capta todos; Foco em quem fala prioriza a pessoa à frente.";
 "micpickup.whole_room" = "Sala toda";
 "micpickup.focus_speaker" = "Foco em quem fala";
-"settings.always_use_built_in_mic" = "Sempre usar o microfone do iPhone";
-"settings.always_use_built_in_mic_footer" = "Sempre grava com o microfone embutido do iPhone, mesmo com um acessório Bluetooth conectado.";
+"settings.always_use_built_in_mic" = "Sempre usar o microfone embutido";
+"settings.always_use_built_in_mic_footer" = "Sempre grava com o microfone embutido deste dispositivo, mesmo com um acessório Bluetooth conectado.";
 "settings.diagnostics" = "Diagnóstico";
 "settings.log_level" = "Registro (logs)";
 "settings.log_level_footer" = "Desligado desativa o registro por completo; Detalhado adiciona informações úteis para relatar problemas.";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "Green";
 "paper.canvas.accessibility" = "Handwriting paper";
 "paper.title.edit" = "Edit meeting title";
+"paper.title.menu" = "Opções da reunião";
 "paper.notes.section" = "Handwritten Notes";
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";

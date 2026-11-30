@@ -42,13 +42,17 @@ final class AudioPlayerService: NSObject {
     private var player: AVAudioPlayer?
     private var timer: Timer?
     private let nowPlaying = NowPlayingController()
+    private let isRecordingActive: @MainActor () -> Bool
     private var nowPlayingTitle: String?
     private var nowPlayingSubtitle: String?
     /// Whether playback was interrupted mid-play, so `.shouldResume` knows there
     /// is something to resume.
     private var wasPlayingBeforeInterruption = false
 
-    override init() {
+    init(
+        isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession }
+    ) {
+        self.isRecordingActive = isRecordingActive
         super.init()
         registerNotifications()
     }
@@ -74,6 +78,9 @@ final class AudioPlayerService: NSObject {
         subtitle: String? = nil,
         enhanced: Bool = false
     ) async throws {
+        if let blocked = PlaybackTransport.blockReason(sessionActive: isRecordingActive()) {
+            throw AppError.audioError(blocked.message)
+        }
         if loadedFileName == fileName, isPlayingEnhanced == enhanced, player != nil { return }
         // Not `stop()`: that hands the audio session back to whatever was playing
         // before, and this is about to take it again. Switching recordings — or
@@ -128,7 +135,7 @@ final class AudioPlayerService: NSObject {
     }
 
     func play() {
-        guard let player else { return }
+        guard !isRecordingActive(), let player else { return }
         // Re-claims the Lock Screen controls after `yieldToOtherAudio()` handed
         // them to read-aloud; a no-op while this player already holds them.
         nowPlaying.activate(handlers: makeHandlers())

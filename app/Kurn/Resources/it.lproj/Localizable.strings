@@ -221,6 +221,9 @@
 "recorder.recovery_failed" = "La registrazione non è ancora disponibile. L’audio è stato conservato per consentire un nuovo tentativo di recupero.";
 "recorder.title" = "Nuova Registrazione";
 "recorder.discard" = "Elimina Registrazione";
+"recorder.discard.confirm.title" = "Eliminare questa registrazione?";
+"recorder.discard.confirm.message" = "Questa registrazione e le foto scattate durante la sessione verranno eliminate e non potranno essere recuperate.";
+"recorder.discard.confirm.action" = "Elimina";
 "recorder.title_field.accessibility_label" = "Titolo della riunione";
 "recorder.accessibility.timer_with_highlights" = "%1$@, %2$d segnalibri";
 "recorder.add_title" = "Aggiungi titolo…";
@@ -240,6 +243,8 @@
 "recorder.photo_last" = "Ultima foto scattata";
 "recorder.photo_exposure" = "Esposizione";
 "recorder.photo_zoom_format" = "Zoom %@×";
+"recorder.photo_save_failed" = "Impossibile salvare la foto nella riunione. Scattala di nuovo.";
+"playback.blocked_while_recording" = "Impossibile riprodurre durante la registrazione. Termina la registrazione per ascoltare.";
 "transcript.jump_to_highlight" = "Vai al segnalibro";
 "transcript.view_photo" = "Visualizza foto";
 "photo.unavailable" = "Foto non disponibile";
@@ -650,8 +655,8 @@
 "settings.mic_pickup_footer" = "Intera stanza capta tutti; Focus su chi parla privilegia la persona di fronte.";
 "micpickup.whole_room" = "Intera stanza";
 "micpickup.focus_speaker" = "Focus su chi parla";
-"settings.always_use_built_in_mic" = "Usa sempre il microfono dell'iPhone";
-"settings.always_use_built_in_mic_footer" = "Registra sempre con il microfono integrato dell’iPhone, anche se è connesso un accessorio Bluetooth.";
+"settings.always_use_built_in_mic" = "Usa sempre il microfono integrato";
+"settings.always_use_built_in_mic_footer" = "Registra sempre con il microfono integrato di questo dispositivo, anche se è connesso un accessorio Bluetooth.";
 "settings.diagnostics" = "Diagnostica";
 "settings.log_level" = "Registro";
 "settings.log_level_footer" = "Disattivato disabilita completamente la registrazione; Dettagliato aggiunge informazioni utili per segnalare un problema.";
@@ -1126,6 +1131,7 @@
 "paper.color.forest" = "Green";
 "paper.canvas.accessibility" = "Handwriting paper";
 "paper.title.edit" = "Edit meeting title";
+"paper.title.menu" = "Opzioni riunione";
 "paper.notes.section" = "Handwritten Notes";
 "paper.notes.title" = "Notes";
 "paper.notes.open_hint" = "Opens full-page handwritten notes";

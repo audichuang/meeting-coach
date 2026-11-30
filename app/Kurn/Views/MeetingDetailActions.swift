@@ -71,6 +71,43 @@ extension MeetingDetailView {
         meeting.summaries.first { $0.id == selectedSummaryID } ?? meeting.latestSummary
     }
 
+    /// Returns true and shows a short notice when an active recording prevents
+    /// switching `AVAudioSession` to `.playback`.
+    func blockPlaybackIfRecording() -> Bool {
+        guard PlaybackTransport.blockReason(
+            sessionActive: recordingSession.isActive,
+            routerHasActiveSession: RecordingCommandRouter.shared.hasActiveSession
+        ) != nil else {
+            return false
+        }
+        playbackBlockedNoticeID = UUID()
+        return true
+    }
+
+    @ViewBuilder
+    var playbackBlockedToast: some View {
+        if let noticeID = playbackBlockedNoticeID {
+            Label(
+                PlaybackBlockReason.recordingInProgress.message,
+                systemImage: "mic.fill"
+            )
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(Theme.textPrimary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .glassEffect(.regular, in: .capsule)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            .task(id: noticeID) {
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled, playbackBlockedNoticeID == noticeID {
+                    playbackBlockedNoticeID = nil
+                }
+            }
+            .accessibilityIdentifier("detail.playback.blocked_notice")
+        }
+    }
+
     func togglePlay(_ recording: Recording) {
         guard recording.isReadyForConsumption else { return }
         // Offline neural rendering is intentionally exclusive with starting a
@@ -78,13 +115,20 @@ extension MeetingDetailView {
         // guard true even after leaving and reopening the detail screen.
         guard !enhancement.isEnhancing(recording) else { return }
         if player.loadedFileName == recording.fileName {
-            player.togglePlayPause()
+            if player.isPlaying {
+                player.pause()
+                return
+            }
+            if blockPlaybackIfRecording() { return }
+            player.play()
             return
         }
+        if blockPlaybackIfRecording() { return }
         guard fetchingAudioFor == nil else { return }
         Task {
             do {
                 guard try await ensureAudioIsHere(recording) else { return }
+                if blockPlaybackIfRecording() { return }
                 try await player.load(
                     fileName: recording.fileName,
                     title: meeting.title,
@@ -156,6 +200,7 @@ extension MeetingDetailView {
     }
 
     private func applyEnhancement(_ enhanced: Bool) {
+        guard !blockPlaybackIfRecording() else { return }
         Task {
             do {
                 try await player.reload(enhanced: enhanced)
@@ -169,11 +214,13 @@ extension MeetingDetailView {
 
     func seek(_ recording: Recording, to time: TimeInterval) {
         guard !enhancement.isEnhancing(recording) else { return }
+        if blockPlaybackIfRecording() { return }
         guard fetchingAudioFor == nil else { return }
         Task {
             do {
                 if player.loadedFileName != recording.fileName {
                     guard try await ensureAudioIsHere(recording) else { return }
+                    if blockPlaybackIfRecording() { return }
                     try await player.load(
                         fileName: recording.fileName,
                         title: meeting.title,

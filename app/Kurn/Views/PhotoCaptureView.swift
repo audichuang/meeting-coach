@@ -15,7 +15,7 @@ import SwiftUI
 import UIKit
 
 struct PhotoCaptureView: View {
-    let onCapture: (Data) -> Void
+    let onCapture: (Data) -> Bool
 
     @Environment(\.dismiss) private var dismiss
     @State private var controller = PhotoCaptureController()
@@ -27,6 +27,7 @@ struct PhotoCaptureView: View {
     @State private var focusPoint: CGPoint?
     @State private var lastThumbnail: UIImage?
     @State private var shotCount = 0
+    @State private var saveErrorMessage: String?
     @State private var shutterFlash = false
     /// Degrees the icons are turned so they stay upright as the phone turns.
     @State private var iconRotation: Double = 0
@@ -53,6 +54,17 @@ struct PhotoCaptureView: View {
 
             VStack(spacing: 0) {
                 topBar
+                if let saveErrorMessage {
+                    Label(saveErrorMessage, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(Theme.accent.opacity(0.92), in: Capsule())
+                        .padding(.horizontal, 16)
+                        .padding(.top, 4)
+                        .accessibilityIdentifier("recorder.photo.error")
+                }
                 Spacer()
                 if let countdown {
                     Text("\(countdown)")
@@ -240,6 +252,7 @@ struct PhotoCaptureView: View {
             return
         }
         guard !isCapturing else { return }
+        saveErrorMessage = nil
         let seconds = timer.seconds
         guard seconds > 0 else {
             takePhoto()
@@ -267,8 +280,14 @@ struct PhotoCaptureView: View {
         }
         controller.capturePhoto { data in
             isCapturing = false
-            guard let data else { return }
-            onCapture(data)
+            guard let data, onCapture(data) else {
+                saveErrorMessage = NSLocalizedString(
+                    "recorder.photo_save_failed",
+                    comment: "Shown inline in the camera UI when a photo could not be attached to the meeting"
+                )
+                return
+            }
+            saveErrorMessage = nil
             shotCount += 1
             lastThumbnail = UIImage(data: data)?.preparingThumbnail(of: CGSize(width: 160, height: 160))
         }

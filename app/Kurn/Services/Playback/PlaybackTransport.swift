@@ -10,7 +10,33 @@
 
 import Foundation
 
+/// Reason audio playback cannot start or resume right now.
+enum PlaybackBlockReason: Equatable, Sendable {
+    case recordingInProgress
+
+    var message: String {
+        switch self {
+        case .recordingInProgress:
+            return NSLocalizedString(
+                "playback.blocked_while_recording",
+                comment: "Shown when the user tries to play audio while a recording session is active"
+            )
+        }
+    }
+}
+
 enum PlaybackTransport {
+    /// Playback switches `AVAudioSession` to `.playback`, which would interrupt
+    /// a live minimized recording. Block playback whenever either the app's
+    /// recording session controller or `RecordingCommandRouter` reports an
+    /// active recording.
+    static func blockReason(
+        sessionActive: Bool,
+        routerHasActiveSession: Bool = false
+    ) -> PlaybackBlockReason? {
+        (sessionActive || routerHasActiveSession) ? .recordingInProgress : nil
+    }
+
     /// Speeds the user can cycle through, mirroring WhatsApp's voice-note control.
     static let rateOptions: [Float] = [1.0, 1.5, 2.0, 0.5]
 

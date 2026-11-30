@@ -35,7 +35,10 @@ private struct ReadAloudCoordination: ViewModifier {
                 if playing { readAloud.stop(releasingAudioSession: false) }
             }
             .onChange(of: isRecording) { _, recording in
-                if recording { readAloud.stop() }
+                if recording {
+                    readAloud.stop()
+                    player.yieldToOtherAudio()
+                }
             }
             .onDisappear { readAloud.stop(owner: meetingID) }
     }

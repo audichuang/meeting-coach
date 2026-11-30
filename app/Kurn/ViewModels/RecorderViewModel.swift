@@ -69,6 +69,8 @@ final class RecorderViewModel {
     private let hideLiveActivityMeetingTitle: Bool
     private let fileFinalizer: any RecordingFileFinalizing
     private let lifecycleSaver: any RecordingLifecycleSaving
+    private let photoWriter: (Data, UUID) throws -> String
+    private let photoDeleter: (String) -> Void
     private var activeRecording: Recording?
     private var cancellationRequested = false
     private var micChoiceContinuation: CheckedContinuation<String?, Never>?
@@ -92,6 +94,8 @@ final class RecorderViewModel {
         paperNoteSession: PaperNoteSession? = nil,
         fileFinalizer: any RecordingFileFinalizing = RecordingFileFinalizer(),
         lifecycleSaver: any RecordingLifecycleSaving = ModelContextRecordingLifecycleSaver(),
+        photoWriter: @escaping (Data, UUID) throws -> String = { try PhotoFileStore.write($0, recordingID: $1) },
+        photoDeleter: @escaping (String) -> Void = PhotoFileStore.delete,
         onRecordingSaved: @escaping () -> Void = {}
     ) {
         self.meeting = meeting
@@ -110,6 +114,8 @@ final class RecorderViewModel {
         )
         self.fileFinalizer = fileFinalizer
         self.lifecycleSaver = lifecycleSaver
+        self.photoWriter = photoWriter
+        self.photoDeleter = photoDeleter
         self.alwaysUseBuiltInMic = options.alwaysUseBuiltInMic
         self.hideLiveActivityMeetingTitle = options.hideLiveActivityMeetingTitle
         self.onRecordingSaved = onRecordingSaved
@@ -371,13 +377,12 @@ final class RecorderViewModel {
     /// active recording's timeline. Returns `false` (and discards the file)
     /// when there is no active recording to attach it to — e.g. the sheet
     /// stayed open across a stop/pause race.
-    @discardableResult
     func capturePhoto(jpegData: Data) -> Bool {
         guard let recording = activeRecording else { return false }
         do {
-            let fileName = try PhotoFileStore.write(jpegData, recordingID: recording.id)
+            let fileName = try photoWriter(jpegData, recording.id)
             guard recorder.registerPhoto(fileName: fileName) != nil else {
-                PhotoFileStore.delete(fileName: fileName)
+                photoDeleter(fileName)
                 return false
             }
             return true

@@ -52,6 +52,7 @@ private struct RecorderContent: View {
 
     @State private var levels: [Float] = Array(repeating: 0, count: 40)
     @State private var showingPhotoCapture = false
+    @State private var showingDiscardConfirm = false
     /// Fixed 20 Hz drive for the waveform scroll — the same cadence as the
     /// recorder's metering tick.
     private let waveformClock = Timer.publish(every: 0.05, on: .main, in: .common).autoconnect()
@@ -62,7 +63,12 @@ private struct RecorderContent: View {
     var body: some View {
         Group {
             if usesPaperScreen {
-                PaperRecorderView(vm: vm, session: session, showingPhotoCapture: $showingPhotoCapture)
+                PaperRecorderView(
+                    vm: vm,
+                    session: session,
+                    showingPhotoCapture: $showingPhotoCapture,
+                    onRequestDiscard: { showingDiscardConfirm = true }
+                )
             } else {
                 legacyRecorderBody
             }
@@ -93,6 +99,7 @@ private struct RecorderContent: View {
             primaryTitle: NSLocalizedString("common.ok", comment: "OK"),
             primaryAction: { session.discard() }
         )
+        .discardRecordingDialog(isPresented: $showingDiscardConfirm) { session.discard() }
         .errorAlert(Binding(
             get: { vm.error },
             set: { newValue in
@@ -161,7 +168,11 @@ private struct RecorderContent: View {
                         : NSLocalizedString("common.cancel", comment: "Cancel"),
                     role: hasRecordingInProgress ? .destructive : .cancel
                 ) {
-                    session.discard()
+                    if hasRecordingInProgress {
+                        showingDiscardConfirm = true
+                    } else {
+                        session.discard()
+                    }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -512,5 +523,21 @@ struct PulsingDot: View {
                     dim = true
                 }
             }
+    }
+}
+
+private extension View {
+    func discardRecordingDialog(isPresented: Binding<Bool>, onConfirm: @escaping () -> Void) -> some View {
+        kurnDialog(
+            isPresented: isPresented,
+            iconSystemName: "trash.circle.fill",
+            iconTint: Theme.accent,
+            title: NSLocalizedString("recorder.discard.confirm.title", comment: "Discard recording confirmation title"),
+            message: NSLocalizedString("recorder.discard.confirm.message", comment: "Discard recording confirmation message"),
+            primaryTitle: NSLocalizedString("recorder.discard.confirm.action", comment: "Discard recording confirm button"),
+            primaryRole: .destructive,
+            primaryAction: onConfirm,
+            secondaryTitle: NSLocalizedString("common.cancel", comment: "Cancel")
+        )
     }
 }

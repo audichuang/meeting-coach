@@ -159,12 +159,14 @@ struct PaperNoteEditorView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
+    @Environment(RecordingSessionController.self) private var recordingSession: RecordingSessionController?
     @State private var session: PaperNoteSession?
     @State private var toolState = PaperToolState()
     @State private var canvasController = PaperCanvasController()
     @State private var drawingCache = PaperNoteDrawingCache()
     @State private var shareItem: ShareItem?
     @State private var error: AppError?
+    @State private var playbackBlockedNoticeID: UUID?
 
     private var recording: Recording? {
         guard let id = note?.recordingID else { return nil }
@@ -258,9 +260,18 @@ struct PaperNoteEditorView: View {
 
     @ViewBuilder
     private var footer: some View {
-        if isPlayingThisRecording {
+        if let noticeID = playbackBlockedNoticeID {
+            hint(PlaybackBlockReason.recordingInProgress.message)
+                .task(id: noticeID) {
+                    try? await Task.sleep(for: .seconds(3))
+                    if !Task.isCancelled, playbackBlockedNoticeID == noticeID {
+                        playbackBlockedNoticeID = nil
+                    }
+                }
+                .accessibilityIdentifier("paper.editor.playback.blocked_notice")
+        } else if isPlayingThisRecording {
             HStack(spacing: 10) {
-                Button { player.togglePlayPause() } label: {
+                Button { togglePlayback() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .frame(width: 44, height: 44)
@@ -285,6 +296,26 @@ struct PaperNoteEditorView: View {
         }
     }
 
+    private func blockPlaybackIfRecording() -> Bool {
+        guard PlaybackTransport.blockReason(
+            sessionActive: recordingSession?.isActive ?? false,
+            routerHasActiveSession: RecordingCommandRouter.shared.hasActiveSession
+        ) != nil else {
+            return false
+        }
+        playbackBlockedNoticeID = UUID()
+        return true
+    }
+
+    private func togglePlayback() {
+        if player.isPlaying {
+            player.pause()
+            return
+        }
+        guard !blockPlaybackIfRecording() else { return }
+        player.play()
+    }
+
     private func hint(_ text: String) -> some View {
         Text(text)
             .font(Theme.footnote)
@@ -303,6 +334,7 @@ struct PaperNoteEditorView: View {
     private func seek(at point: CGPoint) {
         guard let note, let recording,
               let offset = PaperNoteSeek.recordingOffset(at: point, in: drawing, anchors: note.anchors) else { return }
+        guard !blockPlaybackIfRecording() else { return }
         onSeek(recording, offset)
     }
 
