@@ -448,6 +448,24 @@ struct RecorderViewModelStateMachineTests {
         #expect(try fresh.fetch(FetchDescriptor<CoachRecord>()).isEmpty)
     }
 
+    @Test func stoppingACoachRecordingFinishesTheLiveEngineOnceAndKeepsItsRecord() async throws {
+        let (harness, asr) = try makeCoachHarness()
+        await harness.viewModel.startRecording()
+
+        #expect(harness.viewModel.stopAndSave())
+
+        // The live teardown runs after stopAndSave returns: diarizer, then live engine, then coach.
+        for _ in 0..<200 {
+            if await asr.cleanupCount > 0 { break }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await asr.finishCount == 1)
+        #expect(await asr.cleanupCount == 1)
+        let fresh = ModelContext(harness.container)
+        #expect(try fresh.fetch(FetchDescriptor<Recording>()).count == 1)
+        #expect(try fresh.fetch(FetchDescriptor<CoachRecord>()).count == 1)
+    }
+
     @Test func tooShortCoachRecordingDeletesCoachRecordWithRecording() async throws {
         let (harness, _) = try makeCoachHarness(
             finalizer: StubRecordingFileFinalizer(result: FinalizedRecordingFile(duration: 0.2, fileSize: 64))
