@@ -144,8 +144,9 @@ final class AudioPlayerService: NSObject {
             if let subtitle { nowPlayingSubtitle = subtitle }
             nowPlaying.activate(handlers: makeHandlers())
             if resume { play() } else { publishNowPlaying() }
-        } catch is CancellationError {
-            // Overtaken by stop() or a newer load. Hand the session back only if
+        } catch where error is CancellationError || generation != loadGeneration {
+            // Overtaken by stop() or a newer load (a stale failure counts too: it must not
+            // be reported against the newer request). Hand the session back only if
             // nobody holds it: no newer load in flight and no player installed
             // (a newer load that already finished owns the session now).
             if !loadInFlight, player == nil { releaseSessionIfOwed() }

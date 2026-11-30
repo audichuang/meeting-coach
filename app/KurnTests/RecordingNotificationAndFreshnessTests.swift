@@ -193,39 +193,66 @@ struct RecordingNotificationAndFreshnessTests {
         }
     }
 
-    @Test func liveActivityAlertsOnlyForAnInvoluntaryPause() {
-        let involuntary: [AudioRecorderPauseReason] = [
-            .audioInterruption, .routeChanged, .captureStalled, .sinkFailure, .engineRecoveryFailed, .engineRestartFailed
-        ]
-        for reason in involuntary {
-            #expect(alert(.paused, reason), "\(reason.rawValue)")
-        }
-        #expect(!alert(.paused, .userToggle))
-        #expect(!alert(.paused, nil))
-        #expect(!alert(.recording, nil))
-        #expect(!alert(.idle, .audioInterruption))
-    }
-
-    @Test func liveActivityAlertIsOnlyTheFallbackForTheLocalNotificationAndNeverInForeground() {
-        // Notification will be delivered: no second sound.
-        #expect(!alert(.paused, .audioInterruption, notificationWillDeliver: true))
-        // Foreground: never alert, even without a notification.
-        #expect(!alert(.paused, .audioInterruption, isInBackground: false))
-        #expect(!alert(.paused, .audioInterruption, isInBackground: false, notificationWillDeliver: true))
-    }
-
-    private func alert(
-        _ state: AudioRecorderService.State,
-        _ reason: AudioRecorderPauseReason?,
-        isInBackground: Bool = true,
-        notificationWillDeliver: Bool = false
-    ) -> Bool {
-        LockScreenRecordingController.shouldAlert(
-            state: state,
-            pauseReason: reason,
-            isInBackground: isInBackground,
-            notificationWillDeliver: notificationWillDeliver
+    // One decision picks exactly one channel: the local notification, or the Live Activity banner.
+    private func liveActivityAlerts(
+        status: RecordingNotificationAuthorization,
+        enabled: Bool = true,
+        inBackground: Bool = true,
+        state: AudioRecorderState = .paused,
+        reason: AudioRecorderPauseReason? = .audioInterruption
+    ) async -> (alerts: Int, posts: Int) {
+        let spy = SpyNotificationDelivery(status: status)
+        let coordinator = RecordingNotificationCoordinator(delivery: spy)
+        var alerts = 0
+        await coordinator.syncNow(
+            .init(state: state, pauseReason: reason, lastResumeOutcome: nil, isInBackground: inBackground, isEnabledInSettings: enabled),
+            alertLiveActivity: { alerts += 1 }
         )
+        return (alerts, spy.snapshotPosted.count)
+    }
+
+    @Test func interruptionSettingOffSilencesBothChannels() async {
+        for status in [RecordingNotificationAuthorization.authorized, .denied, .notDetermined] {
+            let r = await liveActivityAlerts(status: status, enabled: false)
+            #expect(r.alerts == 0 && r.posts == 0, "\(status)")
+        }
+    }
+
+    @Test func authorizedUsesOnlyTheLocalNotification() async {
+        let r = await liveActivityAlerts(status: .authorized)
+        #expect(r.alerts == 0 && r.posts == 1)
+    }
+
+    @Test func notAuthorizedFallsBackToOnlyTheLiveActivityAlert() async {
+        for status in [RecordingNotificationAuthorization.denied, .notDetermined] {
+            let r = await liveActivityAlerts(status: status)
+            #expect(r.alerts == 1 && r.posts == 0, "\(status)")
+        }
+    }
+
+    @Test func foregroundAndVoluntaryPausesNeverAlert() async {
+        for status in [RecordingNotificationAuthorization.authorized, .denied] {
+            let fg = await liveActivityAlerts(status: status, inBackground: false)
+            #expect(fg.alerts == 0 && fg.posts == 0)
+            let user = await liveActivityAlerts(status: status, reason: .userToggle)
+            #expect(user.alerts == 0 && user.posts == 0)
+            let rec = await liveActivityAlerts(status: status, state: .recording, reason: nil)
+            #expect(rec.alerts == 0 && rec.posts == 0)
+        }
+    }
+
+    @Test func liveActivityAlertFiresOncePerInterruption() {
+        var policy = RecordingNotificationPolicy()
+        let paused = RecordingNotificationSnapshot(
+            state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true
+        )
+        let first = policy.shouldAlertLiveActivity(paused, authorization: .denied)
+        let repeated = policy.shouldAlertLiveActivity(paused, authorization: .denied)
+        var recording = paused
+        recording.state = .recording
+        let whileRecording = policy.shouldAlertLiveActivity(recording, authorization: .denied)
+        let next = policy.shouldAlertLiveActivity(paused, authorization: .denied)
+        #expect(first && !repeated && !whileRecording && next)
     }
 
     @Test func failedResumeAfterUserPauseNotifiesInBackgroundAndReturningToForegroundRemovesIt() {

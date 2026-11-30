@@ -64,6 +64,7 @@ final class AVFoundationCaptureEngine: AudioCaptureEngine, @unchecked Sendable {
             try await CaptureAudioSession.activate(AVAudioSession.sharedInstance())
             return true
         } catch {
+            guard !Task.isCancelled else { return false }
             AppLog.recorder.atError.error("activateSessionForResume: failed code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
             return false
         }

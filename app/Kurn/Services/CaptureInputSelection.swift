@@ -70,7 +70,9 @@ enum CaptureInputSelection: Equatable, Sendable {
 /// (A2DP/idle → HFP), an asynchronous radio handshake that can make
 /// `setActive(true)` throw transiently while it's in flight. A brief retry
 /// rides out that window instead of failing the whole recording start on the
-/// first attempt; the last attempt's error is the one thrown.
+/// first attempt; the last attempt's error is the one thrown. Cancellation is
+/// honoured before every attempt and during the backoff, so a cancelled caller never
+/// activates the session again.
 enum SessionActivationRetry {
     static func run(
         attempts: Int = 3,
@@ -79,13 +81,14 @@ enum SessionActivationRetry {
         onRetry: (Int, Error) -> Void = { _, _ in }
     ) async throws {
         for attempt in 1...max(1, attempts) {
+            try Task.checkCancellation()
             do {
                 try operation()
                 return
             } catch {
                 if attempt >= attempts { throw error }
                 onRetry(attempt, error)
-                try? await Task.sleep(nanoseconds: delayNanoseconds)
+                try await Task.sleep(nanoseconds: delayNanoseconds)
             }
         }
     }

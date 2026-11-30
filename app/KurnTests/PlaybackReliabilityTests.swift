@@ -25,11 +25,16 @@ private actor SessionProbe {
     func holdNextActivation() { holdNext = true }
     func release() { gate?.resume(); gate = nil }
 
+    struct Refused: Error {}
+    private var failAfterHold = false
+    func failHeldActivationOnRelease() { failAfterHold = true }
+
     func call(_ active: Bool) async throws {
         calls.append(active)
         if active, holdNext {
             holdNext = false
             await withCheckedContinuation { gate = $0 }
+            if failAfterHold { failAfterHold = false; throw Refused() }
         }
     }
 }
@@ -225,6 +230,34 @@ struct PlaybackReliabilityTests {
 
         #expect(player.loadedFileName == b)
         #expect(await probe.calls == [true, true], "A waking late must not deactivate the session B holds")
+        player.stop()
+    }
+
+    /// A swap that fails only after a newer load took over must read as cancelled, so the
+    /// caller neither flips the saved preference nor flags a failure for the newer request.
+    @Test func staleSwapFailureSurfacesAsCancellation() async throws {
+        let name = try makeRecording(enhanced: true)
+        let other = try makeRecording()
+        defer { remove(name); remove(other) }
+        let probe = SessionProbe()
+        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
+        try await player.load(fileName: name)
+
+        await probe.holdNextActivation()
+        await probe.failHeldActivationOnRelease()
+        let swapA = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: name) }
+        await waitUntil("swap A to reach setActive") { await probe.isHolding }
+        // A newer request (another recording) takes over while A is still in flight.
+        try await player.load(fileName: other)
+        await probe.release()
+
+        do {
+            try await swapA.value
+            Issue.record("the stale swap must not complete")
+        } catch is CancellationError {
+        } catch {
+            Issue.record("a stale failure must surface as CancellationError, got \(error)")
+        }
         player.stop()
     }
 

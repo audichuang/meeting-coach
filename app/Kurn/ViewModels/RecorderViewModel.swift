@@ -140,11 +140,7 @@ final class RecorderViewModel {
             self.lockScreenController.update(
                 state: state,
                 elapsed: elapsed,
-                highlightCount: self.recorder.highlights.count,
-                pauseReason: self.recorder.pauseReason,
-                isInBackground: self.isInBackground(),
-                notificationWillDeliver: self.notifyOnRecordingInterruption
-                    && self.notificationCoordinator.lastKnownAuthorization == .authorized
+                highlightCount: self.recorder.highlights.count
             )
             self.pushWatchState(state: state, elapsed: elapsed)
             self.syncInterruptionNotification()
@@ -626,7 +622,6 @@ final class RecorderViewModel {
     }
 
     func handleSceneDidBecomeActive() {
-        Task { await notificationCoordinator.refreshAuthorization() }
         syncInterruptionNotification(isInBackground: false)
     }
 
@@ -637,7 +632,7 @@ final class RecorderViewModel {
             lastResumeOutcome: recorder.lastResumeOutcome,
             isInBackground: backgroundOverride ?? isInBackground(),
             isEnabledInSettings: notifyOnRecordingInterruption
-        ))
+        )) { [weak self] in self?.lockScreenController.alertInterruption() }
     }
 
     private func finishExternalRecordingState() {

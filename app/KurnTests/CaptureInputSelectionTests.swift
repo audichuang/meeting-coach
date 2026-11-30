@@ -125,6 +125,21 @@ struct SessionActivationRetryTests {
         #expect(calls == 2)
     }
 
+    @Test func cancellationDuringBackoffStopsFurtherActivation() async {
+        final class Counter: @unchecked Sendable { var calls = 0 }
+        let counter = Counter()
+        let task = Task {
+            try await SessionActivationRetry.run(delayNanoseconds: 60_000_000_000) {
+                counter.calls += 1
+                throw Transient()
+            }
+        }
+        for _ in 0..<1000 where counter.calls == 0 { await Task.yield() }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(counter.calls == 1)
+    }
+
     @Test func atLeastOneAttemptIsMade() async {
         var calls = 0
         await #expect(throws: Transient.self) {
