@@ -46,9 +46,14 @@ final class LockScreenRecordingController {
     private var runID = UUID()
     private var startTask: Task<Void, Never>?
     private var updateSequence = ActivityUpdateSequence()
-    /// Tail of the update chain: each update awaits the previous one, so the
-    /// `Activity.update` calls reach ActivityKit in the order they were issued.
-    private var updateChain: Task<Void, Never>?
+    typealias UpdateSink = @MainActor (ActivityContent<RecordingActivityAttributes.ContentState>) async -> Void
+    /// Test seam; `nil` writes to the real activity. Ordering itself comes from
+    /// `ActivityUpdateChain.shared`, which the Live Activity's intent also uses.
+    private let applyUpdate: UpdateSink?
+
+    init(applyUpdate: UpdateSink? = nil) {
+        self.applyUpdate = applyUpdate
+    }
 
     func start(
         title: String,
@@ -135,14 +140,15 @@ final class LockScreenRecordingController {
         startTask?.cancel()
         startTask = nil
 
-        Task { @MainActor in
-            // Strong on purpose: the recorder session can be released right after a stop.
+        // Queued behind pending updates so none lands after the end.
+        // Strong self on purpose: the recorder session can be released right after a stop.
+        ActivityUpdateChain.shared.enqueue {
             await self.activity?.end(finalContent, dismissalPolicy: .immediate)
             self.activity = nil
         }
     }
 
-    private func pushUpdate(
+    func pushUpdate(
         state: AudioRecorderService.State,
         elapsed: TimeInterval,
         highlightCount: Int,
@@ -161,12 +167,10 @@ final class LockScreenRecordingController {
         )
         let id = runID
         let ticket = updateSequence.issue()
-        let previous = updateChain
 
-        updateChain = Task { @MainActor [weak self] in
-            await previous?.value
+        ActivityUpdateChain.shared.enqueue { [weak self] in
             guard let self, self.runID == id, self.updateSequence.shouldApply(ticket) else { return }
-            await self.activity?.update(content)
+            if let sink = self.applyUpdate { await sink(content) } else { await self.activity?.update(content) }
         }
     }
 

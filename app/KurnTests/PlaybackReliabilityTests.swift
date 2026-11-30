@@ -13,6 +13,27 @@ import KurnCore
 import Testing
 @testable import Kurn
 
+/// Stands in for `AVAudioSession.setActive`: records every call and can stall the next activation.
+private actor SessionProbe {
+    private(set) var calls: [Bool] = []
+    private var holdNext: Bool
+    private var gate: CheckedContinuation<Void, Never>?
+
+    init(holdingNextActivation: Bool = false) { holdNext = holdingNextActivation }
+
+    var isHolding: Bool { gate != nil }
+    func holdNextActivation() { holdNext = true }
+    func release() { gate?.resume(); gate = nil }
+
+    func call(_ active: Bool) async throws {
+        calls.append(active)
+        if active, holdNext {
+            holdNext = false
+            await withCheckedContinuation { gate = $0 }
+        }
+    }
+}
+
 @MainActor
 @Suite("Playback reliability")
 struct PlaybackReliabilityTests {
@@ -153,7 +174,128 @@ struct PlaybackReliabilityTests {
         #expect(!PlaybackTransport.shouldDeactivateSession(playerActivated: false, recordingActive: true))
     }
 
+    // MARK: 4b. Session ownership across overlapping loads, swaps and recording
+
+    private func waitUntil(_ what: String, _ condition: @MainActor () async -> Bool) async {
+        for _ in 0..<500 {
+            if await condition() { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("timed out waiting for \(what)")
+    }
+
+    @Test func supersededLoadWakingAfterNewerLoadFinishedKeepsTheSession() async throws {
+        let a = try makeRecording()
+        let b = try makeRecording()
+        defer { remove(a); remove(b) }
+        let probe = SessionProbe(holdingNextActivation: true)
+        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
+
+        let first = Task { @MainActor in try await player.load(fileName: a) }
+        await waitUntil("A to reach setActive") { await probe.isHolding }
+        try await player.load(fileName: b)
+        await probe.release()
+        do {
+            try await first.value
+            Issue.record("the superseded load must not complete")
+        } catch is CancellationError {
+        }
+        try? await Task.sleep(for: .milliseconds(50))
+
+        #expect(player.loadedFileName == b)
+        #expect(await probe.calls == [true, true], "A waking late must not deactivate the session B holds")
+        player.stop()
+    }
+
+    @Test func variantSwapKeepsControlsWorkingAndHonoursPauseAndSeekMadeDuringIt() async throws {
+        let name = try makeRecording(enhanced: true)
+        defer { remove(name) }
+        let probe = SessionProbe()
+        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
+        try await player.load(fileName: name)
+        player.play()
+        #expect(player.isPlaying)
+
+        await probe.holdNextActivation()
+        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: name) }
+        await waitUntil("the swap to start") { await probe.isHolding }
+        player.seek(to: 0.5)
+        #expect(abs(player.currentTime - 0.5) < 0.01, "seek during a swap must not be dropped")
+        player.pause()
+        #expect(!player.isPlaying)
+        await probe.release()
+        try await swap.value
+
+        #expect(player.isPlayingEnhanced)
+        #expect(!player.isPlaying, "a pause made during the swap wins over the old play state")
+        #expect(abs(player.currentTime - 0.5) < 0.01)
+        player.stop()
+    }
+
+    @Test func playTappedDuringVariantSwapStartsTheNewPlayer() async throws {
+        let name = try makeRecording(enhanced: true)
+        defer { remove(name) }
+        let probe = SessionProbe()
+        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
+        try await player.load(fileName: name)
+
+        await probe.holdNextActivation()
+        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: name) }
+        await waitUntil("the swap to start") { await probe.isHolding }
+        player.play()
+        await probe.release()
+        try await swap.value
+
+        #expect(player.isPlayingEnhanced)
+        #expect(player.isPlaying)
+        player.stop()
+    }
+
+    @Test func recordingTakingTheSessionClearsPlayerOwnership() async throws {
+        let name = try makeRecording()
+        defer { remove(name) }
+        let probe = SessionProbe()
+        var recording = false
+        let player = AudioPlayerService(isRecordingActive: { recording }, setSessionActive: { active, _ in try await probe.call(active) })
+        try await player.load(fileName: name)
+
+        recording = true
+        player.stop()
+        recording = false
+        player.stop()
+        try? await Task.sleep(for: .milliseconds(50))
+
+        #expect(await probe.calls == [true], "a stop after recording ended must not deactivate the recorder's session")
+    }
+
     // MARK: 5. Live Activity ordering
+
+    @MainActor final class UpdateLog {
+        var entries: [String] = []
+    }
+
+    @Test func controllerAndIntentWritesShareOneOrderedChain() async {
+        let log = UpdateLog()
+        let controller = LockScreenRecordingController(applyUpdate: { content in
+            let tag = "update\(content.state.highlightCount)"
+            log.entries.append("\(tag) begin")
+            for _ in 0..<5 { await Task.yield() }
+            log.entries.append("\(tag) end")
+        })
+        func push(_ n: Int) {
+            controller.pushUpdate(state: .recording, elapsed: 1, highlightCount: n, staleDate: nil)
+        }
+        push(1)
+        push(2)
+        await ActivityUpdateChain.shared.run { log.entries.append("intent") }
+        push(3)
+        await ActivityUpdateChain.shared.run { log.entries.append("drain") }
+
+        #expect(log.entries == [
+            "update1 begin", "update1 end", "update2 begin", "update2 end", "intent",
+            "update3 begin", "update3 end", "drain"
+        ])
+    }
 
     @Test func olderActivityUpdateIsDroppedAfterANewerOneApplied() {
         var sequence = ActivityUpdateSequence()

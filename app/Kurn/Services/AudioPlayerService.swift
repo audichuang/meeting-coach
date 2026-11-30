@@ -43,6 +43,8 @@ final class AudioPlayerService: NSObject {
     private var timer: Timer?
     private let nowPlaying = NowPlayingController()
     private let isRecordingActive: @MainActor () -> Bool
+    /// Seam over `AVAudioSession.setActive` so tests can observe and stall it.
+    private let setSessionActive: @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void
     private var nowPlayingTitle: String?
     private var nowPlayingSubtitle: String?
     /// Whether playback was interrupted mid-play, so `.shouldResume` knows there
@@ -56,9 +58,13 @@ final class AudioPlayerService: NSObject {
     private var sessionActivatedByPlayer = false
 
     init(
-        isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession }
+        isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession },
+        setSessionActive: @escaping @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void = {
+            try await AudioSessionActivation.setActive($0, options: $1)
+        }
     ) {
         self.isRecordingActive = isRecordingActive
+        self.setSessionActive = setSessionActive
         super.init()
         registerNotifications()
     }
@@ -92,9 +98,10 @@ final class AudioPlayerService: NSObject {
         // before, and this is about to take it again. Switching recordings — or
         // flipping to the enhanced copy mid-listen — would otherwise let a paused
         // music app resume for the length of the swap.
-        // A variant swap of the same recording keeps its logical identity, so the
-        // Now Playing sheet (keyed off `loadedFileName`) does not see "nothing loaded".
-        teardown(deactivatingSession: false, keepingIdentity: loadedFileName == fileName)
+        // A variant swap of the same recording keeps the old player running (and
+        // answering play/pause/seek) until the new one is ready, then hands over.
+        let isSwap = loadedFileName == fileName && player != nil
+        if isSwap { loadGeneration += 1 } else { teardown(deactivatingSession: false) }
         let generation = loadGeneration
         loadInFlight = true
         defer { if generation == loadGeneration { loadInFlight = false } }
@@ -112,7 +119,7 @@ final class AudioPlayerService: NSObject {
             // music: it ducks other audio correctly, and CarPlay and AirPods
             // apply their speech-tuned behaviour to it.
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-            try await AudioSessionActivation.setActive(true)
+            try await setSessionActive(true, [])
             sessionActivatedByPlayer = true
             try checkCurrent(generation)
             // `AVAudioPlayer`'s initializer and `prepareToPlay()` both touch
@@ -122,22 +129,30 @@ final class AudioPlayerService: NSObject {
             let player = try await Self.preparedPlayer(contentsOf: url, rate: playbackRate)
             try checkCurrent(generation)
             player.delegate = self
+            // On a swap, carry over what the listener intends *now* (they may have
+            // paused or seeked while the new file was loading).
+            let resumeAt = isSwap ? (self.player?.currentTime ?? 0) : 0
+            let resume = isSwap && isPlaying
+            if let old = self.player { old.delegate = nil; old.stop() }
+            player.currentTime = PlaybackTransport.clampedPosition(resumeAt, duration: player.duration)
             self.player = player
             self.duration = player.duration
-            self.currentTime = 0
+            self.currentTime = player.currentTime
             self.loadedFileName = fileName
             self.isPlayingEnhanced = enhanced
             if let title { nowPlayingTitle = title }
             if let subtitle { nowPlayingSubtitle = subtitle }
             nowPlaying.activate(handlers: makeHandlers())
-            publishNowPlaying()
+            if resume { play() } else { publishNowPlaying() }
         } catch is CancellationError {
-            // Overtaken by stop() or a newer load. Whoever overtook it owns the
-            // state; if nothing else is loading, hand back the session it took.
-            if !loadInFlight { releaseSessionIfOwed() }
+            // Overtaken by stop() or a newer load. Hand the session back only if
+            // nobody holds it: no newer load in flight and no player installed
+            // (a newer load that already finished owns the session now).
+            if !loadInFlight, player == nil { releaseSessionIfOwed() }
             throw CancellationError()
         } catch {
-            if generation == loadGeneration { teardown(deactivatingSession: true) }
+            // A failed swap leaves the working old player alone.
+            if generation == loadGeneration, !isSwap { teardown(deactivatingSession: true) }
             throw AppError.audioError(error.localizedDescription)
         }
     }
@@ -147,13 +162,17 @@ final class AudioPlayerService: NSObject {
     }
 
     private func releaseSessionIfOwed() {
+        // Recording takes the session over: ownership moves with it, so a later
+        // stop() must not deactivate what the player no longer holds.
+        if isRecordingActive() { sessionActivatedByPlayer = false }
         guard PlaybackTransport.shouldDeactivateSession(
             playerActivated: sessionActivatedByPlayer, recordingActive: isRecordingActive()
         ) else { return }
         sessionActivatedByPlayer = false
         // Hand the route back so whatever was playing before can resume. Fire-and-forget:
         // best-effort, and off the main actor so the blocking `setActive` can't stall callers.
-        Task { try? await AudioSessionActivation.setActive(false, options: .notifyOthersOnDeactivation) }
+        let setActive = setSessionActive
+        Task { try? await setActive(false, .notifyOthersOnDeactivation) }
     }
 
     /// `nonisolated` so `await`-ing it from this main-actor class hops onto the
@@ -217,21 +236,17 @@ final class AudioPlayerService: NSObject {
     }
 
     /// Switch between the original and the enhanced copy without losing the
-    /// listener's place. `load` goes through `stop()`, which resets position and
-    /// duration, so both are captured first and restored after.
+    /// listener's place: `load` keeps the old player live during the swap and
+    /// carries its position and play state across.
     /// No-op unless `fileName` is still the loaded recording: a render that finishes
     /// after the user moved to another recording must not reload that one.
     func reload(enhanced: Bool, ifLoaded expected: String) async throws {
         guard let fileName = loadedFileName,
               PlaybackTransport.shouldReload(loadedFileName: fileName, for: expected),
               isPlayingEnhanced != enhanced else { return }
-        let position = currentTime
-        let wasPlaying = isPlaying
         let title = nowPlayingTitle
         let subtitle = nowPlayingSubtitle
         try await load(fileName: fileName, title: title, subtitle: subtitle, enhanced: enhanced)
-        seek(to: position)
-        if wasPlaying { play() }
     }
 
     func stop() {
@@ -249,9 +264,7 @@ final class AudioPlayerService: NSObject {
         pause()
     }
 
-    /// `keepingIdentity` leaves the logical recording, position and metadata
-    /// published while a variant swap of the same recording is in flight.
-    private func teardown(deactivatingSession: Bool, keepingIdentity: Bool = false) {
+    private func teardown(deactivatingSession: Bool) {
         loadGeneration += 1
         loadInFlight = false
         player?.stop()
@@ -260,14 +273,12 @@ final class AudioPlayerService: NSObject {
         wasPlayingBeforeInterruption = false
         stopTimer()
         nowPlaying.deactivate()
-        if !keepingIdentity {
-            currentTime = 0
-            duration = 0
-            loadedFileName = nil
-            isPlayingEnhanced = false
-            nowPlayingTitle = nil
-            nowPlayingSubtitle = nil
-        }
+        currentTime = 0
+        duration = 0
+        loadedFileName = nil
+        isPlayingEnhanced = false
+        nowPlayingTitle = nil
+        nowPlayingSubtitle = nil
         if deactivatingSession { releaseSessionIfOwed() }
     }
 

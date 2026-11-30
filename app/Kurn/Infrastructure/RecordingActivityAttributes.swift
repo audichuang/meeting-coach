@@ -10,6 +10,32 @@
 import ActivityKit
 import Foundation
 
+/// One serial queue for every Live Activity write in the process. The recorder's
+/// controller and the Live Activity's own intent both mutate the same activity;
+/// without a shared tail their `update`/`end` calls could reach ActivityKit out of order.
+@MainActor
+final class ActivityUpdateChain {
+    static let shared = ActivityUpdateChain()
+    private var tail: Task<Void, Never>?
+
+    @discardableResult
+    func enqueue(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = tail
+        let task = Task { @MainActor in
+            await previous?.value
+            await operation()
+        }
+        tail = task
+        return task
+    }
+
+    /// Enqueues and waits, so a caller (an intent's `perform()`) can finish only
+    /// after its write has actually been issued.
+    func run(_ operation: @escaping @MainActor () async -> Void) async {
+        await enqueue(operation).value
+    }
+}
+
 struct RecordingActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var isPaused: Bool

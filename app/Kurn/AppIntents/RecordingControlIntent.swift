@@ -73,11 +73,14 @@ struct RecordingControlIntent: LiveActivityIntent {
         let outcome = RecordingControlRouting.handler?(action)
             ?? RecordingControlOutcome(handled: false, activityState: nil)
         switch action {
+        // Through the same chain as the recorder's own controller, so this write
+        // cannot be overtaken by (or overtake) one it queued, and perform() still
+        // returns only after the write was issued.
         case .stop:
-            await Self.endRecordingActivities()
+            await ActivityUpdateChain.shared.run { await Self.endRecordingActivities() }
         case .togglePause:
             if outcome.handled, let state = outcome.activityState {
-                await Self.updateRecordingActivities(to: state)
+                await ActivityUpdateChain.shared.run { await Self.updateRecordingActivities(to: state) }
             }
         case .highlight:
             break
