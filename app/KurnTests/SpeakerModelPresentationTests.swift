@@ -70,20 +70,6 @@ struct SpeakerModelPresentationTests {
         #expect(restored.error == nil)
     }
 
-    @Test func cachedVerificationRequiresMatchingFilesAndSize() {
-        func live(present: Bool, bytes: Int64, verification: ModelVerificationState) -> ModelDownloadController {
-            ModelDownloadController(postMeetingBytes: { _ in 0 }, verificationState: { _, _ in verification },
-                                    isFluidAudioDiarizationInstalled: { _ in false },
-                                    isStreamingDiarizationInstalled: { present }, streamingDiarizationSizeBytes: { bytes })
-        }
-        let ready = live(present: true, bytes: 64, verification: .verified(Date()))
-        #expect(ready.streamingDiarizationStatus == .installed && ready.streamingDiarizationBytes == 64)
-        #expect(live(present: true, bytes: 64, verification: .unverified).streamingDiarizationStatus != .installed)
-        #expect(live(present: true, bytes: 63, verification: .corrupt(reason: "changed")).streamingDiarizationStatus == .needsRepair)
-        #expect(live(present: false, bytes: 12, verification: .unverified).streamingDiarizationStatus == .needsRepair)
-        #expect(live(present: false, bytes: 0, verification: .verified(Date())).streamingDiarizationStatus == .notInstalled)
-    }
-
     @Test func sizeIsNeverInvented() {
         #expect(SpeakerModelStatus.sizeText(bytes: nil) == NSLocalizedString("speaker.size.unknown", comment: ""))
         #expect(SpeakerModelStatus.sizeText(bytes: 0) == NSLocalizedString("speaker.size.unknown", comment: ""))

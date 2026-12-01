@@ -81,7 +81,7 @@ private struct Harness {
             isFluidAudioUnifiedStreamingInstalled: { false },
             isAutomaticFluidAudioLiveInstalled: { true }
         )
-        controller.verifiedSpeakerSizes[.diarization] = 1024
+        controller.installedSpeakerSizes[.diarization] = 1024
         controller.issues[.diarization] = nil
     }
 

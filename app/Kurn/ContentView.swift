@@ -79,7 +79,7 @@ struct ContentView: View {
             CoachSignInPromptView()
         }
         .onChange(of: scenePhase) {
-            if scenePhase == .active { downloads.refreshSpeakerVerification() }
+            if scenePhase == .active { downloads.refreshSpeakerInstallations() }
         }
         .onChange(of: incomingFiles.pendingAudio, initial: true) { importNextAudio() }
         // Activation, sign-in, a recording ending or a download finishing each re-check the speaker models.

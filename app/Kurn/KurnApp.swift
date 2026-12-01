@@ -69,7 +69,7 @@ struct KurnApp: App {
     /// Settings: the diarization models can now be offered from a meeting's
     /// transcript, where the fallback to the heuristic engine is visible, and
     /// two controllers each holding their own `isDownloading` would disagree.
-    @State private var downloads = ModelDownloadController(historyDefaults: .standard)
+    @State private var downloads = ModelDownloadController(historyDefaults: .standard, runtimeFailureCenter: .default)
     /// PDFs shared into the app from another one, waiting for the user to
     /// pick their meeting (`AttachToMeetingView`). App-level because
     /// `onOpenURL` can deliver one before the store has finished booting.

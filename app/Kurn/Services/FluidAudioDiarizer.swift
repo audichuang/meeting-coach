@@ -165,7 +165,12 @@ actor FluidAudioDiarizer: Diarizing {
     /// only ever touches `self` (an actor, hence `Sendable`), never `manager`
     /// directly.
     private func prepareModels() async throws {
-        modelsReady = try await FluidAudioDiarizationModelRuntime.loadPyannoteLocal()
+        do {
+            modelsReady = try await FluidAudioDiarizationModelRuntime.loadPyannoteLocal()
+        } catch {
+            await SpeakerModelLoadFailure.report(.diarization, error: error)
+            throw error
+        }
     }
 
     /// Same isolation reasoning as `prepareModels()`, and also keeps

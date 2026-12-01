@@ -29,7 +29,7 @@ extension ModelDownloadConsent {
                 try await loadFluidAudioModels(set, onProgress: onProgress)
             }
         } catch {
-            throw downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
+            throw SpeakerModelLoadFailure.fromDownload(set, error: error) ?? downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
         }
     }
 

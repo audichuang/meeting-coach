@@ -56,11 +56,10 @@ private final class Harness {
     var pyannoteInstalled = false
     var failing: [ModelSet] = []
     var failure: AppError = .modelDownloadFailed("synthetic")
-    let probes = Calls()
     var removedLiveCache = false
     private(set) var controller: ModelDownloadController!
 
-    init(signedIn: Bool = true, path: any NetworkPathSnapshotProviding = FixedPath.wifi, rejectProbe: Bool = false) throws {
+    init(signedIn: Bool = true, path: any NetworkPathSnapshotProviding = FixedPath.wifi) throws {
         let defaults = try #require(UserDefaults(suiteName: "SpeakerModelAutoInstallTests-\(UUID().uuidString)"))
         let keychain = Keychain()
         if signedIn { keychain.set("mcs_test", for: AIProvider.meetingCoach.keychainAccount) }
@@ -70,11 +69,6 @@ private final class Harness {
         settings.fluidAudioDiarizationModel = .pyannote
         controller = ModelDownloadController(
             postMeetingBytes: { _ in 0 },
-            verificationState: { _, _ in .unverified },
-            localProbe: { [probes] set in
-                probes.append(set)
-                if rejectProbe { throw AppError.modelDownloadFailed("synthetic") }
-            },
             downloader: { [calls, weak self] set, _, _ in
                 calls.append(set)
                 let failure = await MainActor.run { self?.failing.contains(set) == true ? self?.failure : nil }
@@ -162,30 +156,16 @@ struct SpeakerModelAutoInstallTests {
         let harness = try Harness(path: FixedPath.cellular)
         harness.pyannoteInstalled = true
         harness.liveInstalled = true
+        harness.controller.refreshSpeakerInstallations()
         await harness.runToCompletion()
         #expect(harness.settings.fluidAudioDiarizationModelsConsented)
         #expect(harness.calls.all.isEmpty)
     }
 
-    @Test func unverifiedFilesMustLoadBeforeConsentAndNeverDownloadToVerify() async throws {
-        let harness = try Harness(path: FixedPath.cellular, rejectProbe: true)
-        harness.pyannoteInstalled = true
-        harness.ensure()
-        #expect(harness.controller.status(for: .diarization) == .verifying)
-        #expect(!harness.settings.fluidAudioDiarizationModelsConsented)
-        await harness.controller.activeDownloadTask?.value
-        harness.ensure()
-        #expect(harness.probes.all == [.diarization])
-        #expect(harness.calls.all.isEmpty)
-        #expect(harness.controller.status(for: .diarization) == .needsRepair)
-        #expect(harness.controller.error == nil && !harness.settings.fluidAudioDiarizationModelsConsented)
-    }
-
     @Test func repairingUnusableFilesReplacesTheCacheBeforeReportingReady() async throws {
-        let harness = try Harness(rejectProbe: true)
+        let harness = try Harness()
         harness.liveInstalled = true
-        harness.ensure()
-        await harness.controller.activeDownloadTask?.value
+        harness.controller.issues[.streamingDiarization] = .init(kind: .repair)
         #expect(harness.controller.streamingDiarizationStatus == .needsRepair)
         #expect(!harness.removedLiveCache && harness.calls.all.isEmpty)
         harness.controller.downloadSpeakerModel(.live, settings: harness.settings)
@@ -274,7 +254,7 @@ struct SpeakerModelAutoInstallTests {
     @Test func legacyFilesDoNotStartALaunchProbe() async throws {
         let harness = try Harness(path: FixedPath.cellular)
         harness.liveInstalled = true
-        harness.controller.refreshSpeakerVerification()
+        harness.controller.refreshSpeakerInstallations()
         harness.ensure()
         #expect(!harness.controller.isDownloading)
         await harness.controller.activeDownloadTask?.value
@@ -294,7 +274,7 @@ struct SpeakerModelAutoInstallTests {
         harness.liveInstalled = true
         harness.pyannoteInstalled = true
         harness.settings.fluidAudioDiarizationModelsConsented = true
-        harness.controller.refreshSpeakerVerification()
+        harness.controller.refreshSpeakerInstallations()
         harness.liveInstalled = false
         harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
         await harness.runToCompletion()

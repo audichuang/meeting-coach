@@ -119,6 +119,7 @@ final class LiveSpeakerDiarizationService {
             }.value
         } catch {
             guard audioQueue.isCurrent(session) else { return }
+            SpeakerModelLoadFailure.report(.streamingDiarization, error: error)
             AppLog.transcription.atNotice.notice(
                 "LiveSpeakerDiarizationService: streaming diarizer unavailable code=\(error.publicLogCode, privacy: .public)"
             )

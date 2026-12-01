@@ -31,7 +31,7 @@ extension ModelDownloadController {
         settings.speakerModelsAutoInstallOff = true
         issues[.streamingDiarization] = nil
         deleteStreamingDiarizationFiles()
-        refreshSpeakerVerification()
+        refreshSpeakerInstallations()
         refreshInstalledModels()
     }
 }

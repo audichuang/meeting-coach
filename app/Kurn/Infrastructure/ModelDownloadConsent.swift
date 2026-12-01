@@ -154,7 +154,7 @@ struct ModelDownloadConsent {
                 try await ResourceGuard.requireModelDownloadHeadroom()
             } catch {
                 if error is CancellationError { throw error }
-                throw downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
+                throw SpeakerModelLoadFailure.fromDownload(set, error: error) ?? downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
             }
             return
         }

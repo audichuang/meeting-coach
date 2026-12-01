@@ -20,9 +20,9 @@ extension ModelDownloadController {
         downloadingModel = nil
         downloadProgress = nil
         issues = [:]
-        verifiedSpeakerSizes = [:]
+        installedSpeakerSizes = [:]
         switch fixture {
-        case "ready": verifiedSpeakerSizes[set] = 240_561_000
+        case "ready": installedSpeakerSizes[set] = 240_561_000
         case "interrupted": issues[set] = .init(kind: .interrupted)
         case "failed": issues[set] = .init(kind: .failed)
         case "repair": issues[set] = .init(kind: .repair)

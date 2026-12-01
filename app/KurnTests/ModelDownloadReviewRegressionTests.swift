@@ -13,7 +13,7 @@ struct ModelDownloadReviewRegressionTests {
     @Test func legacyCacheIsReadyWithoutSizeBasedRepairOrLaunchLoad() throws {
         let settings = try settings()
         let controller = ModelDownloadController(
-            postMeetingBytes: { _ in 42 }, verificationState: { _, _ in .corrupt(reason: "size changed") },
+            postMeetingBytes: { _ in 42 },
             isFluidAudioDiarizationInstalled: { $0 == .pyannote },
             isStreamingDiarizationInstalled: { true }, streamingDiarizationSizeBytes: { 123 }
         )
@@ -25,7 +25,7 @@ struct ModelDownloadReviewRegressionTests {
     }
 
     @Test func actualLiveModelLoadFailureOffersRepair() async {
-        let controller = ModelDownloadController(verificationState: { _, _ in .verified(Date()) },
+        let controller = ModelDownloadController(runtimeFailureCenter: .default,
                                                  isStreamingDiarizationInstalled: { true }, streamingDiarizationSizeBytes: { 123 })
         #expect(controller.streamingDiarizationStatus == .installed)
         let service = LiveSpeakerDiarizationService(isInstalled: { true }, engineFactory: { throw CocoaError(.fileReadCorruptFile) })

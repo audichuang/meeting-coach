@@ -52,9 +52,8 @@ final class ModelDownloadController {
     private static let historyKey = "settings.modelDownloadIssues"
     private let historyDefaults: UserDefaults?
     let postMeetingBytes: (ModelStore.ModelGroup) -> Int64
-    let verificationState: (ModelStore.ModelGroup, Int64) -> ModelVerificationState
-    let localProbe: @Sendable (ModelSet) async throws -> Void
-    var verifiedSpeakerSizes: [ModelSet: Int64] = [:]
+    @ObservationIgnored private var loadFailureObservation: NotificationCenter.ObservationToken?
+    var installedSpeakerSizes: [ModelSet: Int64] = [:]
 
     // MARK: - Consent dialogs
 
@@ -68,7 +67,7 @@ final class ModelDownloadController {
     var showingStreamingDiarizationConsent = false
     var showingStreamingDiarizationDeleteConfirm = false
     var isStreamingDiarizationReady: Bool { streamingDiarizationStatus == .installed }
-    var streamingDiarizationBytes: Int64 { verifiedSpeakerSizes[.streamingDiarization] ?? 0 }
+    var streamingDiarizationBytes: Int64 { installedSpeakerSizes[.streamingDiarization] ?? 0 }
     var pendingFluidAudioSelection: FluidAudioModelSelection?
 
     /// Variant chooser shown when whisper.cpp is picked and its weights aren't on
@@ -126,19 +125,16 @@ final class ModelDownloadController {
     init(
         historyDefaults: UserDefaults? = nil,
         postMeetingBytes: @escaping (ModelStore.ModelGroup) -> Int64 = { ModelStore.sizeOnDisk($0) },
-        verificationState: @escaping (ModelStore.ModelGroup, Int64) -> ModelVerificationState = {
-            ModelVerification.state(id: ModelVerification.recordID(for: $0), currentSize: $1)
-        },
-        localProbe: @escaping @Sendable (ModelSet) async throws -> Void = SpeakerModelLocalProbe.verify,
+        runtimeFailureCenter: NotificationCenter? = nil,
         downloader: @escaping Downloader = { set, policy, onProgress in
             try await ModelDownloadConsent.download(set, policy: policy, onProgress: onProgress)
         },
         isWhisperCppInstalled: @escaping (WhisperCppModel) -> Bool = WhisperCppModelDownloader.isInstalled,
         isFluidAudioASRInstalled: @escaping (FluidAudioASRModel) -> Bool = FluidAudioModelAvailability.isASRInstalled,
-        isFluidAudioDiarizationInstalled: @escaping (FluidAudioDiarizationModel) -> Bool = FluidAudioModelAvailability.hasDiarizationFiles,
+        isFluidAudioDiarizationInstalled: @escaping (FluidAudioDiarizationModel) -> Bool = FluidAudioModelAvailability.isDiarizationInstalled,
         isFluidAudioUnifiedStreamingInstalled: @escaping () -> Bool = FluidAudioModelAvailability.isUnifiedStreamingInstalled,
         isAutomaticFluidAudioLiveInstalled: @escaping () -> Bool = { FluidAudioModelAvailability.automaticLive },
-        isStreamingDiarizationInstalled: @escaping () -> Bool = { FluidAudioModelAvailability.hasStreamingDiarizationFiles },
+        isStreamingDiarizationInstalled: @escaping () -> Bool = { FluidAudioModelAvailability.isStreamingDiarizationInstalled },
         streamingDiarizationSizeBytes: @escaping () -> Int64 = { ModelStore.sizeOnDisk(.streamingDiarization) },
         deleteStreamingDiarizationFiles: @escaping () -> Void = { ModelStore.delete(.streamingDiarization) },
         networkPath: any NetworkPathSnapshotProviding = NetworkPathObserver.shared
@@ -152,8 +148,6 @@ final class ModelDownloadController {
             try? JSONDecoder().decode([ModelSet: ModelDownloadIssue].self, from: $0)
         } ?? [:]
         self.postMeetingBytes = postMeetingBytes
-        self.verificationState = verificationState
-        self.localProbe = localProbe
         self.networkPath = networkPath
         self.downloader = downloader
         self.isWhisperCppInstalled = isWhisperCppInstalled
@@ -164,7 +158,10 @@ final class ModelDownloadController {
         self.isStreamingDiarizationInstalled = isStreamingDiarizationInstalled
         self.streamingDiarizationSizeBytes = streamingDiarizationSizeBytes
         self.deleteStreamingDiarizationFiles = deleteStreamingDiarizationFiles
-        refreshSpeakerVerification()
+        refreshSpeakerInstallations()
+        loadFailureObservation = runtimeFailureCenter?.addObserver(for: SpeakerModelLoadFailure.self) { [weak self] failure in
+            self?.issues[failure.set] = .init(kind: .repair)
+        }
         #if DEBUG
         applyDebugDownloadState()
         #endif
@@ -423,7 +420,7 @@ final class ModelDownloadController {
         case .fluidAudioASR, .nemotronDiarization:
             handleDeletedFluidAudioVariant(model, settings: settings)
         case .streamingDiarization:
-            refreshSpeakerVerification()
+            refreshSpeakerInstallations()
         case .sherpaOnnxDiarization:
             settings.sherpaOnnxModelsConsented = false
             if settings.diarizationEngine == .sherpaOnnx {

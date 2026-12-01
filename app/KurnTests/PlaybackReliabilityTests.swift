@@ -413,7 +413,7 @@ struct PlaybackReliabilityTests {
         failed: ModelSet? = nil
     ) -> SpeakerModelStatus {
         let controller = ModelDownloadController(postMeetingBytes: { _ in 0 }, isFluidAudioDiarizationInstalled: { _ in false })
-        if installed { controller.verifiedSpeakerSizes[model.requiredModelSet] = 1024 }
+        if installed { controller.installedSpeakerSizes[model.requiredModelSet] = 1024 }
         if let failed { controller.issues[failed] = .init(kind: .failed) }
         controller.downloadingModel = downloading
         controller.downloadProgress = .init(fractionCompleted: 0.5, phase: .downloading)

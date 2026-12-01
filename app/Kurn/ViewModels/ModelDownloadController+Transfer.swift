@@ -40,12 +40,10 @@ extension ModelDownloadController {
                 return
             }
         }
-        let verifying = ModelSet.speakerSets.contains(set) && previous?.kind != .repair
-            && verifiedSpeakerSizes[set] == nil && hasSpeakerFiles(set)
         downloadingModel = set
         // If the process exits before the operation commits, offer an explicit resume next launch.
         issues[set] = ModelDownloadIssue(kind: .interrupted)
-        downloadProgress = ModelDownloadStatus(fractionCompleted: 0, phase: verifying ? .verifying : .preparing)
+        downloadProgress = ModelDownloadStatus(fractionCompleted: 0, phase: .preparing)
         activeDownloadTask = Task {
             let background = BackgroundActivity()
             background.begin(name: "ai.kurn.modelDownload")
@@ -60,27 +58,23 @@ extension ModelDownloadController {
             }
             do {
                 try Task.checkCancellation()
-                if verifying {
-                    try await localProbe(set)
-                } else {
-                    if previous?.kind == .repair {
-                        if set == .streamingDiarization { deleteStreamingDiarizationFiles() } else { ModelStore.delete(group) }
-                    }
-                    let before = ModelStore.snapshot()
-                    try await runDownloader(set, policy: policy)
-                    ModelStore.recordDownload(for: group, before: before)
+                if previous?.kind == .repair {
+                    if set == .streamingDiarization { deleteStreamingDiarizationFiles() } else { ModelStore.delete(group) }
                 }
+                let before = ModelStore.snapshot()
+                try await runDownloader(set, policy: policy)
                 try Task.checkCancellation()
+                ModelStore.recordDownload(for: group, before: before)
                 if !group.isSelfVerifying { ModelStore.recordVerification(for: set, group: group) }
                 if ModelSet.speakerSets.contains(set) {
-                    verifiedSpeakerSizes[set] = speakerSize(set)
+                    installedSpeakerSizes[set] = speakerSize(set)
                 }
                 issues[set] = nil
                 onSuccess()
             } catch {
-                let loadingSpeaker = ModelSet.speakerSets.contains(set) && downloadProgress?.phase == .compiling
+                let failedVerification = error is SpeakerModelLoadFailure || (ModelSet.speakerSets.contains(set) && downloadProgress?.phase == .verifying)
                 let issue = ModelDownloadIssue.failure(
-                    Task.isCancelled ? CancellationError() : error, verifying: verifying || loadingSpeaker,
+                    Task.isCancelled ? CancellationError() : error, verifying: failedVerification,
                     attempts: automatic ? previous?.attempts ?? 0 : 0, now: Date()
                 )
                 issues[set] = issue

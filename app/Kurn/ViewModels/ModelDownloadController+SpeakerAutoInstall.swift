@@ -25,12 +25,6 @@ extension ModelDownloadController {
         if debugDownloadStateActive { return }
         #endif
         guard !isDownloading, !isRecording else { return }
-        if let set = ModelSet.speakerSets.first(where: {
-            issues[$0] == nil && verifiedSpeakerSizes[$0] == nil && hasSpeakerFiles($0)
-        }) {
-            download(set, recordingAs: set.group, policy: .wifiOnly, automatic: true) {}
-            return
-        }
         let signedIn = CoachSignIn.isSignedIn(settings: settings)
         let usesPyannote = settings.diarizationEngine == .fluidAudio && settings.fluidAudioDiarizationModel == .pyannote
         let pyannoteInstalled = status(for: .diarization) == .installed

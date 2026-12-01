@@ -5,7 +5,7 @@ extension ModelDownloadController {
     func clearDeletedSpeaker(_ group: ModelStore.ModelGroup, settings: AppSettings) {
         guard let set = ModelSet.speakerSets.first(where: { $0.group == group }) else { return }
         issues[set] = nil
-        verifiedSpeakerSizes[set] = nil
+        installedSpeakerSizes[set] = nil
         if group == .diarization || group == .streamingDiarization { settings.speakerModelsAutoInstallOff = true }
     }
 
@@ -22,31 +22,19 @@ extension ModelDownloadController {
         }
     }
 
-    func refreshSpeakerVerification() {
+    func refreshSpeakerInstallations() {
         #if DEBUG
         guard !debugDownloadStateActive else { return }
         #endif
         for set in ModelSet.speakerSets where downloadingModel != set {
-            let bytes = speakerSize(set)
-            guard hasSpeakerFiles(set) else {
-                verifiedSpeakerSizes[set] = nil
-                if bytes > 0, issues[set] == nil { issues[set] = .init(kind: .repair) }
-                continue
-            }
-            switch verificationState(set.group, bytes) {
-            case .verified where bytes > 0: verifiedSpeakerSizes[set] = bytes
-            case .corrupt:
-                verifiedSpeakerSizes[set] = nil
-                if issues[set] == nil { issues[set] = .init(kind: .repair) }
-            default: verifiedSpeakerSizes[set] = nil
-            }
+            installedSpeakerSizes[set] = hasSpeakerFiles(set) ? speakerSize(set) : nil
         }
     }
 
     func status(for set: ModelSet) -> SpeakerModelStatus {
         if downloadingModel == set, let downloadProgress { return SpeakerModelStatus(progress: downloadProgress) }
         if let issue = issues[set] { return issue.status }
-        return verifiedSpeakerSizes[set] == nil ? .notInstalled : .installed
+        return installedSpeakerSizes[set] == nil ? .notInstalled : .installed
     }
 
     var streamingDiarizationStatus: SpeakerModelStatus { status(for: .streamingDiarization) }

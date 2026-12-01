@@ -37,8 +37,8 @@ struct SpeakerLabelsSettingsView: View {
                 title: ModelSet.streamingDiarization.downloadName,
                 status: status,
                 size: SpeakerModelStatus.sizeText(
-                    bytes: downloads.verifiedSpeakerSizes[.streamingDiarization] ?? ModelDownloadController.sortformerDownloadBytes,
-                    approximate: downloads.verifiedSpeakerSizes[.streamingDiarization] == nil
+                    bytes: downloads.installedSpeakerSizes[.streamingDiarization] ?? ModelDownloadController.sortformerDownloadBytes,
+                    approximate: downloads.installedSpeakerSizes[.streamingDiarization] == nil
                 ),
                 idPrefix: "settings.coach.speaker_model"
             ) {
@@ -74,8 +74,8 @@ struct SpeakerLabelsSettingsView: View {
                 title: model.displayName,
                 status: status,
                 size: SpeakerModelStatus.sizeText(
-                    bytes: downloads.verifiedSpeakerSizes[model.requiredModelSet] ?? model.approximateBytes,
-                    approximate: downloads.verifiedSpeakerSizes[model.requiredModelSet] == nil
+                    bytes: downloads.installedSpeakerSizes[model.requiredModelSet] ?? model.approximateBytes,
+                    approximate: downloads.installedSpeakerSizes[model.requiredModelSet] == nil
                 ),
                 idPrefix: "settings.speaker_labels.post_meeting"
             ) {
