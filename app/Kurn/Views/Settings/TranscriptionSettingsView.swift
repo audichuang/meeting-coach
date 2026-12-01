@@ -206,15 +206,8 @@ struct TranscriptionSettingsView: View {
                 )
             }
 
-            if settings.transcriptionEngine == .fluidAudioParakeet,
-               !settings.fluidAudioASRModel.supports(settings.defaultLanguage) {
-                LabeledContent(
-                    NSLocalizedString("settings.fluid_audio.asr_model", comment: ""),
-                    value: settings.fluidAudioASRModel.displayName
-                )
-                Text(NSLocalizedString("settings.fluid_audio.asr_language_unavailable", comment: ""))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            if settings.transcriptionEngine == .fluidAudioParakeet {
+                FluidAudioASRSettingsControls(downloadAlertOwner: downloadAlertOwner, location: .primary)
             }
 
             if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .transcription {
@@ -263,7 +256,7 @@ struct TranscriptionSettingsView: View {
                     FluidAudioASRSettingsControls(downloadAlertOwner: downloadAlertOwner)
                 }
                 pipelineControls
-                FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner)
+                FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner, location: .advanced)
             } label: {
                 Text(NSLocalizedString("settings.group.advanced", comment: "Advanced settings"))
                     .accessibilityIdentifier("settings.transcription.advanced")

@@ -31,16 +31,8 @@ struct LiveTranscriptionSettingsSection: View {
             .disabled(downloads.isDownloading)
             if showsModelControls {
                 FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner)
-            } else if let guidance = FluidAudioModelPresentation.liveLanguageGuidance(
-                settings.fluidAudioLiveModel, language: settings.defaultLanguage
-            ) {
-                LabeledContent(
-                    NSLocalizedString("settings.fluid_audio.live_model", comment: ""),
-                    value: settings.fluidAudioLiveModel.displayName
-                )
-                Text(verbatim: guidance)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            } else {
+                FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner, location: .primary)
             }
             if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .live {
                 ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)

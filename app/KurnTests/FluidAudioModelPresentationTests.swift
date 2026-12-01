@@ -117,6 +117,33 @@ struct FluidAudioModelPresentationTests {
         #expect(state.isEnabled == (!isInstalled && isSelectionEnabled))
     }
 
+    @Test func missingActiveModelDownloadAppearsOnlyInPrimarySettings() {
+        #expect(FluidAudioModelPresentation.downloadActionState(
+            isInstalled: false, isSelectionEnabled: true, isActive: true, location: .primary
+        ) == .init(isVisible: true, isEnabled: true))
+        #expect(FluidAudioModelPresentation.downloadActionState(
+            isInstalled: false, isSelectionEnabled: true, isActive: true, location: .advanced
+        ) == .init(isVisible: false, isEnabled: false))
+    }
+
+    @Test func inactiveMissingModelDownloadRemainsInAdvancedSettings() {
+        #expect(FluidAudioModelPresentation.downloadActionState(
+            isInstalled: false, isSelectionEnabled: true, isActive: false, location: .primary
+        ) == .init(isVisible: false, isEnabled: false))
+        #expect(FluidAudioModelPresentation.downloadActionState(
+            isInstalled: false, isSelectionEnabled: true, isActive: false, location: .advanced
+        ) == .init(isVisible: true, isEnabled: true))
+    }
+
+    @Test func missingActiveModelRemainsVisibleWhenDownloadIsDisabled() {
+        #expect(FluidAudioModelPresentation.downloadActionState(
+            isInstalled: false, isSelectionEnabled: false, isActive: true, location: .primary
+        ) == .init(isVisible: true, isEnabled: false))
+        #expect(FluidAudioModelPresentation.downloadActionState(
+            isInstalled: true, isSelectionEnabled: true, isActive: true, location: .primary
+        ) == .init(isVisible: false, isEnabled: false))
+    }
+
     @Test(arguments: FluidAudioASRModel.allCases, MeetingLanguage.allCases)
     func missingASRDownloadRespectsLanguageAndGlobalDownloadLock(model: FluidAudioASRModel, language: MeetingLanguage) {
         let idleState = FluidAudioModelPresentation.downloadActionState(

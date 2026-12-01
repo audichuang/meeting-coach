@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import KurnCore
 
 extension ModelDownloadController {
     var debugDownloadStateActive: Bool {
@@ -11,12 +12,7 @@ extension ModelDownloadController {
         model: String? = ProcessInfo.processInfo.environment["KURN_DEBUG_STATUS_MODEL"]
     ) {
         guard let fixture else { return }
-        let set: ModelSet = switch model {
-        case "pyannote": .diarization
-        case "nemotron": .fluidAudioDiarization(.nemotron3)
-        case "whisper": .whisperCppASR(.base)
-        default: .streamingDiarization
-        }
+        let set = debugModelSet(for: model)
         downloadingModel = nil
         downloadProgress = nil
         issues = [:]
@@ -36,6 +32,18 @@ extension ModelDownloadController {
             }
             downloadProgress = .init(fractionCompleted: fixture == "downloading" ? 0.42 : nil, phase: phase)
         default: break
+        }
+    }
+    private func debugModelSet(for model: String?) -> ModelSet {
+        switch model {
+        case "pyannote": .diarization
+        case "nemotron": .fluidAudioDiarization(.nemotron3)
+        case "whisper": .whisperCppASR(.base)
+        case "asr": (ProcessInfo.processInfo.environment["KURN_DEBUG_TRANSCRIPTION_ASR_MODEL"]
+            .flatMap(FluidAudioASRModel.init(rawValue:)) ?? .default).requiredModelSet
+        case "live": (ProcessInfo.processInfo.environment["KURN_DEBUG_TRANSCRIPTION_LIVE_MODEL"]
+            .flatMap(FluidAudioLiveModel.init(rawValue:)) ?? .default).requiredModelSet
+        default: .streamingDiarization
         }
     }
 }

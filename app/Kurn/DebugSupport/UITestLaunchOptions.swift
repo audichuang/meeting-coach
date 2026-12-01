@@ -32,6 +32,21 @@ enum UITestLaunchOptions {
         ProcessInfo.processInfo.environment["KURN_DEBUG_TRANSCRIPTION_ADVANCED"] == "1"
     }
 
+    @MainActor
+    static func makeModelDownloadController() -> ModelDownloadController {
+        let process = ProcessInfo.processInfo
+        guard process.arguments.contains("UI-Testing-Screenshots"),
+              process.environment["KURN_DEBUG_TRANSCRIPTION_MODELS_MISSING"] == "1" else {
+            return ModelDownloadController(runtimeFailureCenter: .default)
+        }
+        return ModelDownloadController(
+            runtimeFailureCenter: .default,
+            isFluidAudioASRInstalled: { _ in false },
+            isFluidAudioUnifiedStreamingInstalled: { false },
+            isAutomaticFluidAudioLiveInstalled: { false }
+        )
+    }
+
     /// Override launch-only preferences without changing the user's stored
     /// engine/model or needing a download to reach the incompatible states.
     private static func applyTranscriptionFixture() {
@@ -42,7 +57,8 @@ enum UITestLaunchOptions {
             },
             "settings.transcriptionEngine": environment["KURN_DEBUG_TRANSCRIPTION_ENGINE"],
             "settings.fluidAudioASRModel": environment["KURN_DEBUG_TRANSCRIPTION_ASR_MODEL"],
-            "settings.fluidAudioLiveModel": environment["KURN_DEBUG_TRANSCRIPTION_LIVE_MODEL"]
+            "settings.fluidAudioLiveModel": environment["KURN_DEBUG_TRANSCRIPTION_LIVE_MODEL"],
+            "settings.liveTranscriptionEnabled": environment["KURN_DEBUG_TRANSCRIPTION_LIVE_ENABLED"]
         ].compactMapValues { $0 }
         guard !values.isEmpty else { return }
         let defaults = UserDefaults.standard
