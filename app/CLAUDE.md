@@ -512,11 +512,18 @@ recording's capture or transcription state skip rows another device recorded
 (`Recording.isRecordedOnThisDevice`); and files travel separately through
 `LibraryFileSync` (one CloudKit `LibraryFile` record per file name),
 reconciled against the names already synced, so a delete anywhere removes the
-file everywhere. A restored or fresh store must clear both remembered name
-lists (`ModelStoreRecoveryViewModel` does), or the next pass reads every
-missing row as a delete. TestFlight and App Store builds use CloudKit's
-Production environment: deploy the schema from the Development environment
-in the CloudKit console before shipping a model change. `Recording.transcriptionCheckpointData` uses the same
+file everywhere. Transfer states are per file, not inferred from SwiftData
+mirroring succeeding. `LibraryTransferOutcome` distinguishes
+`waitingForNetwork`, `waitingForAccount`, `unknownOutcome`, `retryLater` and
+`failed`: an absent source asset keeps polling without consuming the failure
+budget, and an uncertain upload checks the remote before resending.
+`forgetSyncedFiles` clears both the synced names and uncertain-upload journal
+on store recovery (`ModelStoreRecoveryViewModel`), or missing rows could be
+read as deletes. Compaction stays local-only (no re-upload of synced files)
+and skips files uploading or with unconfirmed uploads. TestFlight and App
+Store builds use CloudKit's Production environment: deploy the schema from
+the Development environment in the CloudKit console before shipping a model
+change. `Recording.transcriptionCheckpointData` uses the same
 JSON-`Data` pattern to persist a `TranscriptionCheckpoint` (see "Resumable
 transcription" below), and `Transcript.pipelineReportData` to persist the run's
 `PipelineReport` (H5 PR 11) — which engine each stage was asked for, which one
@@ -757,7 +764,11 @@ changed.
 ### Playback
 
 `AudioPlayerService` (`@MainActor @Observable`, one per `MeetingDetailView`)
-wraps a single `AVAudioPlayer`, and owns two things beyond it.
+wraps a single `AVAudioPlayer`. `play()` returns false if playback is refused;
+never publish a playing state just because playback was requested.
+`PlaybackPositionStore` keeps the newest 200 per-recording resume positions
+in device-local `UserDefaults` (not synced); completed or near-end recordings
+replay from the beginning.
 
 `Services/Playback/NowPlayingController.swift` publishes to
 `MPNowPlayingInfoCenter` and accepts `MPRemoteCommandCenter` commands
@@ -1687,8 +1698,12 @@ keyed by `recordingID` (cascade only through `Meeting`), so
   `ModelDownloadController.ensureSpeakerModels`, called from `ContentView`
   on activation, sign-in, recording end and download end, fetches whichever
   is missing for a signed-in user on Wi-Fi, one at a time and silently;
-  a failure is not retried that launch, a delete sets
-  `speakerModelsAutoInstallOff`, and `UI-Testing` launches never download.
+  automatic installation defers while model dialogs are open. Failures and
+  cancellations are kept per model in memory for that launch, with bounded
+  retries for network errors when Wi-Fi is available again. The meeting list
+  has a model status line instead of automatic failure alerts. Deleting
+  Sortformer or Pyannote sets `speakerModelsAutoInstallOff`, and
+  `UI-Testing` launches never auto-download.
 - DEBUG: `KURN_DEBUG_CAPTURE_FILE` plays a file through
   `DebugFileCaptureEngine` at 1x; `KURN_DEBUG_OPENAI_API_KEY`,
   `KURN_DEBUG_COACH_SERVER_URL` (DEBUG only; replaces the build's Worker
