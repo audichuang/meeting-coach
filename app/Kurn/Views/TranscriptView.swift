@@ -13,10 +13,7 @@ import SwiftUI
 struct TranscriptView: View {
     let segments: [TranscriptSegment]
     let speakers: [Speaker]
-    /// Current playback time within the owning recording (or nil if not playing).
-    /// A closure read inside each row, so the player's 0.1 s tick re-renders
-    /// only the visible rows instead of the whole transcript.
-    let activeTime: () -> TimeInterval?
+    let activeID: UUID?
     /// Seconds from the meeting start to this recording, added only to the
     /// displayed timestamp so a multi-segment transcript reads as one continuous
     /// timeline. Seeking and active-segment highlighting still use the raw,
@@ -33,6 +30,32 @@ struct TranscriptView: View {
     /// need to pass this either.
     var onShowPhoto: ((MeetingPhoto) -> Void)?
 
+    var body: some View {
+        // Lazy: a two-hour meeting has well over a thousand segments.
+        LazyVStack(alignment: .leading, spacing: 12) {
+            ForEach(segments) { segment in
+                TranscriptRow(
+                    segment: segment, speakers: speakers, isActive: activeID == segment.id,
+                    offset: offset, highlights: highlights, photos: photos,
+                    onSeek: onSeek, onShowPhoto: onShowPhoto
+                )
+            }
+        }
+    }
+}
+
+/// Rows receive a Boolean, never the player's high-frequency clock.
+struct TranscriptRow: View {
+    let segment: TranscriptSegment
+    let speakers: [Speaker]
+    let isActive: Bool
+    var isSearchHit = false
+    var offset: TimeInterval = 0
+    var highlights: [Highlight] = []
+    var photos: [MeetingPhoto] = []
+    let onSeek: (TimeInterval) -> Void
+    var onShowPhoto: ((MeetingPhoto) -> Void)?
+
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var speakerNames: [(label: String, name: String)] {
@@ -40,24 +63,10 @@ struct TranscriptView: View {
     }
 
     var body: some View {
-        // Lazy: a two-hour meeting has well over a thousand segments.
-        LazyVStack(alignment: .leading, spacing: 12) {
-            ForEach(segments) { segment in
-                ActiveTimeReader(activeTime: activeTime) { time in segmentRow(segment, activeTime: time) }
-                    .contentShape(Rectangle())
-                    .onTapGesture { onSeek(segment.startTime) }
-                    .accessibilityAddTraits(.isButton)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func segmentRow(_ segment: TranscriptSegment, activeTime: TimeInterval?) -> some View {
         let speaker = speakers.first { $0.label == segment.speakerLabel }
         let name = speaker?.displayName ?? segment.speakerLabel
         let color = Color(hex: speaker?.color ?? "#888888")
         let badge = SpeakerBadge.text(for: name, label: segment.speakerLabel, among: speakerNames)
-        let isActive = activeTime.map { $0 >= segment.startTime && $0 < segment.endTime } ?? false
         let matchingHighlights = highlights.filter { $0.timestamp >= segment.startTime && $0.timestamp < segment.endTime }
         let matchingPhotos = photos.filter { $0.capturedAt >= segment.startTime && $0.capturedAt < segment.endTime }
 
@@ -114,18 +123,23 @@ struct TranscriptView: View {
             isActive ? AnyShapeStyle(color.opacity(0.08)) : AnyShapeStyle(.clear),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
         )
+        .overlay {
+            if isSearchHit {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Theme.warning, lineWidth: 2)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .leading) {
             if isActive {
                 Capsule().fill(color).frame(width: 3).padding(.vertical, 6)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { onSeek(segment.startTime) }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isSearchHit ? .isSelected : [])
+        .accessibilityIdentifier("transcript.segment.\(segment.id)")
     }
-}
-
-/// Evaluates `activeTime` in its own body so only this row observes playback.
-private struct ActiveTimeReader<Content: View>: View {
-    let activeTime: () -> TimeInterval?
-    @ViewBuilder let content: (TimeInterval?) -> Content
-
-    var body: some View { content(activeTime()) }
 }

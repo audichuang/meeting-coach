@@ -1260,3 +1260,8 @@
 "speaker.status.repair" = "需要修复";
 "speaker.action.repair" = "重新下载";
 "speaker.size.approximate" = "约 %@";
+
+"transcript.search" = "搜索文字稿";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "上一条搜索结果";
+"transcript.search_next" = "下一条搜索结果";

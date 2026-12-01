@@ -378,18 +378,7 @@ extension MeetingDetailView {
         case .recordings:
             recordingsList
         case .transcript:
-            ScrollViewReader { proxy in
-                ScrollView {
-                    transcriptTab.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
-                }
-                // `task`, not `onChange`: a jump from the Chat tab sets the target in the same
-                // update that creates this view, which `onChange` would never see.
-                .task(id: transcriptScrollTarget) {
-                    guard let target = transcriptScrollTarget else { return }
-                    proxy.scrollTo(target, anchor: .top)
-                    transcriptScrollTarget = nil
-                }
-            }
+            transcriptTab
         case .summary:
             ScrollView {
                 SummaryTab(

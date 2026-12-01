@@ -1260,3 +1260,8 @@
 "speaker.status.repair" = "Needs repair";
 "speaker.action.repair" = "Download again";
 "speaker.size.approximate" = "About %@";
+
+"transcript.search" = "Search transcript";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "Previous result";
+"transcript.search_next" = "Next result";

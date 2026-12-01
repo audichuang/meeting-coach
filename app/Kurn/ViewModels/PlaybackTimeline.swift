@@ -35,6 +35,10 @@ struct PlaybackTimeline: Equatable {
         return time < segments[index].endTime ? index : nil
     }
 
+    func activeSegmentID(at time: TimeInterval) -> UUID? {
+        activeIndex(at: time).map { segments[$0].id }
+    }
+
     /// The last segment that started by `time` — the line a scrub preview
     /// shows, even in a pause after it.
     func lastIndex(startingAtOrBefore time: TimeInterval) -> Int? {

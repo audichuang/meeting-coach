@@ -54,6 +54,8 @@ final class AudioPlayerService: NSObject {
     static var skipInterval: TimeInterval { NowPlayingController.skipInterval }
 
     private var player: (any AudioPlaybackPlayer)?
+    private let positionStore: PlaybackPositionStore
+    @ObservationIgnored private var positionSession: PlaybackPositionSession?
     private var timer: Timer?
     private let nowPlaying = NowPlayingController()
     private let isRecordingActive: @MainActor () -> Bool
@@ -88,6 +90,7 @@ final class AudioPlayerService: NSObject {
         setSessionActive: @escaping @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void = { active, options in
             try await AudioSessionActivation.setActive(active, options: options)
         },
+        positionStore: PlaybackPositionStore = PlaybackPositionStore(),
         makePlayer: @escaping @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer = {
             // A real AVAudioPlayer hangs the CI simulator for minutes; unit tests inject a fake.
             precondition(
@@ -101,6 +104,7 @@ final class AudioPlayerService: NSObject {
         self.setPlaybackCategory = setPlaybackCategory
         self.setSessionActive = setSessionActive
         self.makePlayer = makePlayer
+        self.positionStore = positionStore
         super.init()
         registerNotifications()
     }
@@ -122,6 +126,7 @@ final class AudioPlayerService: NSObject {
     /// and are remembered across a `reload` into the other variant.
     func load(
         fileName: String,
+        recordingID: UUID? = nil,
         title: String? = nil,
         subtitle: String? = nil,
         enhanced: Bool = false
@@ -164,7 +169,12 @@ final class AudioPlayerService: NSObject {
             player.delegate = self
             // On a swap, carry over what the listener intends *now* (they may have
             // paused or seeked while the new file was loading).
-            let resumeAt = isSwap ? (self.player?.currentTime ?? 0) : 0
+            if !isSwap, let recordingID {
+                positionSession = PlaybackPositionSession(
+                    id: recordingID, store: positionStore, duration: player.duration, now: ProcessInfo.processInfo.systemUptime
+                )
+            }
+            let resumeAt = isSwap ? (self.player?.currentTime ?? 0) : (positionSession?.position ?? 0)
             let resume = isSwap && isPlaying
             if let old = self.player { old.delegate = nil; old.stop() }
             player.currentTime = PlaybackTransport.clampedPosition(resumeAt, duration: player.duration)
@@ -252,6 +262,8 @@ final class AudioPlayerService: NSObject {
 
     func pause() {
         player?.pause()
+        if let player { currentTime = player.currentTime }
+        checkpointPosition(force: true)
         isPlaying = false
         stopTimer()
         publishNowPlaying()
@@ -270,6 +282,7 @@ final class AudioPlayerService: NSObject {
         guard let player else { return }
         player.currentTime = PlaybackTransport.clampedPosition(time, duration: player.duration)
         currentTime = player.currentTime
+        checkpointPosition(force: true)
         publishNowPlaying()
     }
 
@@ -311,6 +324,8 @@ final class AudioPlayerService: NSObject {
     private func teardown(deactivatingSession: Bool) {
         loadGeneration += 1
         loadInFlight = false
+        checkpointPosition(force: true)
+        positionSession = nil
         player?.stop()
         player = nil
         isPlaying = false
@@ -416,6 +431,13 @@ final class AudioPlayerService: NSObject {
         }
     }
 
+    private func checkpointPosition(force: Bool = false) {
+        guard let player else { return }
+        positionSession?.checkpoint(
+            player.currentTime, duration: player.duration, now: ProcessInfo.processInfo.systemUptime, force: force
+        )
+    }
+
     // MARK: - Timer
 
     private func startTimer() {
@@ -424,6 +446,7 @@ final class AudioPlayerService: NSObject {
             Task { @MainActor in
                 guard let self, let player = self.player else { return }
                 self.currentTime = player.currentTime
+                self.checkpointPosition()
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -441,7 +464,10 @@ extension AudioPlayerService: AVAudioPlayerDelegate {
         _ player: AVAudioPlayer,
         successfully flag: Bool
     ) {
+        let finishedPlayer = ObjectIdentifier(player)
         Task { @MainActor in
+            guard let current = self.player, ObjectIdentifier(current) == finishedPlayer else { return }
+            if flag { self.positionSession?.finish() } else { self.checkpointPosition(force: true) }
             self.isPlaying = false
             self.currentTime = 0
             self.stopTimer()

@@ -16,29 +16,39 @@ extension MeetingDetailView {
     @ViewBuilder
     var transcriptTab: some View {
         let transcribed = sortedRecordings.filter { $0.transcript?.segments.isEmpty == false }
-        LazyVStack(alignment: .leading, spacing: 12) {
-            ForEach(sortedRecordings, id: \.id) { recording in
-                if recording.transcript?.isSegmentsDataCorrupted == true {
-                    transcriptCorruptedBanner
+        if transcribed.isEmpty {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    transcriptBanners
+                    transcriptEmptyPlaceholder
                 }
-                if let warning = transcription?.diarizationWarnings[recording.id] {
-                    diarizationWarningBanner(warning)
-                }
-                pipelineWarningsBanner(for: recording)
+                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
             }
-            if transcribed.isEmpty {
-                transcriptEmptyPlaceholder
-            } else {
-                TranscriptTab(
-                    meeting: meeting,
-                    recordings: transcribed,
-                    player: player,
-                    offsetFor: { startOffset(of: $0) },
-                    onSeek: { rec, time in seek(rec, to: time) },
-                    onRenameCommit: { if let failure = modelContext.saveOrError() { actionError = failure } },
-                    onDeletePhoto: { deletePhoto($0) }
-                )
+        } else {
+            TranscriptTab(
+                meeting: meeting,
+                recordings: transcribed,
+                player: player,
+                offsetFor: { startOffset(of: $0) },
+                onSeek: { rec, time in seek(rec, to: time) },
+                onRenameCommit: { if let failure = modelContext.saveOrError() { actionError = failure } },
+                onDeletePhoto: { deletePhoto($0) },
+                citationTarget: $transcriptScrollTarget,
+                banners: { transcriptBanners }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private var transcriptBanners: some View {
+        ForEach(sortedRecordings, id: \.id) { recording in
+            if recording.transcript?.isSegmentsDataCorrupted == true {
+                transcriptCorruptedBanner
             }
+            if let warning = transcription?.diarizationWarnings[recording.id] {
+                diarizationWarningBanner(warning)
+            }
+            pipelineWarningsBanner(for: recording)
         }
     }
 
