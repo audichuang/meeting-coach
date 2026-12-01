@@ -7,22 +7,34 @@
 //  the user only finding out via a transcription-time error.
 //
 
+import Foundation
 import KurnCore
 import Speech
 
 enum TranscriptionLanguageSupport {
 
-    /// Keep the existing engine choices for Auto and other languages. Mandarin
-    /// cannot use any current FluidAudio batch model; keep a stored selection
-    /// represented in the Picker even when it is no longer compatible.
+    /// A UI preference, not a transcription hint: Auto still reaches the
+    /// pipeline unchanged, even when the device prefers Mandarin.
+    static func primaryGroupingLanguage(
+        for language: MeetingLanguage,
+        preferredLanguage: String? = Locale.preferredLanguages.first
+    ) -> MeetingLanguage {
+        guard language == .autoDetect, let preferredLanguage else { return language }
+        return MeetingLanguage(detectedCode: preferredLanguage)
+    }
+
+    /// Mandarin cannot use any current FluidAudio batch model; keep a stored
+    /// selection represented in the Picker even when it is not a primary choice.
     static func primaryEngines(
         for language: MeetingLanguage,
-        selectedEngine: TranscriptionEngine
+        selectedEngine: TranscriptionEngine,
+        preferredLanguage: String? = Locale.preferredLanguages.first
     ) -> [TranscriptionEngine] {
-        guard language == .chinese else { return TranscriptionEngine.allCases }
+        let groupingLanguage = primaryGroupingLanguage(for: language, preferredLanguage: preferredLanguage)
+        guard groupingLanguage == .chinese else { return TranscriptionEngine.allCases }
         return TranscriptionEngine.allCases.filter { engine in
             engine == selectedEngine || engine != .fluidAudioParakeet
-                || FluidAudioASRModel.allCases.contains { $0.supports(language) }
+                || FluidAudioASRModel.allCases.contains { $0.supports(groupingLanguage) }
         }
     }
 

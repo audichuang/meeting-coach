@@ -97,15 +97,7 @@ struct TranscriptionSettingsView: View {
                 NSLocalizedString("pipeline.transcription_engine", comment: "Transcription engine"),
                 selection: Binding(
                     get: { settings.transcriptionEngine },
-                    set: {
-                        downloads.claimAlerts(for: downloadAlertOwner)
-                        cloudConsent.selectEngine(
-                            $0,
-                            settings: settings,
-                            providers: transcriptionProviders,
-                            downloads: downloads
-                        )
-                    }
+                    set: selectEngine
                 )
             ) {
                 ForEach(TranscriptionLanguageSupport.primaryEngines(
@@ -218,6 +210,16 @@ struct TranscriptionSettingsView: View {
         }
     }
 
+    private func selectEngine(_ engine: TranscriptionEngine) {
+        downloads.claimAlerts(for: downloadAlertOwner)
+        cloudConsent.selectEngine(
+            engine,
+            settings: settings,
+            providers: transcriptionProviders,
+            downloads: downloads
+        )
+    }
+
     /// Approximate download size, so the cost of a variant is visible before
     /// picking it.
     private static func sizeLabel(_ model: WhisperCppModel) -> String {
@@ -252,7 +254,14 @@ struct TranscriptionSettingsView: View {
     private var advancedSection: some View {
         Section {
             DisclosureGroup(isExpanded: $advancedExpanded) {
-                if settings.defaultLanguage == .chinese || settings.transcriptionEngine == .fluidAudioParakeet {
+                if TranscriptionLanguageSupport.primaryGroupingLanguage(for: settings.defaultLanguage) == .chinese
+                    || settings.transcriptionEngine == .fluidAudioParakeet {
+                    if settings.defaultLanguage == .autoDetect && settings.transcriptionEngine != .fluidAudioParakeet {
+                        Button(TranscriptionEngine.fluidAudioParakeet.displayName) {
+                            selectEngine(.fluidAudioParakeet)
+                        }
+                        .disabled(downloads.isDownloading)
+                    }
                     FluidAudioASRSettingsControls(downloadAlertOwner: downloadAlertOwner)
                 }
                 pipelineControls
