@@ -93,6 +93,12 @@ extension ModelDownloadController {
             cancelFluidAudioModel()
             return
         }
+        switch selection {
+        case .asr: clearASRIssues(keeping: selection.modelSet)
+        case .diarization:
+            clearDiarizationIssues(keeping: selection.modelSet)
+        case .live: clearLiveASRIssues(keeping: selection.modelSet)
+        }
         cancelFluidAudioModel()
         error = nil
         if selection.isInstalled(using: self) &&

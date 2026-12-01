@@ -178,6 +178,7 @@ final class ModelDownloadController {
             whisperCppModel: settings.whisperCppModel,
             fluidAudioASRModel: settings.fluidAudioASRModel
         )
+        clearASRIssues(keeping: required)
         switch required {
         case .whisperCppASR(let model) where needsWhisperCppDownload(model):
             // Don't commit to a size here — let the chooser offer all of them.
@@ -191,6 +192,7 @@ final class ModelDownloadController {
     /// Apply a whisper.cpp variant choice from the size picker, downloading its
     /// weights first when they aren't on disk yet.
     func selectWhisperCppModel(_ model: WhisperCppModel, settings: AppSettings) {
+        clearASRIssues(keeping: .whisperCppASR(model))
         if needsWhisperCppDownload(model) {
             pendingWhisperCppModel = model
             showingWhisperCppConsent = true
@@ -202,6 +204,7 @@ final class ModelDownloadController {
     /// A size picked in the first-run chooser. Downloading it is the consent, so
     /// an already-installed variant is applied immediately with no second prompt.
     func chooseWhisperCppModel(_ model: WhisperCppModel, settings: AppSettings) {
+        clearASRIssues(keeping: .whisperCppASR(model))
         guard needsWhisperCppDownload(model) else {
             settings.whisperCppModel = model
             if let engine = pendingTranscriptionEngine {
@@ -225,6 +228,7 @@ final class ModelDownloadController {
     /// to trigger the same one-time on-device-ASR model download.
     func selectLanguageDetectionEngine(_ engine: LanguageDetectionEngine, settings: AppSettings) {
         guard !isDownloading else { return }
+        if engine.requiredModelSet == nil { issues[.onDeviceASR] = nil }
         if engine.requiredModelSet == .onDeviceASR &&
             (!settings.fluidAudioBatchASRModelsConsented || !isFluidAudioASRInstalled(.parakeetV3)) {
             pendingLanguageDetectionEngine = engine
@@ -237,6 +241,7 @@ final class ModelDownloadController {
     func selectDiarizationEngine(_ engine: DiarizationEngine, settings: AppSettings) {
         guard !isDownloading else { return }
         if interceptFluidAudioDiarization(engine, settings: settings) { return }
+        clearDiarizationIssues(keeping: engine.requiredModelSet)
         if engine == .sherpaOnnx && !settings.sherpaOnnxModelsConsented {
             pendingDiarizationEngine = engine
             showingSherpaOnnxConsent = true
@@ -248,6 +253,7 @@ final class ModelDownloadController {
     /// Apply a VAD choice, intercepting the FluidAudio engine to trigger the
     /// one-time Silero VAD model download.
     func selectVADEngine(_ engine: VADEngine, settings: AppSettings) {
+        if engine.requiredModelSet == nil { issues[.vad] = nil }
         if engine.requiredModelSet == .vad && !settings.fluidAudioVADModelsConsented {
             pendingVADEngine = engine
             showingVADConsent = true
@@ -259,6 +265,7 @@ final class ModelDownloadController {
     func setLiveTranscriptionEnabled(_ enabled: Bool, settings: AppSettings) {
         guard !isDownloading else { return }
         if interceptFluidAudioLive(enabled, settings: settings) { return }
+        clearLiveASRIssues(keeping: nil)
         settings.liveTranscriptionEnabled = enabled
     }
 
@@ -378,6 +385,7 @@ final class ModelDownloadController {
     /// Delete a model entry from disk and turn off any feature that uses it so
     /// the UI reflects the removal and it can be re-downloaded later.
     func deleteModel(_ model: ModelStore.InstalledModel, settings: AppSettings) {
+        issues = issues.filter { !model.contains($0.key) }
         ModelStore.delete(model)
         guard let group = model.group else {
             pendingModelDeletion = nil
