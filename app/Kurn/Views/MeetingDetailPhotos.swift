@@ -49,7 +49,7 @@ extension MeetingDetailView {
                     .padding(.horizontal, 20)
                 }
             }
-            .id(MaterialsSummary.Kind.photos)
+            .id(MaterialsSummary.MaterialKind.photos)
             .clearListRow(insets: EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
         }
     }

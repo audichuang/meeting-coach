@@ -13,7 +13,7 @@ import SwiftUI
 
 /// How many of each kind of material a meeting has; only non-zero kinds are shown.
 struct MaterialsSummary: Equatable {
-    enum Kind: String, CaseIterable, Hashable {
+    enum MaterialKind: String, CaseIterable, Hashable {
         case highlights, photos, paperNotes, documents
     }
 
@@ -22,7 +22,7 @@ struct MaterialsSummary: Equatable {
     var paperNotes = 0
     var documents = 0
 
-    func count(_ kind: Kind) -> Int {
+    func count(_ kind: MaterialKind) -> Int {
         switch kind {
         case .highlights: return highlights
         case .photos: return photos
@@ -31,8 +31,8 @@ struct MaterialsSummary: Equatable {
         }
     }
 
-    var entries: [(kind: Kind, count: Int)] {
-        Kind.allCases.compactMap { kind in count(kind) > 0 ? (kind, count(kind)) : nil }
+    var entries: [(kind: MaterialKind, count: Int)] {
+        MaterialKind.allCases.compactMap { kind in count(kind) > 0 ? (kind, count(kind)) : nil }
     }
 }
 
@@ -127,7 +127,7 @@ extension MeetingDetailView {
         }
     }
 
-    private func materialsTitle(_ kind: MaterialsSummary.Kind) -> String {
+    private func materialsTitle(_ kind: MaterialsSummary.MaterialKind) -> String {
         switch kind {
         case .highlights: return NSLocalizedString("materials.highlights", comment: "Highlights")
         case .photos: return NSLocalizedString("detail.photos", comment: "Photos")
@@ -160,7 +160,7 @@ extension MeetingDetailView {
         let items = highlightItems
         if !items.isEmpty {
             DetailSectionHeader(title: materialsTitle(.highlights), count: items.count)
-                .id(MaterialsSummary.Kind.highlights)
+                .id(MaterialsSummary.MaterialKind.highlights)
                 .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
             ForEach(items) { item in
                 Button { seek(item.recording, to: item.timestamp) } label: {

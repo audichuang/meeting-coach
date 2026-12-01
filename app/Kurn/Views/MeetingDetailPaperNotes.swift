@@ -55,7 +55,7 @@ extension MeetingDetailView {
                 }
             }
         }
-        .id(MaterialsSummary.Kind.paperNotes)
+        .id(MaterialsSummary.MaterialKind.paperNotes)
         .clearListRow(insets: EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
     }
 
