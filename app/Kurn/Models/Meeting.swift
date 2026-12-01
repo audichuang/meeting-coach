@@ -308,8 +308,7 @@ extension Meeting {
         if notes.localizedCaseInsensitiveContains(needle) { return true }
         return recordings.contains { recording in
             recording.transcript?.segments.contains {
-                $0.text.localizedCaseInsensitiveContains(needle)
-                    || $0.speakerLabel.localizedCaseInsensitiveContains(needle)
+                "\($0.speakerLabel): \($0.text)".localizedCaseInsensitiveContains(needle)
             } == true
         }
     }

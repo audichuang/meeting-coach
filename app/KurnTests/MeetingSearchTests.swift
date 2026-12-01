@@ -65,6 +65,14 @@ struct MeetingSearchTests {
         #expect(meeting.matches(search: "roadmap") == true)
     }
 
+    @Test func matchesSpeakerLabelAndTextAsDisplayed() {
+        let meeting = makeMeeting(transcriptSegments: [
+            TranscriptSegment(speakerLabel: "Speaker 2", startTime: 0, endTime: 5, text: "Budget review")
+        ])
+        #expect(meeting.matches(search: "speaker 2: BUDGET"))
+        #expect(!meeting.matches(search: "speaker 1: budget"))
+    }
+
     @Test func failsWhenNeedleAppearsNowhere() {
         let segments = [
             TranscriptSegment(speakerLabel: "Speaker 1", startTime: 0, endTime: 5, text: "Hello team")
