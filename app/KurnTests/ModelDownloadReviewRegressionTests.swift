@@ -1,4 +1,8 @@
+import CoreML
 import Foundation
+#if canImport(FluidAudio)
+import FluidAudio
+#endif
 import KurnCore
 import Testing
 @testable import Kurn
@@ -12,16 +16,20 @@ struct ModelDownloadReviewRegressionTests {
 
     @Test func legacyCacheIsReadyWithoutSizeBasedRepairOrLaunchLoad() throws {
         let settings = try settings()
+        var liveBytes: Int64 = 123
         let controller = ModelDownloadController(
             postMeetingBytes: { _ in 42 },
             isFluidAudioDiarizationInstalled: { $0 == .pyannote },
-            isStreamingDiarizationInstalled: { true }, streamingDiarizationSizeBytes: { 123 }
+            isStreamingDiarizationInstalled: { true }, streamingDiarizationSizeBytes: { liveBytes }
         )
         controller.ensureSpeakerModels(settings: settings, isRecording: false)
         #expect(controller.streamingDiarizationStatus == .installed)
         #expect(controller.status(for: .diarization) == .installed)
         #expect(controller.streamingDiarizationBytes == 123)
         #expect(!controller.isDownloading)
+        liveBytes = 150
+        controller.refreshSpeakerInstallations()
+        #expect(controller.streamingDiarizationStatus == .installed && controller.streamingDiarizationBytes == 150)
     }
 
     @Test func actualLiveModelLoadFailureOffersRepair() async {
@@ -50,6 +58,18 @@ struct ModelDownloadReviewRegressionTests {
         await controller.activeDownloadTask?.value
         #expect(controller.streamingDiarizationStatus == .needsRepair)
     }
+
+    #if canImport(FluidAudio)
+    @Test func onlyModelLoadErrorsFromSpeakerDownloadsOfferRepair() {
+        let native = NSError(domain: MLModelError.errorDomain, code: 0)
+        for error: Error in [native, SortformerError.modelLoadFailed("fixture"), Nemotron3Error.modelLoadFailed("fixture"),
+                             OfflineDiarizationError.modelNotLoaded("fixture")] {
+            #expect(SpeakerModelLoadFailure.fromDownload(.streamingDiarization, error: error) != nil)
+        }
+        #expect(SpeakerModelLoadFailure.fromDownload(.vad, error: native) == nil)
+        #expect(SpeakerModelLoadFailure.fromDownload(.diarization, error: URLError(.timedOut)) == nil)
+    }
+    #endif
 
     @Test func newLaunchCanRetryAndStartingWorkIsNotACancellation() async throws {
         func launch() -> ModelDownloadController {

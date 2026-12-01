@@ -357,7 +357,9 @@ final class MeetingCoachSession {
             stopAI(.accessMissing)
         }
     }
+}
 
+extension MeetingCoachSession {
     // MARK: Suggestions
 
     private var cardTool: CoachTool {
