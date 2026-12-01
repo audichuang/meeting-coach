@@ -31,6 +31,17 @@ struct PlaybackTimelineTests {
         #expect(timeline([]).activeIndex(at: 3) == nil)
     }
 
+    @Test func highlightFindsEarlierOverlappingSegmentAfterShorterOneEnds() {
+        let line = timeline([(0, 30), (10, 12), (19, 21)])
+        #expect(line.activeSegmentID(at: 11) == line.segments[1].id)
+        #expect(line.activeSegmentID(at: 13) == line.segments[0].id)
+        #expect(line.activeSegmentID(at: 21) == line.segments[0].id)
+        #expect(line.activeSegmentID(at: 30) == nil)
+        #expect(line.activeSegmentID(at: 90) == nil)
+        let legacy = timeline([(0, 100)], duration: 120)
+        #expect(legacy.activeSegmentID(at: 80) == legacy.segments[0].id)
+    }
+
     @Test func scrubPreviewKeepsTheLastStartedLineThroughAPause() {
         let line = timeline([(0, 5), (5, 9), (12, 20)])
         #expect(line.lastIndex(startingAtOrBefore: 10) == 1)

@@ -10,22 +10,6 @@ import Foundation
 import KurnCore
 
 extension ModelDownloadController {
-    func refreshStreamingDiarizationState() {
-        let installed = isStreamingDiarizationInstalled()
-        isStreamingDiarizationReady = installed
-        streamingDiarizationBytes = installed ? streamingDiarizationSizeBytes() : 0
-    }
-
-    /// The live speaker model as the user sees it: Settings, the list card and the recorder hint share this.
-    var streamingDiarizationStatus: SpeakerModelStatus {
-        SpeakerModelStatus(
-            isInstalled: isStreamingDiarizationReady,
-            isDownloading: FluidAudioModelPresentation.downloadSection(for: downloadingModel) == .coach,
-            fraction: downloadProgress?.fractionCompleted,
-            hasFailed: FluidAudioModelPresentation.downloadSection(for: failedModelSet) == .coach
-        )
-    }
-
     func requestStreamingDiarizationDownload() {
         guard !isDownloading, !isStreamingDiarizationReady else { return }
         error = nil
@@ -34,11 +18,7 @@ extension ModelDownloadController {
 
     func confirmStreamingDiarization(settings: AppSettings) {
         showingStreamingDiarizationConsent = false
-        download(.streamingDiarization, recordingAs: .streamingDiarization, policy: settings.largeTransferPolicy) { [self] in
-            refreshStreamingDiarizationState()
-        } cleanup: { [self] in
-            refreshStreamingDiarizationState()
-        }
+        download(.streamingDiarization, recordingAs: .streamingDiarization, policy: settings.largeTransferPolicy) {}
     }
 
     func requestDeleteStreamingDiarization() {
@@ -46,11 +26,13 @@ extension ModelDownloadController {
         showingStreamingDiarizationDeleteConfirm = true
     }
 
-    func confirmDeleteStreamingDiarization(settings: AppSettings) {
+    func confirmDeleteStreamingDiarization(settings: AppSettings) async {
         showingStreamingDiarizationDeleteConfirm = false
         settings.speakerModelsAutoInstallOff = true
+        if downloadingModel == .streamingDiarization { await cancelAndWaitForTransfer() }
+        issues[.streamingDiarization] = nil
         deleteStreamingDiarizationFiles()
-        refreshStreamingDiarizationState()
+        refreshSpeakerInstallations()
         refreshInstalledModels()
     }
 }

@@ -29,7 +29,7 @@ extension ModelDownloadConsent {
                 try await loadFluidAudioModels(set, onProgress: onProgress)
             }
         } catch {
-            throw downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
+            throw SpeakerModelLoadFailure.fromDownload(set, error: error) ?? downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
         }
     }
 
@@ -63,9 +63,9 @@ extension ModelDownloadConsent {
                 progressHandler: scaledProgress(from: 0, to: 1, onProgress: onProgress)
             )
         case .diarization:
-            _ = try await OfflineDiarizerModels.load(
-                progressHandler: scaledProgress(from: 0, to: 1, onProgress: onProgress)
-            )
+            _ = try await OfflineDiarizerModels.load(progressHandler: {
+                onProgress(.speakerTransfer($0, includesCompile: true))
+            })
         case .vad:
             // Silero VAD CoreML model; `VadManager`'s initializer downloads
             // and loads it on first use.

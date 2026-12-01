@@ -5,19 +5,66 @@ import Testing
 
 @MainActor
 struct SpeakerModelPresentationTests {
-    @Test func statusResolvesInstalledBeforeDownloadingBeforeFailed() {
-        func status(_ installed: Bool, _ downloading: Bool, _ failed: Bool, _ fraction: Double? = nil) -> SpeakerModelStatus {
-            SpeakerModelStatus(isInstalled: installed, isDownloading: downloading, fraction: fraction, hasFailed: failed)
+    @Test func phasesKeepUnknownLengthsIndeterminate() {
+        for (phase, expected): (ModelDownloadPhase, SpeakerModelStatus) in [
+            (.preparing, .preparing), (.verifying, .verifying), (.compiling, .compiling), (.downloading, .downloading(percent: nil))
+        ] {
+            #expect(SpeakerModelStatus(progress: .init(fractionCompleted: nil, phase: phase)) == expected)
+            #expect(!expected.label.isEmpty)
         }
-        #expect(status(false, false, false) == .notInstalled)
-        #expect(status(false, true, false, 0.426) == .downloading(percent: 43))
-        #expect(status(false, true, false, 7) == .downloading(percent: 100))
-        #expect(status(false, true, false, nil) == .downloading(percent: 0))
-        #expect(status(false, false, true) == .failed)
-        #expect(status(true, false, true) == .installed)
-        #expect(status(false, true, true) == .downloading(percent: 0))
-        #expect(SpeakerModelStatus.failed.canDownload && SpeakerModelStatus.notInstalled.canDownload)
-        #expect(!SpeakerModelStatus.installed.canDownload && !SpeakerModelStatus.downloading(percent: 1).canDownload)
+        #expect(SpeakerModelStatus(progress: .init(fractionCompleted: 0.426, phase: .downloading)) == .downloading(percent: 43))
+        for status in [SpeakerModelStatus.failed, .notInstalled, .needsRepair, .interrupted] {
+            #expect(status.canDownload && !status.actionLabel.isEmpty)
+        }
+    }
+
+    @Test func nonSpeakerFailureDirectsUsersToTheEnginePickerWithoutOfferingGenericRetry() {
+        let controller = ModelDownloadController()
+        for set in [ModelSet.vad, .sherpaOnnxDiarization, .onDeviceASR, .liveTranscriptionASR, .whisperCppASR(.base)] {
+            controller.issues[set] = .init(kind: .failed)
+            #expect(controller.statusLine(for: set) == [set.downloadName, SpeakerModelStatus.failed.label].joined(separator: " · "))
+        }
+    }
+
+    @Test func retryBudgetAndPermanentErrors() {
+        let now = Date()
+        for (attempt, delay) in ([5, 30, 120, nil] as [TimeInterval?]).enumerated() {
+            let issue = ModelDownloadIssue.failure(URLError(.timedOut), verifying: false, attempts: attempt, now: now)
+            #expect(issue.retryAfter == delay.map { now.addingTimeInterval($0) })
+            #expect(issue.kind == .network && issue.attempts == attempt + 1)
+        }
+        for error in [URLError(.cancelled), URLError(.badURL)] {
+            let issue = ModelDownloadIssue.failure(error, verifying: false, attempts: 0, now: now)
+            #expect(issue.retryAfter == nil)
+            #expect(issue.kind == .failed)
+        }
+    }
+
+    @Test func issuesArePerSetAndOnlyTheirOwnerReceivesDialogs() async {
+        func controller() -> ModelDownloadController {
+            ModelDownloadController(postMeetingBytes: { _ in 0 },
+                                    downloader: { _, _, _ in throw URLError(.badURL) },
+                                    isFluidAudioDiarizationInstalled: { _ in false },
+                                    isStreamingDiarizationInstalled: { false }, streamingDiarizationSizeBytes: { 0 })
+        }
+        let first = controller()
+        let owner = UUID()
+        let other = UUID()
+        first.claimAlerts(for: owner)
+        first.requestStreamingDiarizationDownload()
+        #expect(first.alertBinding(\.showingStreamingDiarizationConsent, owner: owner, hidden: false).wrappedValue)
+        #expect(!first.alertBinding(\.showingStreamingDiarizationConsent, owner: other, hidden: false).wrappedValue)
+        first.download(.streamingDiarization, recordingAs: .streamingDiarization, policy: .wifiOnly) {}
+        await first.activeDownloadTask?.value
+        let hidden = first.alertBinding(\.error, owner: other, hidden: nil)
+        hidden.wrappedValue = nil
+        #expect(hidden.wrappedValue == nil && first.error != nil)
+        first.download(.vad, recordingAs: .vad, policy: .wifiOnly) {}
+        #expect(first.streamingDiarizationStatus == .failed)
+        await first.activeDownloadTask?.value
+        let restored = controller()
+        #expect(restored.issues.isEmpty)
+        #expect(restored.error == nil)
     }
 
     @Test func sizeIsNeverInvented() {
@@ -53,10 +100,7 @@ struct SpeakerModelPresentationTests {
         )
         controller.downloadSpeakerModel(.live, settings: settings)
         #expect(!controller.showingStreamingDiarizationConsent, "the tap is the consent")
-        let deadline = Date().addingTimeInterval(180)
-        while controller.failedModelSet == nil, Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
+        await controller.activeDownloadTask?.value
         #expect(controller.streamingDiarizationStatus == .failed)
         #expect(controller.error != nil, "a manual tap shows its error")
     }

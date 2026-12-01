@@ -123,8 +123,10 @@ struct HealthRecoveryView: View {
             primaryRole: .destructive,
             primaryAction: {
                 if let model = downloads.pendingModelDeletion {
-                    downloads.deleteModel(model, settings: settings)
-                    Task { await refresh() }
+                    Task {
+                        await downloads.deleteModel(model, settings: settings)
+                        await refresh()
+                    }
                 }
             },
             secondaryTitle: NSLocalizedString("common.cancel", comment: "Cancel")

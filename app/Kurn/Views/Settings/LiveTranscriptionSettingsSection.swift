@@ -11,6 +11,7 @@ import SwiftUI
 
 struct LiveTranscriptionSettingsSection: View {
     @Environment(AppSettings.self) private var settings
+    let downloadAlertOwner: UUID
     @Environment(ModelDownloadController.self) private var downloads
     var headerKey = "settings.recording_section_live_transcription"
 
@@ -20,11 +21,14 @@ struct LiveTranscriptionSettingsSection: View {
                 NSLocalizedString("settings.live_transcription", comment: "Live transcription"),
                 isOn: Binding(
                     get: { settings.liveTranscriptionEnabled },
-                    set: { downloads.setLiveTranscriptionEnabled($0, settings: settings) }
+                    set: {
+                        downloads.claimAlerts(for: downloadAlertOwner)
+                        downloads.setLiveTranscriptionEnabled($0, settings: settings)
+                    }
                 )
             )
             .disabled(downloads.isDownloading)
-            FluidAudioLiveSettingsControls()
+            FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner)
             if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .live {
                 ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
             }

@@ -1268,3 +1268,16 @@
 "player.prepare_failed" = "この音声を再生用に準備できませんでした。";
 "player.enhancement.original" = "オリジナル";
 "player.enhancement.footnote" = "音声強調の設定は記憶され、次に再生する録音にも適用されます。";
+
+"speaker.status.compiling" = "モデルを準備中（初回は時間がかかります）";
+"speaker.status.verifying" = "モデルを検証中…";
+"speaker.status.interrupted" = "ダウンロードが中断されました";
+"speaker.status.repair" = "修復が必要";
+"speaker.action.repair" = "再ダウンロード";
+"speaker.size.approximate" = "約%@";
+
+"transcript.search" = "文字起こしを検索";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "前の検索結果";
+"transcript.search_next" = "次の検索結果";
+"transcript.search_count_accessibility" = "全%2$ld件中%1$ld件目";

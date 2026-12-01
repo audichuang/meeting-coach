@@ -11,6 +11,9 @@
 import Foundation
 import KurnCore
 import Testing
+#if canImport(FluidAudio)
+import FluidAudio
+#endif
 @testable import Kurn
 
 struct ModelDownloadConsentTests {
@@ -25,6 +28,20 @@ struct ModelDownloadConsentTests {
     private static let wifi = NetworkPathSnapshot(isExpensive: false, isConstrained: false)
 
     // MARK: - Progress scaling
+
+    #if canImport(FluidAudio)
+    @Test func transferPercentageExcludesRepoCompilation() {
+        let transfer = DownloadProgress(fractionCompleted: 0.21, phase: .downloading(completedFiles: 1, totalFiles: 4))
+        #expect(ModelDownloadStatus.speakerTransfer(transfer, includesCompile: true).fractionCompleted == 0.42)
+        #expect(ModelDownloadStatus.speakerTransfer(transfer, includesCompile: false).fractionCompleted == 0.21)
+        let end = DownloadProgress(fractionCompleted: 1, phase: .downloading(completedFiles: 4, totalFiles: 4))
+        #expect(ModelDownloadStatus.speakerTransfer(end, includesCompile: false) == .init(fractionCompleted: nil, phase: .compiling))
+        let compile = DownloadProgress(fractionCompleted: 0.5, phase: .compiling(modelName: "synthetic"))
+        #expect(ModelDownloadStatus.speakerTransfer(compile, includesCompile: true) == .init(fractionCompleted: nil, phase: .compiling))
+        let listing = DownloadProgress(fractionCompleted: 0, phase: .listing)
+        #expect(ModelDownloadStatus.speakerTransfer(listing, includesCompile: true) == .init(fractionCompleted: nil, phase: .preparing))
+    }
+    #endif
 
     @Test func aSliceMapsTheFractionIntoItsOwnRange() {
         let status = ModelDownloadStatus.scaled(0.5, from: 0.5, to: 1, phase: .downloading)
@@ -77,7 +94,7 @@ struct ModelDownloadConsentTests {
         let other = ModelDownloadConsent.downloadFailure(
             for: Unexpected(), policy: .wifiOnly, snapshot: Self.wifi
         )
-        guard case .modelDownloadFailed = offline, case .modelDownloadFailed = other else {
+        guard case .networkError = offline, case .modelDownloadFailed = other else {
             Issue.record("expected a plain download failure")
             return
         }

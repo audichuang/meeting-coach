@@ -13,6 +13,7 @@ import SwiftUI
 
 struct TranscriptionSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @State var downloadAlertOwner = UUID()
     @Environment(ModelDownloadController.self) private var downloads
     @State private var cloudConsent = CloudTranscriptionConsentController()
 
@@ -42,14 +43,19 @@ struct TranscriptionSettingsView: View {
 
     var body: some View {
         Form {
+            ForEach(downloads.issues.keys.filter {
+                !ModelSet.speakerSets.contains($0) && $0 != downloads.downloadingModel
+            }.sorted { $0.downloadName < $1.downloadName }, id: \.self) { set in
+                Text(downloads.statusLine(for: set))
+            }
             engineSection
             networkTransferSection
             pipelineSection
             correctionSection
-            LiveTranscriptionSettingsSection(headerKey: "settings.transcription.other_methods")
+            LiveTranscriptionSettingsSection(downloadAlertOwner: downloadAlertOwner, headerKey: "settings.transcription.other_methods")
         }
         .navigationTitle(NSLocalizedString("settings.transcription", comment: "Transcription"))
-        .modelDownloadAlerts(downloads, settings: settings)
+        .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings)
         .kurnDialog(
             isPresented: $cloudConsent.isPresented,
             iconSystemName: "icloud.and.arrow.up.fill",
@@ -58,6 +64,7 @@ struct TranscriptionSettingsView: View {
             message: cloudConsent.message(settings: settings, providers: transcriptionProviders),
             primaryTitle: NSLocalizedString("settings.cloud_upload.allow", comment: "Allow cloud upload"),
             primaryAction: {
+                downloads.claimAlerts(for: downloadAlertOwner)
                 cloudConsent.confirm(
                     settings: settings,
                     providers: transcriptionProviders,
@@ -80,6 +87,7 @@ struct TranscriptionSettingsView: View {
                 selection: Binding(
                     get: { settings.transcriptionEngine },
                     set: {
+                        downloads.claimAlerts(for: downloadAlertOwner)
                         cloudConsent.selectEngine(
                             $0,
                             settings: settings,
@@ -148,7 +156,10 @@ struct TranscriptionSettingsView: View {
                     NSLocalizedString("settings.whisper_cpp.model", comment: "Whisper model size"),
                     selection: Binding(
                         get: { settings.whisperCppModel },
-                        set: { downloads.selectWhisperCppModel($0, settings: settings) }
+                        set: {
+                            downloads.claimAlerts(for: downloadAlertOwner)
+                            downloads.selectWhisperCppModel($0, settings: settings)
+                        }
                     )
                 ) {
                     ForEach(WhisperCppModel.allCases) { model in
@@ -162,7 +173,7 @@ struct TranscriptionSettingsView: View {
             }
 
             if settings.transcriptionEngine == .fluidAudioParakeet {
-                FluidAudioASRSettingsControls()
+                FluidAudioASRSettingsControls(downloadAlertOwner: downloadAlertOwner)
             }
 
             Picker(
@@ -246,7 +257,10 @@ struct TranscriptionSettingsView: View {
             Picker(
                 selection: Binding(
                     get: { settings.vadEngine },
-                    set: { downloads.selectVADEngine($0, settings: settings) }
+                    set: {
+                        downloads.claimAlerts(for: downloadAlertOwner)
+                        downloads.selectVADEngine($0, settings: settings)
+                    }
                 )
             ) {
                 ForEach(VADEngine.allCases) { Text($0.displayName).tag($0) }
@@ -262,7 +276,10 @@ struct TranscriptionSettingsView: View {
             Picker(
                 selection: Binding(
                     get: { settings.languageDetectionEngine },
-                    set: { downloads.selectLanguageDetectionEngine($0, settings: settings) }
+                    set: {
+                        downloads.claimAlerts(for: downloadAlertOwner)
+                        downloads.selectLanguageDetectionEngine($0, settings: settings)
+                    }
                 )
             ) {
                 ForEach(LanguageDetectionEngine.allCases) { Text($0.displayName).tag($0) }
@@ -278,7 +295,10 @@ struct TranscriptionSettingsView: View {
             Picker(
                 selection: Binding(
                     get: { settings.diarizationEngine },
-                    set: { downloads.selectDiarizationEngine($0, settings: settings) }
+                    set: {
+                        downloads.claimAlerts(for: downloadAlertOwner)
+                        downloads.selectDiarizationEngine($0, settings: settings)
+                    }
                 )
             ) {
                 ForEach(DiarizationEngine.allCases) { Text($0.displayName).tag($0) }
@@ -291,7 +311,7 @@ struct TranscriptionSettingsView: View {
             .disabled(downloads.isDownloading)
 
             if settings.diarizationEngine == .fluidAudio {
-                FluidAudioDiarizationSettingsControls()
+                FluidAudioDiarizationSettingsControls(downloadAlertOwner: downloadAlertOwner)
             }
 
             // Dedicated diarization cleanup. This controls only the diarization

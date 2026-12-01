@@ -81,15 +81,15 @@ private struct Harness {
             isFluidAudioUnifiedStreamingInstalled: { false },
             isAutomaticFluidAudioLiveInstalled: { true }
         )
+        controller.installedSpeakerSizes[.diarization] = 1024
+        controller.issues[.diarization] = nil
     }
 
     /// Waits for the in-flight download task to finish its main-actor
     /// epilogue (`downloadingModel` is cleared last but one, before the
     /// installed-models refresh is scheduled).
     func awaitDownloadSettled() async {
-        for _ in 0..<2_000 where controller.isDownloading {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await controller.activeDownloadTask?.value
     }
 }
 
@@ -328,9 +328,7 @@ struct ModelDownloadControllerTests {
 
             h.controller.confirmLiveTranscriptionASR(settings: h.settings)
             #expect(h.controller.downloadingModel == .liveTranscriptionASR)
-            for _ in 0..<2_000 where h.downloader.calls.isEmpty {
-                try await Task.sleep(for: .milliseconds(5))
-            }
+            while h.downloader.calls.isEmpty { await Task.yield() }
             h.controller.cancelDownload()
             await h.awaitDownloadSettled()
 
@@ -379,16 +377,15 @@ struct ModelDownloadControllerTests {
     @Test func progressReportedByTheDownloaderIsForwardedWhileInFlight() async throws {
         try await withScopedDefaults { h in
             h.downloader.holdUntilCancelled()
-            h.downloader.report([ModelDownloadStatus(fractionCompleted: 0.5, phase: .downloading)])
+            let reports = (1...100).map { ModelDownloadStatus(fractionCompleted: Double($0) / 100, phase: .downloading) }
+            h.downloader.report(reports + [.init(fractionCompleted: nil, phase: .verifying)])
             h.settings.diarizationEngine = .heuristic
             h.controller.selectDiarizationEngine(.fluidAudio, settings: h.settings)
             #expect(h.controller.showingDiarizationConsent)
 
             h.controller.confirmDiarization(settings: h.settings)
-            for _ in 0..<2_000 where h.controller.downloadProgress?.phase != .downloading {
-                try await Task.sleep(for: .milliseconds(5))
-            }
-            #expect(h.controller.downloadProgress == ModelDownloadStatus(fractionCompleted: 0.5, phase: .downloading))
+            while h.controller.downloadProgress?.phase != .verifying { await Task.yield() }
+            #expect(h.controller.status(for: .diarization) == .verifying)
 
             h.controller.cancelDownload()
             await h.awaitDownloadSettled()
@@ -487,7 +484,7 @@ struct ModelDownloadControllerDeleteModelTests {
             h.settings.liveTranscriptionEnabled = true
             h.controller.pendingModelDeletion = installed(.liveTranscription)
 
-            h.controller.deleteModel(installed(.liveTranscription), settings: h.settings)
+            await h.controller.deleteModel(installed(.liveTranscription), settings: h.settings)
 
             #expect(!h.settings.liveTranscriptionEnabled)
             #expect(!h.settings.fluidAudioASRModelsConsented)
@@ -501,14 +498,14 @@ struct ModelDownloadControllerDeleteModelTests {
             h.settings.transcriptionEngine = .fluidAudioParakeet
             h.settings.languageDetectionEngine = .fluidAudioLID
 
-            h.controller.deleteModel(installed(.onDeviceLanguage), settings: h.settings)
+            await h.controller.deleteModel(installed(.onDeviceLanguage), settings: h.settings)
 
             #expect(!h.settings.fluidAudioBatchASRModelsConsented)
             #expect(h.settings.transcriptionEngine == .appleSpeech)
             #expect(h.settings.languageDetectionEngine == .byTranscriber)
 
             h.settings.transcriptionEngine = .appleSpeech
-            h.controller.deleteModel(installed(.onDeviceLanguage), settings: h.settings)
+            await h.controller.deleteModel(installed(.onDeviceLanguage), settings: h.settings)
             #expect(h.settings.transcriptionEngine == .appleSpeech)
         }
     }
@@ -517,19 +514,19 @@ struct ModelDownloadControllerDeleteModelTests {
         try await withScopedDefaults { h in
             h.settings.fluidAudioDiarizationModelsConsented = true
             h.settings.diarizationEngine = .fluidAudio
-            h.controller.deleteModel(installed(.diarization), settings: h.settings)
+            await h.controller.deleteModel(installed(.diarization), settings: h.settings)
             #expect(!h.settings.fluidAudioDiarizationModelsConsented)
             #expect(h.settings.diarizationEngine == .heuristic)
 
             h.settings.sherpaOnnxModelsConsented = true
             h.settings.diarizationEngine = .sherpaOnnx
-            h.controller.deleteModel(installed(.sherpaOnnxDiarization), settings: h.settings)
+            await h.controller.deleteModel(installed(.sherpaOnnxDiarization), settings: h.settings)
             #expect(!h.settings.sherpaOnnxModelsConsented)
             #expect(h.settings.diarizationEngine == .heuristic)
 
             h.settings.sherpaOnnxModelsConsented = true
             h.settings.diarizationEngine = .heuristic
-            h.controller.deleteModel(installed(.sherpaOnnxDiarization), settings: h.settings)
+            await h.controller.deleteModel(installed(.sherpaOnnxDiarization), settings: h.settings)
             #expect(h.settings.diarizationEngine == .heuristic)
         }
     }
@@ -538,7 +535,7 @@ struct ModelDownloadControllerDeleteModelTests {
         try await withScopedDefaults { h in
             h.settings.fluidAudioVADModelsConsented = true
             h.settings.vadEngine = .fluidAudio
-            h.controller.deleteModel(installed(.vad), settings: h.settings)
+            await h.controller.deleteModel(installed(.vad), settings: h.settings)
             #expect(!h.settings.fluidAudioVADModelsConsented)
             #expect(h.settings.vadEngine == .energyThreshold)
         }
@@ -548,7 +545,7 @@ struct ModelDownloadControllerDeleteModelTests {
         try await withScopedDefaults { h in
             h.settings.whisperCppModelsConsented = true
             h.settings.transcriptionEngine = .whisperCpp
-            h.controller.deleteModel(installed(.whisperCpp), settings: h.settings)
+            await h.controller.deleteModel(installed(.whisperCpp), settings: h.settings)
             #expect(!h.settings.whisperCppModelsConsented)
             #expect(h.settings.transcriptionEngine == .appleSpeech)
         }
@@ -560,7 +557,7 @@ struct ModelDownloadControllerDeleteModelTests {
             h.settings.whisperCppModel = .largeTurbo
             h.settings.transcriptionEngine = .whisperCpp
 
-            h.controller.deleteModel(installed(.whisperCpp), settings: h.settings)
+            await h.controller.deleteModel(installed(.whisperCpp), settings: h.settings)
 
             #expect(h.settings.whisperCppModelsConsented)
             #expect(h.settings.transcriptionEngine == .whisperCpp)
@@ -573,7 +570,7 @@ struct ModelDownloadControllerDeleteModelTests {
             let snapshot = (h.settings.transcriptionEngine, h.settings.diarizationEngine, h.settings.vadEngine)
             h.controller.pendingModelDeletion = installed(nil)
 
-            h.controller.deleteModel(installed(nil), settings: h.settings)
+            await h.controller.deleteModel(installed(nil), settings: h.settings)
 
             #expect(h.controller.pendingModelDeletion == nil)
             #expect(h.settings.transcriptionEngine == snapshot.0)

@@ -10,8 +10,11 @@
 
 import Foundation
 import KurnCore
+#if canImport(FluidAudio)
+import FluidAudio
+#endif
 
-enum ModelSet: Sendable, Equatable {
+enum ModelSet: Sendable, Hashable {
     case liveTranscriptionASR
     case onDeviceASR
     case diarization
@@ -59,11 +62,27 @@ enum ModelDownloadPhase: Sendable, Equatable {
     case preparing
     case downloading
     case compiling
+    case verifying
 }
 
 struct ModelDownloadStatus: Sendable, Equatable {
-    var fractionCompleted: Double
+    var fractionCompleted: Double?
     var phase: ModelDownloadPhase
+
+    #if canImport(FluidAudio)
+    /// ModelHub assigns half of a repo load to transfer. A subdirectory transfer
+    /// (Nemotron) uses the full range, then loads locally without further callbacks.
+    static func speakerTransfer(_ report: DownloadProgress, includesCompile: Bool) -> Self {
+        switch report.phase {
+        case .listing: return .init(fractionCompleted: nil, phase: .preparing)
+        case .compiling: return .init(fractionCompleted: nil, phase: .compiling)
+        case .downloading:
+            if !includesCompile && report.fractionCompleted >= 1 { return .init(fractionCompleted: nil, phase: .compiling) }
+            let weight = includesCompile ? 0.5 : 1
+            return .scaled(report.fractionCompleted / weight, from: 0, to: 1, phase: .downloading)
+        }
+    }
+    #endif
 
     /// One step of a download that owns only `lowerBound...upperBound` of the
     /// overall bar (live transcription warms two models, each half of it).
@@ -135,7 +154,7 @@ struct ModelDownloadConsent {
                 try await ResourceGuard.requireModelDownloadHeadroom()
             } catch {
                 if error is CancellationError { throw error }
-                throw downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
+                throw SpeakerModelLoadFailure.fromDownload(set, error: error) ?? downloadFailure(for: error, policy: policy, snapshot: network.snapshot)
             }
             return
         }
@@ -158,10 +177,17 @@ struct ModelDownloadConsent {
         policy: LargeTransferPolicy,
         snapshot: NetworkPathSnapshot
     ) -> AppError {
+        #if canImport(FluidAudio)
+        if case DownloadError.stalled = error { return .networkError(URLError(.timedOut)) }
+        if case DownloadError.downloadFailed(_, let underlying) = error {
+            return downloadFailure(for: underlying, policy: policy, snapshot: snapshot)
+        }
+        #endif
         if let appError = error as? AppError { return appError }
         if let restriction = LargeTransferPolicy.restrictionError(for: error, policy: policy, snapshot: snapshot) {
             return restriction
         }
+        if let url = error as? URLError { return .networkError(url) }
         if let resource = ResourceGuard.appErrorIfResourceFailure(error) { return resource }
         return .modelDownloadFailed(error.localizedDescription)
     }

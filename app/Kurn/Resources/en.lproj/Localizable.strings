@@ -1268,3 +1268,16 @@
 "player.prepare_failed" = "This audio couldn't be prepared for playback.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Voice Enhancement is remembered and applies to recordings you play next.";
+
+"speaker.status.compiling" = "Preparing model (first use can take a while)";
+"speaker.status.verifying" = "Verifying model…";
+"speaker.status.interrupted" = "Download interrupted";
+"speaker.status.repair" = "Needs repair";
+"speaker.action.repair" = "Download again";
+"speaker.size.approximate" = "About %@";
+
+"transcript.search" = "Search transcript";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "Previous result";
+"transcript.search_next" = "Next result";
+"transcript.search_count_accessibility" = "Result %1$ld of %2$ld";

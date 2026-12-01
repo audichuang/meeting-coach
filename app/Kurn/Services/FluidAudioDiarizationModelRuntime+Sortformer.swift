@@ -52,13 +52,7 @@ extension FluidAudioDiarizationModelRuntime {
     ) async throws {
         onProgress(ModelDownloadStatus(fractionCompleted: 0, phase: .preparing))
         let progressHandler: ProgressHandler = { progress in
-            let phase: ModelDownloadPhase
-            switch progress.phase {
-            case .listing: phase = .preparing
-            case .downloading: phase = .downloading
-            case .compiling: phase = .compiling
-            }
-            onProgress(.scaled(progress.fractionCompleted, from: 0, to: 1, phase: phase))
+            onProgress(.speakerTransfer(progress, includesCompile: true))
         }
         _ = try await SortformerModels.loadFromHuggingFace(
             config: sortformerConfig,

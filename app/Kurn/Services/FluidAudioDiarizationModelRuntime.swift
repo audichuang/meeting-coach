@@ -36,6 +36,17 @@ enum FluidAudioDiarizationModelRuntime {
     }
 
     #if canImport(FluidAudio)
+    nonisolated static func loadNemotronLocal() async throws -> Nemotron3Models {
+        let config = Nemotron3Config.fast32
+        var localConfig = config
+        localConfig.modelFileName = "\(config.hubSubdirectory)/\(config.modelFileName)"
+        return try await Nemotron3Models.load(
+            config: localConfig,
+            directory: FluidAudioDiarizationModelRuntime.nemotronDirectory,
+            computeUnits: .cpuAndNeuralEngine
+        )
+    }
+
     static var sortformerConfig: SortformerConfig { .fastV2_1 }
 
     static var sortformerDirectory: URL {

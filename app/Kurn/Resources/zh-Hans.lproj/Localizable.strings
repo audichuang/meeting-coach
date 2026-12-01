@@ -1268,3 +1268,16 @@
 "player.prepare_failed" = "无法准备这段音频进行播放";
 "player.enhancement.original" = "原声";
 "player.enhancement.footnote" = "语音增强的开关会被记住，之后播放的录音也会使用。";
+
+"speaker.status.compiling" = "正在准备模型（首次使用可能较慢）";
+"speaker.status.verifying" = "正在验证模型…";
+"speaker.status.interrupted" = "下载已中断";
+"speaker.status.repair" = "需要修复";
+"speaker.action.repair" = "重新下载";
+"speaker.size.approximate" = "约 %@";
+
+"transcript.search" = "搜索文字稿";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "上一条搜索结果";
+"transcript.search_next" = "下一条搜索结果";
+"transcript.search_count_accessibility" = "第 %1$ld 条，共 %2$ld 条";

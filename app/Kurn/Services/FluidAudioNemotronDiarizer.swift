@@ -41,6 +41,7 @@ actor FluidAudioNemotronDiarizer: Diarizing {
             }
             return DiarizationOutcome(turns: result.turns, degradation: result.degradation)
         } catch let Failure.modelPreparationFailed(error) {
+            await SpeakerModelLoadFailure.report(.fluidAudioDiarization(.nemotron3), error: error)
             AppLog.transcription.atError.error("FluidAudioNemotronDiarizer: model preparation failed code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
             return Self.fallback(url: url, reason: Task.isCancelled || error is CancellationError ? .engineFailed : .modelPreparationFailed)
         } catch Failure.engineUnavailable {

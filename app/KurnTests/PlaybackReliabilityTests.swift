@@ -412,7 +412,12 @@ struct PlaybackReliabilityTests {
         downloading: ModelSet? = nil,
         failed: ModelSet? = nil
     ) -> SpeakerModelStatus {
-        .postMeeting(model: model, isInstalled: installed, downloadingModel: downloading, failedModelSet: failed, fraction: 0.5)
+        let controller = ModelDownloadController(postMeetingBytes: { _ in 0 }, isFluidAudioDiarizationInstalled: { _ in false })
+        if installed { controller.installedSpeakerSizes[model.requiredModelSet] = 1024 }
+        if let failed { controller.issues[failed] = .init(kind: .failed) }
+        controller.downloadingModel = downloading
+        controller.downloadProgress = .init(fractionCompleted: 0.5, phase: .downloading)
+        return controller.status(for: model.requiredModelSet)
     }
 
     @Test func unrelatedDownloadsDoNotShowOnThePostMeetingRow() {
@@ -427,7 +432,7 @@ struct PlaybackReliabilityTests {
         for model in [FluidAudioDiarizationModel.pyannote, .nemotron3] {
             #expect(postMeeting(model, downloading: model.requiredModelSet) == .downloading(percent: 50))
             #expect(postMeeting(model, failed: model.requiredModelSet) == .failed)
-            #expect(postMeeting(model, installed: true, downloading: model.requiredModelSet) == .installed)
+            #expect(postMeeting(model, installed: true, downloading: model.requiredModelSet) == .downloading(percent: 50))
         }
     }
 }

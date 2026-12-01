@@ -56,7 +56,6 @@ enum WhisperCppModelDownloader {
             AppLog.transcription.atDebug.debug(
                 "whisperCppDownload: \(model.fileName, privacy: .public) already installed"
             )
-            onProgress(ModelDownloadStatus(fractionCompleted: 1, phase: .compiling))
             return
         }
 
@@ -71,7 +70,7 @@ enum WhisperCppModelDownloader {
         ) { fraction in
             onProgress(ModelDownloadStatus(fractionCompleted: fraction, phase: .downloading))
         }
-        onProgress(ModelDownloadStatus(fractionCompleted: 1, phase: .compiling))
+        onProgress(ModelDownloadStatus(fractionCompleted: 1, phase: .verifying))
 
         // H7 PR 16: PR 15's `fetch` already proved the transfer matched its
         // declared size and its pinned checksum — but a byte-correct

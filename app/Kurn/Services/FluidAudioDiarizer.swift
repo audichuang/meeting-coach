@@ -160,17 +160,16 @@ actor FluidAudioDiarizer: Diarizing {
         }
     }
 
-    /// Isolated so the non-`Sendable` `manager` never has to cross out of this
-    /// actor — `withTimeout`'s race runs this as a child task, but the task
-    /// only ever touches `self` (an actor, hence `Sendable`), never `manager`
-    /// directly.
+    /// Report only loader errors here; the outer race can also fail on timeout.
     private func prepareModels() async throws {
-        modelsReady = try await FluidAudioDiarizationModelRuntime.loadPyannoteLocal()
+        do {
+            modelsReady = try await FluidAudioDiarizationModelRuntime.loadPyannoteLocal()
+        } catch {
+            await SpeakerModelLoadFailure.report(.diarization, error: error)
+            throw error
+        }
     }
 
-    /// Same isolation reasoning as `prepareModels()`, and also keeps
-    /// FluidAudio's own result type from having to satisfy `Sendable` — only
-    /// the already-`Sendable` `[SpeakerTurn]` needs to cross the boundary.
     private func processAndMapTurns(
         url: URL,
         onProgress: (@Sendable (Double) -> Void)?

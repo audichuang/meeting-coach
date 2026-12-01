@@ -42,9 +42,12 @@ final class ModelDownloadController {
     /// themselves are set after success, so a failure leaves the feature off and
     /// the consent dialog available to retry.
     var error: AppError?
-    /// The set whose last download failed, so each model row can show "failed"
-    /// without reading the shared `error`. Cleared when any download starts.
-    var failedModelSet: ModelSet?
+    var completedTransfers = 0
+    var alertOwner: UUID?
+    var issues: [ModelSet: ModelDownloadIssue] = [:]
+    let postMeetingBytes: (ModelStore.ModelGroup) -> Int64
+    @ObservationIgnored private var loadFailureObservation: NotificationCenter.ObservationToken?
+    var installedSpeakerSizes: [ModelSet: Int64] = [:]
 
     // MARK: - Consent dialogs
 
@@ -57,8 +60,8 @@ final class ModelDownloadController {
     var showingFluidAudioModelConsent = false
     var showingStreamingDiarizationConsent = false
     var showingStreamingDiarizationDeleteConfirm = false
-    var isStreamingDiarizationReady = false
-    var streamingDiarizationBytes: Int64 = 0
+    var isStreamingDiarizationReady: Bool { streamingDiarizationStatus == .installed }
+    var streamingDiarizationBytes: Int64 { installedSpeakerSizes[.streamingDiarization] ?? 0 }
     var pendingFluidAudioSelection: FluidAudioModelSelection?
 
     /// Variant chooser shown when whisper.cpp is picked and its weights aren't on
@@ -92,7 +95,7 @@ final class ModelDownloadController {
     /// as part of `download(...)`'s local scope because cancellation has to
     /// be reachable from outside that function, by whichever screen is
     /// showing `downloadProgress`.
-    private var activeDownloadTask: Task<Void, Never>?
+    var activeDownloadTask: Task<Void, Never>?
 
     /// Performs one consented download and reports progress. Production is
     /// `ModelDownloadConsent.download` (network policy, headroom, the real
@@ -103,7 +106,7 @@ final class ModelDownloadController {
         @escaping @Sendable (ModelDownloadStatus) -> Void
     ) async throws -> Void
 
-    private let downloader: Downloader
+    let downloader: Downloader
     private let isWhisperCppInstalled: (WhisperCppModel) -> Bool
     let isFluidAudioASRInstalled: (FluidAudioASRModel) -> Bool
     let isFluidAudioDiarizationInstalled: (FluidAudioDiarizationModel) -> Bool
@@ -113,10 +116,9 @@ final class ModelDownloadController {
     let streamingDiarizationSizeBytes: () -> Int64
     let deleteStreamingDiarizationFiles: () -> Void
     let networkPath: any NetworkPathSnapshotProviding
-    /// Speaker models whose automatic download failed or was cancelled this launch; not retried until relaunch or a manual tap.
-    var speakerAutoInstallFailures: Set<SpeakerModelAutoInstall> = []
-
     init(
+        postMeetingBytes: @escaping (ModelStore.ModelGroup) -> Int64 = { ModelStore.sizeOnDisk($0) },
+        runtimeFailureCenter: NotificationCenter? = nil,
         downloader: @escaping Downloader = { set, policy, onProgress in
             try await ModelDownloadConsent.download(set, policy: policy, onProgress: onProgress)
         },
@@ -130,6 +132,7 @@ final class ModelDownloadController {
         deleteStreamingDiarizationFiles: @escaping () -> Void = { ModelStore.delete(.streamingDiarization) },
         networkPath: any NetworkPathSnapshotProviding = NetworkPathObserver.shared
     ) {
+        self.postMeetingBytes = postMeetingBytes
         self.networkPath = networkPath
         self.downloader = downloader
         self.isWhisperCppInstalled = isWhisperCppInstalled
@@ -140,8 +143,13 @@ final class ModelDownloadController {
         self.isStreamingDiarizationInstalled = isStreamingDiarizationInstalled
         self.streamingDiarizationSizeBytes = streamingDiarizationSizeBytes
         self.deleteStreamingDiarizationFiles = deleteStreamingDiarizationFiles
-        self.isStreamingDiarizationReady = isStreamingDiarizationInstalled()
-        self.streamingDiarizationBytes = self.isStreamingDiarizationReady ? streamingDiarizationSizeBytes() : 0
+        refreshSpeakerInstallations()
+        loadFailureObservation = runtimeFailureCenter?.addObserver(for: SpeakerModelLoadFailure.self) { [weak self] failure in
+            self?.issues[failure.set] = .init(kind: .repair)
+        }
+        #if DEBUG
+        applyDebugDownloadState()
+        #endif
     }
 
     // MARK: - Engine selection (consent gates)
@@ -170,6 +178,7 @@ final class ModelDownloadController {
             whisperCppModel: settings.whisperCppModel,
             fluidAudioASRModel: settings.fluidAudioASRModel
         )
+        clearASRIssues(keeping: required)
         switch required {
         case .whisperCppASR(let model) where needsWhisperCppDownload(model):
             // Don't commit to a size here — let the chooser offer all of them.
@@ -183,6 +192,7 @@ final class ModelDownloadController {
     /// Apply a whisper.cpp variant choice from the size picker, downloading its
     /// weights first when they aren't on disk yet.
     func selectWhisperCppModel(_ model: WhisperCppModel, settings: AppSettings) {
+        clearASRIssues(keeping: .whisperCppASR(model))
         if needsWhisperCppDownload(model) {
             pendingWhisperCppModel = model
             showingWhisperCppConsent = true
@@ -194,6 +204,7 @@ final class ModelDownloadController {
     /// A size picked in the first-run chooser. Downloading it is the consent, so
     /// an already-installed variant is applied immediately with no second prompt.
     func chooseWhisperCppModel(_ model: WhisperCppModel, settings: AppSettings) {
+        clearASRIssues(keeping: .whisperCppASR(model))
         guard needsWhisperCppDownload(model) else {
             settings.whisperCppModel = model
             if let engine = pendingTranscriptionEngine {
@@ -217,6 +228,7 @@ final class ModelDownloadController {
     /// to trigger the same one-time on-device-ASR model download.
     func selectLanguageDetectionEngine(_ engine: LanguageDetectionEngine, settings: AppSettings) {
         guard !isDownloading else { return }
+        if engine.requiredModelSet == nil, issues[.onDeviceASR]?.fromLanguageDetector == true { issues[.onDeviceASR] = nil }
         if engine.requiredModelSet == .onDeviceASR &&
             (!settings.fluidAudioBatchASRModelsConsented || !isFluidAudioASRInstalled(.parakeetV3)) {
             pendingLanguageDetectionEngine = engine
@@ -229,6 +241,7 @@ final class ModelDownloadController {
     func selectDiarizationEngine(_ engine: DiarizationEngine, settings: AppSettings) {
         guard !isDownloading else { return }
         if interceptFluidAudioDiarization(engine, settings: settings) { return }
+        clearDiarizationIssues(keeping: engine.requiredModelSet)
         if engine == .sherpaOnnx && !settings.sherpaOnnxModelsConsented {
             pendingDiarizationEngine = engine
             showingSherpaOnnxConsent = true
@@ -240,6 +253,7 @@ final class ModelDownloadController {
     /// Apply a VAD choice, intercepting the FluidAudio engine to trigger the
     /// one-time Silero VAD model download.
     func selectVADEngine(_ engine: VADEngine, settings: AppSettings) {
+        if engine.requiredModelSet == nil { issues[.vad] = nil }
         if engine.requiredModelSet == .vad && !settings.fluidAudioVADModelsConsented {
             pendingVADEngine = engine
             showingVADConsent = true
@@ -251,6 +265,7 @@ final class ModelDownloadController {
     func setLiveTranscriptionEnabled(_ enabled: Bool, settings: AppSettings) {
         guard !isDownloading else { return }
         if interceptFluidAudioLive(enabled, settings: settings) { return }
+        clearLiveASRIssues(keeping: nil)
         settings.liveTranscriptionEnabled = enabled
     }
 
@@ -356,77 +371,6 @@ final class ModelDownloadController {
         pendingWhisperCppModel = nil
     }
 
-    /// The shared download body: mark the set as in flight, keep a finite
-    /// background window so the download isn't aborted the moment Settings
-    /// leaves the foreground, then apply `onSuccess` only if it actually landed.
-    func download(
-        _ set: ModelSet,
-        recordingAs group: ModelStore.ModelGroup,
-        policy: LargeTransferPolicy,
-        onSuccess: @escaping @MainActor () -> Void,
-        cleanup: @escaping @MainActor () -> Void = {}
-    ) {
-        guard !isDownloading else { return }
-        downloadingModel = set
-        failedModelSet = nil
-        downloadProgress = ModelDownloadStatus(fractionCompleted: 0, phase: .preparing)
-        activeDownloadTask = Task { [self] in
-            let background = BackgroundActivity()
-            background.begin(name: "ai.kurn.modelDownload")
-            defer { background.end() }
-            do {
-                try Task.checkCancellation()
-                let before = ModelStore.snapshot()
-                try await downloader(set, policy) { status in
-                    Task { @MainActor in
-                        guard self.downloadingModel == set else { return }
-                        self.downloadProgress = status
-                    }
-                }
-                try Task.checkCancellation()
-                ModelStore.recordDownload(for: group, before: before)
-                // H7 PR 16: whisper.cpp/sherpa-onnx already probed and
-                // recorded their own verification inside `downloader.fetch`'s
-                // caller (`WhisperCppModelDownloader`/`SherpaOnnxModelDownloader`)
-                // — a coarser group-level record here would just be a stray,
-                // unread entry for those. For the four FluidAudio-backed
-                // sets, `ModelDownloadConsent.download` just above already
-                // loaded the model as an unavoidable part of succeeding
-                // (CoreML compilation is how those sets download), so a
-                // successful return here already *is* a passed health
-                // probe — recording it is all that's left to do.
-                if !group.isSelfVerifying {
-                    ModelStore.recordVerification(for: set, group: group)
-                }
-                onSuccess()
-            } catch is CancellationError {
-                // Silent — the user asked for this. `ModelFileDownloader`
-                // keeps resume data for whatever transfer was in flight, so
-                // re-triggering the same consent flow continues rather than
-                // restarting from byte zero (H7 PR 15).
-            } catch let appError as AppError {
-                self.error = appError
-                failedModelSet = set
-            } catch {
-                self.error = .modelDownloadFailed(error.localizedDescription)
-                failedModelSet = set
-            }
-            cleanup()
-            downloadingModel = nil
-            downloadProgress = nil
-            activeDownloadTask = nil
-            refreshInstalledModels()
-        }
-    }
-
-    /// Cancel the in-flight download, if any. `ModelFileDownloader` captures
-    /// resume data when the transfer had already started, so retrying (by
-    /// re-triggering the same consent flow) continues instead of starting
-    /// over (H7 PR 15).
-    func cancelDownload() {
-        activeDownloadTask?.cancel()
-    }
-
     // MARK: - Installed models
 
     /// Recompute installed model entries off the main thread.
@@ -440,13 +384,19 @@ final class ModelDownloadController {
 
     /// Delete a model entry from disk and turn off any feature that uses it so
     /// the UI reflects the removal and it can be re-downloaded later.
-    func deleteModel(_ model: ModelStore.InstalledModel, settings: AppSettings) {
+    func deleteModel(_ model: ModelStore.InstalledModel, settings: AppSettings) async {
+        if model.group == .diarization || model.group == .streamingDiarization { settings.speakerModelsAutoInstallOff = true }
+        if let downloadingModel, model.contains(downloadingModel) { await cancelAndWaitForTransfer() }
+        issues = issues.filter { !model.contains($0.key) }
         ModelStore.delete(model)
-        guard let group = model.group else {
-            pendingModelDeletion = nil
-            refreshInstalledModels()
-            return
-        }
+        disableDeletedGroup(model, settings: settings)
+        pendingModelDeletion = nil
+        refreshInstalledModels()
+    }
+
+    private func disableDeletedGroup(_ model: ModelStore.InstalledModel, settings: AppSettings) {
+        guard let group = model.group else { return }
+        installedSpeakerSizes = installedSpeakerSizes.filter { !model.contains($0.key) }
         switch group {
         case .liveTranscription:
             disableDeletedLegacyFluidAudioLive(settings: settings)
@@ -463,13 +413,11 @@ final class ModelDownloadController {
             }
         case .diarization:
             settings.fluidAudioDiarizationModelsConsented = false
-            settings.speakerModelsAutoInstallOff = true
             disableDeletedLegacyFluidAudioDiarization(settings: settings)
         case .fluidAudioASR, .nemotronDiarization:
             handleDeletedFluidAudioVariant(model, settings: settings)
         case .streamingDiarization:
-            refreshStreamingDiarizationState()
-            settings.speakerModelsAutoInstallOff = true
+            refreshSpeakerInstallations()
         case .sherpaOnnxDiarization:
             settings.sherpaOnnxModelsConsented = false
             if settings.diarizationEngine == .sherpaOnnx {
@@ -493,7 +441,5 @@ final class ModelDownloadController {
                 settings.whisperCppModel = remaining[0]
             }
         }
-        pendingModelDeletion = nil
-        refreshInstalledModels()
     }
 }

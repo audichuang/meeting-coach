@@ -13,18 +13,28 @@ import Foundation
 import KurnCore
 
 extension ModelDownloadController {
+    var hasPendingModelDialog: Bool {
+        pendingModelDeletion != nil || showingStreamingDiarizationDeleteConfirm || showingStreamingDiarizationConsent
+            || showingASRConsent || showingBatchASRConsent || showingDiarizationConsent || showingSherpaOnnxConsent
+            || showingVADConsent || showingWhisperCppConsent || showingWhisperCppModelChoice || showingFluidAudioModelConsent
+    }
+
     /// Starts the next missing speaker model, if any. Call again whenever a
     /// download ends; only one model downloads at a time.
     func ensureSpeakerModels(
         settings: AppSettings,
         isRecording: Bool,
-        arguments: [String] = ProcessInfo.processInfo.arguments
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        now: Date = Date()
     ) {
+        #if DEBUG
+        if debugDownloadStateActive { return }
+        #endif
+        guard !isDownloading, !isRecording, !hasPendingModelDialog else { return }
         let signedIn = CoachSignIn.isSignedIn(settings: settings)
         let usesPyannote = settings.diarizationEngine == .fluidAudio && settings.fluidAudioDiarizationModel == .pyannote
-        let pyannoteInstalled = usesPyannote && isFluidAudioDiarizationInstalled(.pyannote)
-        // Files already on disk only need the consent the pipeline checks; no network involved.
-        if signedIn, pyannoteInstalled, !settings.speakerModelsAutoInstallOff, !settings.fluidAudioDiarizationModelsConsented {
+        let pyannoteInstalled = status(for: .diarization) == .installed
+        if signedIn, usesPyannote, pyannoteInstalled, !settings.speakerModelsAutoInstallOff, !settings.fluidAudioDiarizationModelsConsented {
             settings.fluidAudioDiarizationModelsConsented = true
         }
         let snapshot = networkPath.snapshot
@@ -34,10 +44,13 @@ extension ModelDownloadController {
             optedOut: settings.speakerModelsAutoInstallOff,
             isRecording: isRecording,
             isDownloading: isDownloading,
-            networkBlocked: !snapshot.isKnown || LargeTransferPolicy.wifiOnly.blocks(snapshot),
-            liveInstalled: isStreamingDiarizationInstalled(),
+            networkBlocked: !snapshot.isKnown || !snapshot.isWifi || LargeTransferPolicy.wifiOnly.blocks(snapshot),
+            liveInstalled: isStreamingDiarizationReady,
             postMeetingNeeded: usesPyannote && !pyannoteInstalled,
-            failed: speakerAutoInstallFailures
+            failed: Set([SpeakerModelAutoInstall.live, .postMeeting].filter { step in
+                guard let issue = issues[step.set] else { return false }
+                return issue.retryAfter.map { $0 > now } ?? true
+            })
         ))
         if let step { startSpeakerModel(step, settings: settings, automatic: true) }
     }
@@ -47,36 +60,27 @@ extension ModelDownloadController {
     func downloadSpeakerModel(_ step: SpeakerModelAutoInstall, settings: AppSettings) {
         guard !isDownloading else { return }
         settings.speakerModelsAutoInstallOff = false
-        speakerAutoInstallFailures.remove(step)
         error = nil
         startSpeakerModel(step, settings: settings, automatic: false)
     }
 
     private func startSpeakerModel(_ step: SpeakerModelAutoInstall, settings: AppSettings, automatic: Bool) {
-        switch step {
-        case .live:
-            download(.streamingDiarization, recordingAs: .streamingDiarization, policy: settings.largeTransferPolicy) { [self] in
-                refreshStreamingDiarizationState()
-            } cleanup: { [self] in
-                refreshStreamingDiarizationState()
-                finishSpeakerModel(.live, installed: isStreamingDiarizationReady, automatic: automatic)
-            }
-        case .postMeeting:
-            download(.diarization, recordingAs: .diarization, policy: settings.largeTransferPolicy) {
+        let set = step.set
+        download(set, recordingAs: set.group, policy: automatic ? .wifiOnly : settings.largeTransferPolicy,
+                 automatic: automatic) {
+            if step == .postMeeting {
                 settings.fluidAudioDiarizationModel = .pyannote
                 settings.fluidAudioDiarizationModelsConsented = true
                 settings.diarizationEngine = .fluidAudio
-            } cleanup: { [self] in
-                finishSpeakerModel(.postMeeting, installed: isFluidAudioDiarizationInstalled(.pyannote), automatic: automatic)
             }
         }
     }
 
-    /// A failed or cancelled run is remembered so the next trigger moves on instead of looping;
-    /// an automatic failure stays off-screen (Settings still shows it as failed).
-    private func finishSpeakerModel(_ step: SpeakerModelAutoInstall, installed: Bool, automatic: Bool) {
-        guard !installed else { return }
-        speakerAutoInstallFailures.insert(step)
-        if automatic { error = nil }
+    var nextSpeakerRetry: Date? {
+        [.streamingDiarization, .diarization].compactMap { issues[$0]?.retryAfter }.filter { $0 > Date() }.min()
     }
+}
+
+extension SpeakerModelAutoInstall {
+    var set: ModelSet { self == .live ? .streamingDiarization : .diarization }
 }

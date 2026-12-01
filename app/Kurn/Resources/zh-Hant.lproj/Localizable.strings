@@ -1268,3 +1268,16 @@
 "player.prepare_failed" = "無法準備這段音訊進行播放";
 "player.enhancement.original" = "原聲";
 "player.enhancement.footnote" = "語音增強的開關會記住，之後播放的錄音也會套用。";
+
+"speaker.status.compiling" = "正在準備模型（首次使用需要較長時間）";
+"speaker.status.verifying" = "正在驗證模型⋯";
+"speaker.status.interrupted" = "下載中斷";
+"speaker.status.repair" = "需要修復";
+"speaker.action.repair" = "重新下載";
+"speaker.size.approximate" = "約 %@";
+
+"transcript.search" = "搜尋逐字稿";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "上一筆搜尋結果";
+"transcript.search_next" = "下一筆搜尋結果";
+"transcript.search_count_accessibility" = "第 %1$ld 筆，共 %2$ld 筆";

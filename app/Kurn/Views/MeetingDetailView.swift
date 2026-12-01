@@ -28,6 +28,7 @@ struct MeetingDetailView: View {
     @Environment(\.meetingLibrary) var meetingLibrary
     @Environment(AppSettings.self) var settings
     /// Only for the diarization-model prompt in the transcript's warning banner.
+    @State var downloadAlertOwner = UUID()
     @Environment(ModelDownloadController.self) var downloads
     /// Shared, app-wide transcription coordinator (injected from `KurnApp`). Using
     /// the same instance the foreground resume pass uses means a run it restarted
@@ -113,6 +114,7 @@ struct MeetingDetailView: View {
     @State var tab: Tab = .recordings
     /// Segment a citation jump asked for; the transcript tab scrolls to it once it exists.
     @State var transcriptScrollTarget: UUID?
+    @State var transcriptSnapshots = TranscriptSnapshotCache()
 
     /// Drives the full-screen photo viewer from the Recordings tab's photo
     /// strip — shown there independently of the Transcript tab's inline
@@ -198,7 +200,7 @@ struct MeetingDetailView: View {
         .navigationTitle(meeting.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
-        .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
+        .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings) { showingNetworkSettings = true }
         .onDisappear { player.stop() }
         .sheet(isPresented: $showingNowPlaying) { nowPlayingSheet }
         .onChange(of: recordingSession.isActive) { if $1 { showingNowPlaying = false } }
@@ -324,6 +326,9 @@ struct MeetingDetailView: View {
         )
     }
 
+}
+
+extension MeetingDetailView {
     // MARK: - Header
 
     private var header: some View {
@@ -374,18 +379,7 @@ struct MeetingDetailView: View {
         case .recordings:
             recordingsList
         case .transcript:
-            ScrollViewReader { proxy in
-                ScrollView {
-                    transcriptTab.padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
-                }
-                // `task`, not `onChange`: a jump from the Chat tab sets the target in the same
-                // update that creates this view, which `onChange` would never see.
-                .task(id: transcriptScrollTarget) {
-                    guard let target = transcriptScrollTarget else { return }
-                    proxy.scrollTo(target, anchor: .top)
-                    transcriptScrollTarget = nil
-                }
-            }
+            transcriptTab
         case .summary:
             ScrollView {
                 SummaryTab(

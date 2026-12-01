@@ -139,6 +139,7 @@ extension MeetingDetailView {
                 if blockPlaybackIfRecording() { return }
                 try await player.load(
                     fileName: recording.fileName,
+                    recordingID: recording.id,
                     title: meeting.title,
                     subtitle: recording.recordedAt.formatted(date: .abbreviated, time: .shortened),
                     enhanced: shouldUseEnhanced(recording)
@@ -242,6 +243,7 @@ extension MeetingDetailView {
                     if blockPlaybackIfRecording() { return }
                     try await player.load(
                         fileName: recording.fileName,
+                        recordingID: recording.id,
                         title: meeting.title,
                         subtitle: recording.recordedAt.formatted(date: .abbreviated, time: .shortened),
                         enhanced: shouldUseEnhanced(recording)

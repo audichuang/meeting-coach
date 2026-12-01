@@ -1268,3 +1268,16 @@
 "player.prepare_failed" = "Não foi possível preparar este áudio para reprodução.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "O realce de voz é lembrado e vale para as próximas gravações.";
+
+"speaker.status.compiling" = "Preparando o modelo (pode demorar na primeira vez)";
+"speaker.status.verifying" = "Verificando o modelo…";
+"speaker.status.interrupted" = "Download interrompido";
+"speaker.status.repair" = "Precisa de reparo";
+"speaker.action.repair" = "Baixar novamente";
+"speaker.size.approximate" = "Cerca de %@";
+
+"transcript.search" = "Buscar na transcrição";
+"transcript.search_count" = "%1$ld / %2$ld";
+"transcript.search_previous" = "Resultado anterior";
+"transcript.search_next" = "Próximo resultado";
+"transcript.search_count_accessibility" = "Resultado %1$ld de %2$ld";

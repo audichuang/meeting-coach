@@ -87,6 +87,7 @@ struct MeetingsListView: View {
     @State var saveError: AppError?
     /// Selection mode: which meetings are picked for a bulk delete or export.
     @State var listSelection = MeetingListSelection()
+    @State private var modelSettings: ModelSet?
     @State var showingBulkExport = false
     @State var pendingBulkDelete = false
 
@@ -212,9 +213,12 @@ struct MeetingsListView: View {
     // attached wherever reads best.
     var body: some View {
         List {
-            dateChips
-                .readingColumn()
-                .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
+            VStack(alignment: .leading) {
+                dateChips
+                ModelDownloadStatusLink { modelSettings = $0 }
+            }
+            .readingColumn()
+            .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
 
             if filtered.isEmpty {
                 ContentUnavailableView(
@@ -351,6 +355,14 @@ struct MeetingsListView: View {
         .hostsRecordingMiniBar()
         .sheet(isPresented: $showingSettings) {
             NavigationStack { SettingsView() }
+        }
+        .navigationDestination(item: $modelSettings) { set in
+            switch set {
+            case .streamingDiarization: SpeakerLabelsSettingsView()
+            case .diarization: SpeakerLabelsSettingsView(focusedModel: .pyannote)
+            case .fluidAudioDiarization(let model): SpeakerLabelsSettingsView(focusedModel: model)
+            default: TranscriptionSettingsView()
+            }
         }
         .navigationDestination(item: $selectedMeeting) { meeting in
             MeetingDetailView(meeting: meeting)

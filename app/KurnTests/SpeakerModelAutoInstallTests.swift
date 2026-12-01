@@ -18,6 +18,13 @@ private struct FixedPath: NetworkPathSnapshotProviding {
     static let cellular = FixedPath(snapshot: NetworkPathSnapshot(isExpensive: true, isConstrained: false))
 }
 
+private final class ChangingPath: NetworkPathSnapshotProviding, @unchecked Sendable {
+    private let lock = NSLock()
+    private var path = FixedPath.wifi.snapshot
+    var snapshot: NetworkPathSnapshot { lock.withLock { path } }
+    func change(to path: FixedPath) { lock.withLock { self.path = path.snapshot } }
+}
+
 private final class Keychain: KeychainAccessing, @unchecked Sendable {
     private let lock = NSLock()
     private var storage: [String: String] = [:]
@@ -48,9 +55,11 @@ private final class Harness {
     var liveInstalled = false
     var pyannoteInstalled = false
     var failing: [ModelSet] = []
+    var failure: AppError = .modelDownloadFailed("synthetic")
+    var removedLiveCache = false
     private(set) var controller: ModelDownloadController!
 
-    init(signedIn: Bool = true, path: FixedPath = .wifi) throws {
+    init(signedIn: Bool = true, path: any NetworkPathSnapshotProviding = FixedPath.wifi) throws {
         let defaults = try #require(UserDefaults(suiteName: "SpeakerModelAutoInstallTests-\(UUID().uuidString)"))
         let keychain = Keychain()
         if signedIn { keychain.set("mcs_test", for: AIProvider.meetingCoach.keychainAccount) }
@@ -59,10 +68,11 @@ private final class Harness {
         settings.diarizationEngine = .fluidAudio
         settings.fluidAudioDiarizationModel = .pyannote
         controller = ModelDownloadController(
+            postMeetingBytes: { _ in 0 },
             downloader: { [calls, weak self] set, _, _ in
                 calls.append(set)
-                let fails = await MainActor.run { self?.failing.contains(set) ?? false }
-                if fails { throw AppError.modelDownloadFailed("synthetic") }
+                let failure = await MainActor.run { self?.failing.contains(set) == true ? self?.failure : nil }
+                if let failure { throw failure }
                 await MainActor.run {
                     if set == .streamingDiarization { self?.liveInstalled = true }
                     if set == .diarization { self?.pyannoteInstalled = true }
@@ -71,20 +81,24 @@ private final class Harness {
             isFluidAudioDiarizationInstalled: { [weak self] in $0 == .pyannote && (self?.pyannoteInstalled ?? false) },
             isStreamingDiarizationInstalled: { [weak self] in self?.liveInstalled ?? false },
             streamingDiarizationSizeBytes: { 0 },
+            deleteStreamingDiarizationFiles: { [weak self] in
+                self?.removedLiveCache = true
+                self?.liveInstalled = false
+            },
             networkPath: path
         )
     }
 
-    func ensure(isRecording: Bool = false) {
-        controller.ensureSpeakerModels(settings: settings, isRecording: isRecording, arguments: [])
+    func ensure(isRecording: Bool = false, now: Date = Date()) {
+        controller.ensureSpeakerModels(settings: settings, isRecording: isRecording, arguments: [], now: now)
     }
 
     /// Mirrors ContentView: re-check after each download ends, until nothing more starts.
-    func runToCompletion() async {
+    func runToCompletion(now: Date = Date()) async {
         for _ in 0..<10 {
-            ensure()
+            ensure(now: now)
             guard controller.isDownloading else { return }
-            while controller.isDownloading { await Task.yield() }
+            await controller.activeDownloadTask?.value
         }
     }
 }
@@ -129,7 +143,7 @@ struct SpeakerModelAutoInstallTests {
     }
 
     @Test func cellularSignedOutOrRecordingDownloadsNothing() async throws {
-        for harness in [try Harness(path: .cellular), try Harness(signedIn: false)] {
+        for harness in [try Harness(path: FixedPath.cellular), try Harness(signedIn: false)] {
             await harness.runToCompletion()
             #expect(harness.calls.all.isEmpty)
         }
@@ -139,12 +153,59 @@ struct SpeakerModelAutoInstallTests {
     }
 
     @Test func installedFilesOnlyGainTheConsentWithoutANetworkCall() async throws {
-        let harness = try Harness(path: .cellular)
+        let harness = try Harness(path: FixedPath.cellular)
         harness.pyannoteInstalled = true
         harness.liveInstalled = true
-        harness.ensure()
+        harness.controller.refreshSpeakerInstallations()
+        await harness.runToCompletion()
         #expect(harness.settings.fluidAudioDiarizationModelsConsented)
         #expect(harness.calls.all.isEmpty)
+    }
+
+    @Test func repairingUnusableFilesReplacesTheCacheBeforeReportingReady() async throws {
+        let harness = try Harness()
+        harness.liveInstalled = true
+        harness.controller.issues[.streamingDiarization] = .init(kind: .repair)
+        #expect(harness.controller.streamingDiarizationStatus == .needsRepair)
+        #expect(!harness.removedLiveCache && harness.calls.all.isEmpty)
+        harness.controller.downloadSpeakerModel(.live, settings: harness.settings)
+        await harness.controller.activeDownloadTask?.value
+        #expect(harness.removedLiveCache && harness.calls.all == [.streamingDiarization])
+        #expect(harness.controller.streamingDiarizationStatus == .installed)
+    }
+
+    @Test func transientFailureRetriesOnlyOnceEligibleAndOtherSuccessPreservesIt() async throws {
+        let network = ChangingPath()
+        let harness = try Harness(path: network)
+        harness.failing = [.streamingDiarization]
+        harness.failure = .networkError(URLError(.networkConnectionLost))
+        await harness.runToCompletion()
+        let controller = harness.controller!
+        let deadline = try #require(controller.issues[.streamingDiarization]?.retryAfter)
+        #expect(controller.streamingDiarizationStatus == .failed && controller.status(for: .diarization) == .installed)
+        #expect(controller.statusModel == .streamingDiarization)
+        harness.ensure(now: deadline.addingTimeInterval(-1))
+        #expect(!controller.isDownloading)
+        harness.failing = []
+        network.change(to: .cellular)
+        harness.ensure(now: deadline)
+        #expect(!controller.isDownloading)
+        network.change(to: .wifi)
+        harness.ensure(now: deadline)
+        await controller.activeDownloadTask?.value
+        #expect(harness.calls.all == [.streamingDiarization, .diarization, .streamingDiarization])
+        #expect(controller.nextSpeakerRetry == nil && controller.statusModel == nil)
+    }
+
+    @Test func cancelledRunsAreNeverAutomaticRetryCandidates() async throws {
+        let harness = try Harness()
+        harness.ensure()
+        harness.controller.cancelDownload()
+        await harness.controller.activeDownloadTask?.value
+        await harness.runToCompletion()
+        #expect(harness.controller.streamingDiarizationStatus == .interrupted)
+        #expect(!harness.calls.all.contains(.streamingDiarization))
+        #expect(harness.controller.error == nil)
     }
 
     @Test func anAutomaticFailureIsSilentAndNotRetriedButAManualTapIsShown() async throws {
@@ -157,6 +218,47 @@ struct SpeakerModelAutoInstallTests {
         harness.controller.downloadSpeakerModel(.live, settings: harness.settings)
         while harness.controller.isDownloading { await Task.yield() }
         #expect(harness.controller.error != nil)
+    }
+
+    @Test func autoInstallWaitsForAllModelDialogs() async throws {
+        let flags: [ReferenceWritableKeyPath<ModelDownloadController, Bool>] = [
+            \.showingASRConsent, \.showingBatchASRConsent, \.showingDiarizationConsent, \.showingSherpaOnnxConsent,
+            \.showingVADConsent, \.showingWhisperCppConsent, \.showingWhisperCppModelChoice,
+            \.showingFluidAudioModelConsent, \.showingStreamingDiarizationConsent, \.showingStreamingDiarizationDeleteConfirm
+        ]
+        for flag in flags {
+            let harness = try Harness()
+            harness.controller[keyPath: flag] = true
+            harness.ensure()
+            #expect(!harness.controller.isDownloading)
+            await harness.controller.activeDownloadTask?.value
+        }
+        let harness = try Harness()
+        harness.controller.pendingModelDeletion = .init(id: "test", group: .vad, displayName: "test", folderNames: [], size: 0)
+        harness.ensure()
+        #expect(!harness.controller.isDownloading)
+        await harness.controller.activeDownloadTask?.value
+    }
+
+    @Test func deleteStreamingAwaitsTransferBeforeRemovingFiles() async throws {
+        let harness = try Harness()
+        harness.ensure()
+        let transfer = harness.controller.activeDownloadTask
+        await harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
+        #expect(!harness.controller.isDownloading)
+        await transfer?.value
+        #expect(harness.removedLiveCache && !harness.liveInstalled)
+        #expect(harness.controller.streamingDiarizationStatus == .notInstalled)
+    }
+
+    @Test func legacyFilesDoNotStartALaunchProbe() async throws {
+        let harness = try Harness(path: FixedPath.cellular)
+        harness.liveInstalled = true
+        harness.controller.refreshSpeakerInstallations()
+        harness.ensure()
+        #expect(!harness.controller.isDownloading)
+        await harness.controller.activeDownloadTask?.value
+        #expect(harness.calls.all.isEmpty)
     }
 
     @Test func otherDiarizersTheUserPickedAreLeftAlone() async throws {
@@ -172,9 +274,9 @@ struct SpeakerModelAutoInstallTests {
         harness.liveInstalled = true
         harness.pyannoteInstalled = true
         harness.settings.fluidAudioDiarizationModelsConsented = true
-        harness.controller.refreshStreamingDiarizationState()
+        harness.controller.refreshSpeakerInstallations()
         harness.liveInstalled = false
-        harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
+        await harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
         await harness.runToCompletion()
         #expect(harness.calls.all.isEmpty)
 

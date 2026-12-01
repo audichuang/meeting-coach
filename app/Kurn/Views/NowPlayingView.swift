@@ -16,9 +16,10 @@ struct NowPlayingView: View {
     var zoomNamespace: Namespace.ID?
 
     @Environment(\.dismiss) private var dismiss
-    /// The playing segment's index. Updated by `ActiveSegmentTracker` only when
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The playing segment's ID. Updated by `ActiveSegmentTracker` only when
     /// the line changes, so this view never re-renders on the 0.1 s tick.
-    @State private var activeIndex: Int?
+    @State private var activeID: UUID?
     /// Off once the user scrolls the transcript themselves.
     @State private var isFollowing = true
     @State private var detent: PresentationDetent = .large
@@ -46,7 +47,13 @@ struct NowPlayingView: View {
                 }
             }
         }
-        .background(ActiveSegmentTracker(player: context.player, timeline: context.timeline, activeIndex: $activeIndex))
+        .background {
+            ActiveSegmentTracker(
+                player: context.player, fileName: context.recording.fileName, timeline: context.timeline
+            ) {
+                if activeID != $0.activeID { activeID = $0.activeID }
+            }
+        }
         // iPad: a page-sized sheet (detents only apply in compact width).
         .presentationSizing(.page)
         .presentationDetents([.medium, .large], selection: $detent)
@@ -95,14 +102,12 @@ struct NowPlayingView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            // A constant per active line, so rows re-render only when it changes.
-            let activeStart = activeIndex.map { segments[$0].startTime }
             ScrollViewReader { proxy in
                 ScrollView {
                     TranscriptView(
                         segments: segments,
                         speakers: context.speakers,
-                        activeTime: { activeStart },
+                        activeID: activeID,
                         offset: context.offset,
                         highlights: context.recording.highlights,
                         onSeek: { time in
@@ -124,11 +129,11 @@ struct NowPlayingView: View {
                     if phase == .interacting { isFollowing = false }
                 }
                 .onAppear { scroll(proxy, animated: false) }
-                .onChange(of: activeIndex) { _, _ in
+                .onChange(of: activeID) { _, _ in
                     if isFollowing { scroll(proxy, animated: true) }
                 }
                 .overlay(alignment: .bottom) {
-                    if !isFollowing, activeIndex != nil {
+                    if !isFollowing, activeID != nil {
                         Button {
                             isFollowing = true
                             scroll(proxy, animated: true)
@@ -146,10 +151,9 @@ struct NowPlayingView: View {
     }
 
     private func scroll(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let activeIndex else { return }
-        let id = context.timeline.segments[activeIndex].id
+        guard let id = activeID else { return }
         let anchor = UnitPoint(x: 0.5, y: 0.3)
-        if animated {
+        if animated && !reduceMotion {
             withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(id, anchor: anchor) }
         } else {
             proxy.scrollTo(id, anchor: anchor)
@@ -166,18 +170,5 @@ private struct ZoomDestination: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-/// Reads the player's 0.1 s tick in its own body and publishes only a change
-/// of playing line.
-private struct ActiveSegmentTracker: View {
-    let player: AudioPlayerService
-    let timeline: PlaybackTimeline
-    @Binding var activeIndex: Int?
-
-    var body: some View {
-        let index = timeline.activeIndex(at: player.currentTime)
-        Color.clear.onChange(of: index, initial: true) { _, new in activeIndex = new }
     }
 }

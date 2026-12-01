@@ -12,6 +12,7 @@ struct NetworkPathSnapshot: Equatable, Sendable {
     var isConstrained: Bool
     var isKnown = true
     var isConnected = true
+    var isWifi = true
 }
 
 protocol NetworkPathSnapshotProviding: Sendable {
@@ -126,7 +127,9 @@ final class NetworkPathObserver: NetworkPathSnapshotProviding, @unchecked Sendab
         NetworkPathSnapshot(
             isExpensive: path.isExpensive,
             isConstrained: path.isConstrained,
-            isKnown: isKnown, isConnected: path.status == .satisfied
+            isKnown: isKnown,
+            isConnected: path.status == .satisfied,
+            isWifi: path.status == .satisfied && path.usesInterfaceType(.wifi)
         )
     }
 }

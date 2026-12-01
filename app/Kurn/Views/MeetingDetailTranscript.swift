@@ -15,30 +15,47 @@ import SwiftUI
 extension MeetingDetailView {
     @ViewBuilder
     var transcriptTab: some View {
-        let transcribed = sortedRecordings.filter { $0.transcript?.segments.isEmpty == false }
-        LazyVStack(alignment: .leading, spacing: 12) {
-            ForEach(sortedRecordings, id: \.id) { recording in
-                if recording.transcript?.isSegmentsDataCorrupted == true {
-                    transcriptCorruptedBanner
+        let snapshots = transcriptSnapshots.snapshots(for: sortedRecordings.compactMap { recording in
+            recording.transcript.map { TranscriptSnapshotCache.TranscriptSource(id: $0.id, data: $0.segmentsData) }
+        })
+        let transcribed = sortedRecordings.compactMap { recording -> (Recording, [TranscriptSegment])? in
+            guard let id = recording.transcript?.id, let segments = snapshots[id]?.segments, !segments.isEmpty else { return nil }
+            return (recording, segments)
+        }
+        if transcribed.isEmpty {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    transcriptBanners(snapshots: snapshots)
+                    transcriptEmptyPlaceholder(snapshots: snapshots)
                 }
-                if let warning = transcription?.diarizationWarnings[recording.id] {
-                    diarizationWarningBanner(warning)
-                }
-                pipelineWarningsBanner(for: recording)
+                .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)
             }
-            if transcribed.isEmpty {
-                transcriptEmptyPlaceholder
-            } else {
-                TranscriptTab(
-                    meeting: meeting,
-                    recordings: transcribed,
-                    player: player,
-                    offsetFor: { startOffset(of: $0) },
-                    onSeek: { rec, time in seek(rec, to: time) },
-                    onRenameCommit: { if let failure = modelContext.saveOrError() { actionError = failure } },
-                    onDeletePhoto: { deletePhoto($0) }
-                )
+        } else {
+            TranscriptTab(
+                meeting: meeting,
+                recordings: transcribed.map(\.0),
+                decoded: transcribed.map(\.1),
+                player: player,
+                offsetFor: { startOffset(of: $0) },
+                onSeek: { rec, time in seek(rec, to: time) },
+                onRenameCommit: { if let failure = modelContext.saveOrError() { actionError = failure } },
+                onDeletePhoto: { deletePhoto($0) },
+                citationTarget: $transcriptScrollTarget,
+                banners: { transcriptBanners(snapshots: snapshots) }
+            )
+        }
+    }
+
+    @ViewBuilder
+    private func transcriptBanners(snapshots: [UUID: TranscriptSnapshotCache.DecodedTranscriptSnapshot]) -> some View {
+        ForEach(sortedRecordings, id: \.id) { recording in
+            if recording.transcript.flatMap({ snapshots[$0.id] })?.isUnreadable == true {
+                transcriptCorruptedBanner
             }
+            if let warning = transcription?.diarizationWarnings[recording.id] {
+                diarizationWarningBanner(warning)
+            }
+            pipelineWarningsBanner(for: recording)
         }
     }
 
@@ -53,8 +70,8 @@ extension MeetingDetailView {
     /// "done but no speech detected" (a legitimately silent recording, not
     /// a failure).
     @ViewBuilder
-    var transcriptEmptyPlaceholder: some View {
-        if sortedRecordings.contains(where: { $0.transcript?.isSegmentsDataCorrupted == true }) {
+    private func transcriptEmptyPlaceholder(snapshots: [UUID: TranscriptSnapshotCache.DecodedTranscriptSnapshot]) -> some View {
+        if snapshots.values.contains(where: \.isUnreadable) {
             placeholder(
                 icon: "exclamationmark.triangle",
                 title: NSLocalizedString("detail.transcript.corrupted.title", comment: ""),
@@ -66,7 +83,7 @@ extension MeetingDetailView {
                 title: NSLocalizedString("detail.transcript.failed.title", comment: ""),
                 subtitle: NSLocalizedString("detail.transcript.failed.subtitle", comment: "")
             )
-        } else if sortedRecordings.contains(where: { $0.transcriptionStatus == .done && $0.transcript?.segments.isEmpty != false }) {
+        } else if sortedRecordings.contains(where: { $0.transcriptionStatus == .done }) {
             placeholder(
                 icon: "waveform.slash",
                 title: NSLocalizedString("detail.transcript.no_speech.title", comment: ""),
@@ -111,6 +128,7 @@ extension MeetingDetailView {
             if settings.diarizationEngine == .fluidAudio,
                !settings.fluidAudioDiarizationModelsConsented {
                 Button {
+                    downloads.claimAlerts(for: downloadAlertOwner)
                     downloads.selectDiarizationEngine(.fluidAudio, settings: settings)
                 } label: {
                     Text(NSLocalizedString(

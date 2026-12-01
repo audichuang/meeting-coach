@@ -46,6 +46,7 @@ struct ContentView: View {
     @State private var audioImportError: AppError?
 
     var body: some View {
+        let retry = downloads.nextSpeakerRetry
         Group {
             if horizontalSizeClass == .regular {
                 NavigationSplitView(columnVisibility: $sidebarVisibility) {
@@ -77,17 +78,32 @@ struct ContentView: View {
         )) {
             CoachSignInPromptView()
         }
+        .onChange(of: scenePhase) {
+            if scenePhase == .active { downloads.refreshSpeakerInstallations() }
+        }
         .onChange(of: incomingFiles.pendingAudio, initial: true) { importNextAudio() }
         // Activation, sign-in, a recording ending or a download finishing each re-check the speaker models.
         .onChange(of: speakerModelTrigger, initial: true) {
-            guard scenePhase == .active else { return }
-            downloads.ensureSpeakerModels(settings: settings, isRecording: recordingSession.isActive)
+            checkSpeakerModels()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NetworkPathObserver.pathChanged).receive(on: RunLoop.main)) { _ in
+            checkSpeakerModels()
+        }
+        .task(id: retry) {
+            guard let deadline = retry else { return }
+            do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
+            checkSpeakerModels()
         }
         .errorAlert($audioImportError)
     }
 
+    private func checkSpeakerModels() {
+        guard scenePhase == .active else { return }
+        downloads.ensureSpeakerModels(settings: settings, isRecording: recordingSession.isActive)
+    }
+
     private var speakerModelTrigger: [String] {
-        ["\(scenePhase == .active)", "\(recordingSession.isActive)", "\(downloads.isDownloading)",
+        ["\(scenePhase == .active)", "\(recordingSession.isActive)", "\(downloads.completedTransfers)", "\(downloads.hasPendingModelDialog)",
          settings.coachAppleUserID, "\(settings.coachSignInPromptShown)"]
     }
 

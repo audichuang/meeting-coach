@@ -16,6 +16,7 @@ import SwiftUI
 
 struct RecordingSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @State var downloadAlertOwner = UUID()
     @Environment(ModelDownloadController.self) private var downloads
     /// Pushed from a live-preview model download the large-transfer policy
     /// refused; the switches live on the Transcription screen.
@@ -27,13 +28,13 @@ struct RecordingSettingsView: View {
             // With the coach on, the on-device live preview is a second, competing
             // transcript: it moves to Transcription > Other transcription methods.
             if !settings.meetingCoachEnabled {
-                LiveTranscriptionSettingsSection()
+                LiveTranscriptionSettingsSection(downloadAlertOwner: downloadAlertOwner)
             }
             playbackSection
             privacySection
         }
         .navigationTitle(NSLocalizedString("settings.recording", comment: "Recording"))
-        .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
+        .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings) { showingNetworkSettings = true }
         .navigationDestination(isPresented: $showingNetworkSettings) {
             TranscriptionSettingsView()
         }
