@@ -121,7 +121,7 @@ struct MeetingCoachSpeakerHint: View {
                     .accessibilityIdentifier("coach.speaker.hint")
             } else {
                 Button {
-                    if let downloads, let settings { downloads.downloadStreamingDiarizationNow(settings: settings) }
+                    if let downloads, let settings { downloads.downloadSpeakerModel(.live, settings: settings) }
                 } label: {
                     Text(hint)
                         .font(.caption)

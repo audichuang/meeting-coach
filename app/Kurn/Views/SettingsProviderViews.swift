@@ -493,7 +493,7 @@ struct ModelDownloadAlerts: ViewModifier {
                 message: NSLocalizedString("settings.models.delete_message", comment: "Re-download later"),
                 primaryTitle: NSLocalizedString("settings.models.delete", comment: "Delete model"),
                 primaryRole: .destructive,
-                primaryAction: { downloads.confirmDeleteStreamingDiarization() },
+                primaryAction: { downloads.confirmDeleteStreamingDiarization(settings: settings) },
                 secondaryTitle: NSLocalizedString("common.cancel", comment: "Cancel")
             )
             .errorAlert($downloads.error, onOpenNetworkSettings: onOpenNetworkSettings)

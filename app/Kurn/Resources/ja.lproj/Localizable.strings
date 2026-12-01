@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "ダウンロード失敗";
 "speaker.size.unknown" = "ダウンロードするまで容量は不明";
 "speaker.size.format" = "サイズ：%@";
-"speaker.prompt.title" = "話者ラベルのモデルをダウンロードしますか？";
-"speaker.prompt.body" = "リアルタイム文字起こしで話者を区別し、「これは自分」を付けられるようになります。録音には不要です。";
-"speaker.prompt.download" = "ダウンロード";
-"speaker.prompt.later" = "あとで";
 "settings.fluid_audio.unsupported_group" = "%@に非対応";
 "settings.transcription.other_methods" = "その他の文字起こし方法";
 "chat.disabled.action" = "オンにする";

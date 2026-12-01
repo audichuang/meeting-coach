@@ -112,6 +112,9 @@ final class ModelDownloadController {
     let isStreamingDiarizationInstalled: () -> Bool
     let streamingDiarizationSizeBytes: () -> Int64
     let deleteStreamingDiarizationFiles: () -> Void
+    let networkPath: any NetworkPathSnapshotProviding
+    /// Speaker models whose automatic download failed or was cancelled this launch; not retried until relaunch or a manual tap.
+    var speakerAutoInstallFailures: Set<SpeakerModelAutoInstall> = []
 
     init(
         downloader: @escaping Downloader = { set, policy, onProgress in
@@ -124,8 +127,10 @@ final class ModelDownloadController {
         isAutomaticFluidAudioLiveInstalled: @escaping () -> Bool = { FluidAudioModelAvailability.automaticLive },
         isStreamingDiarizationInstalled: @escaping () -> Bool = { FluidAudioModelAvailability.isStreamingDiarizationInstalled },
         streamingDiarizationSizeBytes: @escaping () -> Int64 = { ModelStore.sizeOnDisk(.streamingDiarization) },
-        deleteStreamingDiarizationFiles: @escaping () -> Void = { ModelStore.delete(.streamingDiarization) }
+        deleteStreamingDiarizationFiles: @escaping () -> Void = { ModelStore.delete(.streamingDiarization) },
+        networkPath: any NetworkPathSnapshotProviding = NetworkPathObserver.shared
     ) {
+        self.networkPath = networkPath
         self.downloader = downloader
         self.isWhisperCppInstalled = isWhisperCppInstalled
         self.isFluidAudioASRInstalled = isFluidAudioASRInstalled
@@ -458,11 +463,13 @@ final class ModelDownloadController {
             }
         case .diarization:
             settings.fluidAudioDiarizationModelsConsented = false
+            settings.speakerModelsAutoInstallOff = true
             disableDeletedLegacyFluidAudioDiarization(settings: settings)
         case .fluidAudioASR, .nemotronDiarization:
             handleDeletedFluidAudioVariant(model, settings: settings)
         case .streamingDiarization:
             refreshStreamingDiarizationState()
+            settings.speakerModelsAutoInstallOff = true
         case .sherpaOnnxDiarization:
             settings.sherpaOnnxModelsConsented = false
             if settings.diarizationEngine == .sherpaOnnx {

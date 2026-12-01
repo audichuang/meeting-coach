@@ -48,7 +48,7 @@ struct SpeakerLabelsSettingsView: View {
                 size: SpeakerModelStatus.sizeText(bytes: status == .installed ? downloads.streamingDiarizationBytes : nil),
                 idPrefix: "settings.coach.speaker_model"
             ) {
-                downloads.requestStreamingDiarizationDownload()
+                downloads.downloadSpeakerModel(.live, settings: settings)
             }
             if status == .installed {
                 Button(role: .destructive) {
@@ -80,7 +80,11 @@ struct SpeakerLabelsSettingsView: View {
                 size: SpeakerModelStatus.sizeText(bytes: model.approximateBytes),
                 idPrefix: "settings.speaker_labels.post_meeting"
             ) {
-                downloads.selectDiarizationEngine(.fluidAudio, settings: settings)
+                if model == .pyannote {
+                    downloads.downloadSpeakerModel(.postMeeting, settings: settings)
+                } else {
+                    downloads.selectDiarizationEngine(.fluidAudio, settings: settings)
+                }
             }
             LabeledContent(
                 NSLocalizedString("settings.speaker_labels.engine", comment: "Current diarization engine"),

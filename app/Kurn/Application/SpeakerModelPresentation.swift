@@ -77,10 +77,34 @@ private extension Int {
     func clamped(to range: ClosedRange<Int>) -> Int { Swift.min(Swift.max(self, range.lowerBound), range.upperBound) }
 }
 
-/// When to offer the live speaker model once, as a dismissible card in the meetings list.
-enum SpeakerModelPrompt {
-    static func isVisible(coachSignedIn: Bool, modelInstalled: Bool, dismissed: Bool, isRecording: Bool) -> Bool {
-        coachSignedIn && !modelInstalled && !dismissed && !isRecording
+/// The speaker models a signed-in coach user gets without being asked, and which one to fetch next.
+enum SpeakerModelAutoInstall: Hashable {
+    /// Live labels while recording (Sortformer).
+    case live
+    /// Post-meeting diarization of the saved audio (Pyannote).
+    case postMeeting
+
+    struct State {
+        var coachSignedIn: Bool
+        var isUITest: Bool
+        /// The user deleted a speaker model; only a manual Download lifts it.
+        var optedOut: Bool
+        var isRecording: Bool
+        var isDownloading: Bool
+        /// Cellular, Low Data Mode or an unknown path: unprompted downloads wait for Wi-Fi.
+        var networkBlocked: Bool
+        var liveInstalled: Bool
+        /// Pyannote is the selected diarizer but its files are missing; another engine the user picked is left alone.
+        var postMeetingNeeded: Bool
+        var failed: Set<SpeakerModelAutoInstall>
+    }
+
+    static func next(_ state: State) -> SpeakerModelAutoInstall? {
+        guard state.coachSignedIn, !state.isUITest, !state.optedOut, !state.isRecording,
+              !state.isDownloading, !state.networkBlocked else { return nil }
+        if !state.liveInstalled && !state.failed.contains(.live) { return .live }
+        if state.postMeetingNeeded && !state.failed.contains(.postMeeting) { return .postMeeting }
+        return nil
     }
 }
 

@@ -5,25 +5,6 @@ import Testing
 
 @MainActor
 struct SpeakerModelPresentationTests {
-    @Test func promptShowsOnlyWhenSignedInMissingNotDismissedAndNotRecording() {
-        #expect(SpeakerModelPrompt.isVisible(coachSignedIn: true, modelInstalled: false, dismissed: false, isRecording: false))
-        #expect(!SpeakerModelPrompt.isVisible(coachSignedIn: false, modelInstalled: false, dismissed: false, isRecording: false))
-        #expect(!SpeakerModelPrompt.isVisible(coachSignedIn: true, modelInstalled: true, dismissed: false, isRecording: false))
-        #expect(!SpeakerModelPrompt.isVisible(coachSignedIn: true, modelInstalled: false, dismissed: true, isRecording: false))
-        #expect(!SpeakerModelPrompt.isVisible(coachSignedIn: true, modelInstalled: false, dismissed: false, isRecording: true))
-    }
-
-    @Test func dismissedFlagPersistsAcrossLaunches() throws {
-        let name = "SpeakerModelPresentationTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
-        let first = AppSettings(cloudStore: InMemoryCloudKeyValueStore(), defaults: defaults)
-        #expect(!first.speakerModelPromptDismissed)
-        first.speakerModelPromptDismissed = true
-        let second = AppSettings(cloudStore: InMemoryCloudKeyValueStore(), defaults: defaults)
-        #expect(second.speakerModelPromptDismissed)
-    }
-
     @Test func statusResolvesInstalledBeforeDownloadingBeforeFailed() {
         func status(_ installed: Bool, _ downloading: Bool, _ failed: Bool, _ fraction: Double? = nil) -> SpeakerModelStatus {
             SpeakerModelStatus(isInstalled: installed, isDownloading: downloading, fraction: fraction, hasFailed: failed)
@@ -70,13 +51,13 @@ struct SpeakerModelPresentationTests {
             isStreamingDiarizationInstalled: { false },
             streamingDiarizationSizeBytes: { 0 }
         )
-        controller.downloadStreamingDiarizationNow(settings: settings)
+        controller.downloadSpeakerModel(.live, settings: settings)
         #expect(!controller.showingStreamingDiarizationConsent, "the tap is the consent")
         let deadline = Date().addingTimeInterval(180)
         while controller.failedModelSet == nil, Date() < deadline {
             try? await Task.sleep(for: .milliseconds(10))
         }
         #expect(controller.streamingDiarizationStatus == .failed)
-        #expect(controller.error != nil)
+        #expect(controller.error != nil, "a manual tap shows its error")
     }
 }

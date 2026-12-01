@@ -750,7 +750,7 @@ struct MeetingCoachSelfMarkTests {
 
         controller.requestDeleteStreamingDiarization()
         #expect(controller.showingStreamingDiarizationDeleteConfirm)
-        controller.confirmDeleteStreamingDiarization()
+        controller.confirmDeleteStreamingDiarization(settings: settings)
 
         #expect(deleted)
         #expect(!controller.isStreamingDiarizationReady)

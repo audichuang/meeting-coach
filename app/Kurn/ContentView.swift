@@ -34,6 +34,9 @@ struct ContentView: View {
     @Environment(IncomingFileInbox.self) private var incomingFiles
     @Environment(AppSettings.self) private var settings
     @Environment(TranscriptionCoordinator.self) private var transcription
+    @Environment(ModelDownloadController.self) private var downloads
+    @Environment(RecordingSessionController.self) private var recordingSession
+    @Environment(\.scenePhase) private var scenePhase
     @State private var selection: LibrarySelection = .allMeetings
     /// iPad opens on the meetings list; the library column is one tap away
     /// on the system sidebar button instead of greeting a new user with a
@@ -75,7 +78,17 @@ struct ContentView: View {
             CoachSignInPromptView()
         }
         .onChange(of: incomingFiles.pendingAudio, initial: true) { importNextAudio() }
+        // Activation, sign-in, a recording ending or a download finishing each re-check the speaker models.
+        .onChange(of: speakerModelTrigger, initial: true) {
+            guard scenePhase == .active else { return }
+            downloads.ensureSpeakerModels(settings: settings, isRecording: recordingSession.isActive)
+        }
         .errorAlert($audioImportError)
+    }
+
+    private var speakerModelTrigger: [String] {
+        ["\(scenePhase == .active)", "\(recordingSession.isActive)", "\(downloads.isDownloading)",
+         settings.coachAppleUserID, "\(settings.coachSignInPromptShown)"]
     }
 
     /// Imports queued audio one file at a time (shared from Voice Memos or

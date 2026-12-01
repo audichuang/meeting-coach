@@ -501,8 +501,8 @@
 "detail.pause_recording" = "暫停錄音";
 "detail.skip_backward" = "後退 15 秒";
 "detail.skip_forward" = "前進 15 秒";
-"detail.download_diarization_models" = "下載講者模型";
-"warning.diarization_models_not_downloaded" = "講者分離正在使用基礎引擎。下載神經網路模型可獲得更準確的講者辨識。";
+"detail.download_diarization_models" = "下載講者標籤模型";
+"warning.diarization_models_not_downloaded" = "這份逐字稿用簡易方式分出講者，可能不準。下載講者標籤模型後，之後的逐字稿會分得更準。";
 "warning.diarization_requires_native_provider" = "講者分離正在使用基礎引擎。請在使用 Whisper 引擎的同時選擇支援原生講者分離的轉寫供應商（例如 ElevenLabs）以啟用此功能。";
 "speaker.cross_meeting_match.title" = "熟悉的聲音";
 "speaker.cross_meeting_match.message" = "這聽起來像是「%2$@」中的 %1$@。套用此名稱嗎？";
@@ -1156,10 +1156,10 @@
 "coach.speaker.not_me" = "不是我";
 "coach.speaker.self" = "我";
 "coach.speaker.accessibility_hint" = "點一下標記是否為本人發言";
-"settings.coach.speaker_model" = "講者標記模型";
+"settings.coach.speaker_model" = "即時講者標籤";
 "settings.coach.speaker_model_not_installed" = "未下載";
 "settings.coach.speaker_model_download" = "下載";
-"coach.speaker.download_hint" = "點此下載講者標記模型，下一次錄音起即可標記「這是我」。";
+"coach.speaker.download_hint" = "講者標籤模型還沒下載（連上 Wi-Fi 會自動下載）。點此立即下載，下一次錄音起即可標記「這是我」。";
 
 "import_audio.button" = "匯入錄音";
 "import_audio.error.unreadable" = "無法讀取這個音訊檔。";
@@ -1179,11 +1179,11 @@
 "settings.group.transcripts_models" = "逐字稿與模型";
 "settings.group.advanced" = "進階";
 "settings.meeting_coach_signed_out" = "未登入";
-"settings.speaker_labels.title" = "講者標記";
-"settings.speaker_labels.live_header" = "錄音中的即時標記";
-"settings.speaker_labels.live_footer" = "讓即時逐字稿分出不同講者，並可標記「這是我」。錄音不需要它；新下載的模型從下一次錄音起生效。";
-"settings.speaker_labels.post_header" = "會議後的講者辨識";
-"settings.speaker_labels.post_footer" = "為儲存的錄音分出講者，教練會後整理會用到。這和即時標記是不同的模型。";
+"settings.speaker_labels.title" = "講者標籤";
+"settings.speaker_labels.live_header" = "錄音中的講者標籤";
+"settings.speaker_labels.live_footer" = "讓即時逐字稿分出不同講者，並可標記「這是我」。登入會議教練後，連上 Wi-Fi 就會自動下載；刪除後不再自動下載，要用時按「下載」。新下載的模型從下一次錄音起生效。";
+"settings.speaker_labels.post_header" = "會後的講者標籤";
+"settings.speaker_labels.post_footer" = "在這台裝置上為錄音分出講者，給正式逐字稿使用，錄音不會為此送到雲端。和錄音中的講者標籤是不同的模型，一樣會自動下載。";
 "settings.speaker_labels.engine" = "目前引擎";
 "speaker.status.not_installed" = "未下載";
 "speaker.status.downloading" = "下載中 %d%%";
@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "下載失敗";
 "speaker.size.unknown" = "下載前不知道大小";
 "speaker.size.format" = "大小：%@";
-"speaker.prompt.title" = "下載講者標記模型？";
-"speaker.prompt.body" = "讓即時逐字稿分出不同講者，並可標記「這是我」。錄音不需要它。";
-"speaker.prompt.download" = "下載";
-"speaker.prompt.later" = "稍後";
 "settings.fluid_audio.unsupported_group" = "不支援%@";
 "settings.transcription.other_methods" = "其他轉寫方式";
 "chat.disabled.action" = "開啟";

@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "Échec du téléchargement";
 "speaker.size.unknown" = "Taille inconnue avant le téléchargement";
 "speaker.size.format" = "Taille : %@";
-"speaker.prompt.title" = "Télécharger le modèle des intervenants ?";
-"speaker.prompt.body" = "Permet à la transcription en direct de distinguer les intervenants et de marquer « C’est moi ». L’enregistrement n’en a pas besoin.";
-"speaker.prompt.download" = "Télécharger";
-"speaker.prompt.later" = "Plus tard";
 "settings.fluid_audio.unsupported_group" = "Ne prend pas en charge %@";
 "settings.transcription.other_methods" = "Autres méthodes de transcription";
 "chat.disabled.action" = "Activer";

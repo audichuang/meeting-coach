@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "下载失败";
 "speaker.size.unknown" = "下载前不知道大小";
 "speaker.size.format" = "大小：%@";
-"speaker.prompt.title" = "下载讲者标记模型？";
-"speaker.prompt.body" = "让实时逐字稿区分不同讲者，并可标记“这是我”。录音不需要它。";
-"speaker.prompt.download" = "下载";
-"speaker.prompt.later" = "稍后";
 "settings.fluid_audio.unsupported_group" = "不支持%@";
 "settings.transcription.other_methods" = "其他转写方式";
 "chat.disabled.action" = "开启";

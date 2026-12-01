@@ -40,7 +40,7 @@ final class AppSettings {
         static let coachAppleUserID = "settings.coachAppleUserID"
         static let coachAccountLabel = "settings.coachAccountLabel"
         static let coachSignInPromptShown = "settings.coachSignInPromptShown"
-        static let speakerModelPromptDismissed = "settings.speakerModelPromptDismissed"
+        static let speakerModelsAutoInstallOff = "settings.speakerModelsAutoInstallOff"
         static let coachSignOutPending = AppSettings.coachSignOutPendingKey
         static let coachBudgetUSD = "settings.coachBudgetUSD"
         static let coachCooldownSeconds = "settings.coachCooldownSeconds"
@@ -204,9 +204,9 @@ final class AppSettings {
         didSet { defaults.set(coachSignInPromptShown, forKey: Keys.coachSignInPromptShown) }
     }
 
-    /// The user chose "Later" on the one-time speaker model download card; it never returns.
-    var speakerModelPromptDismissed: Bool {
-        didSet { defaults.set(speakerModelPromptDismissed, forKey: Keys.speakerModelPromptDismissed) }
+    /// The user deleted a speaker model, so the coach stops fetching them on its own until a manual Download.
+    var speakerModelsAutoInstallOff: Bool {
+        didSet { defaults.set(speakerModelsAutoInstallOff, forKey: Keys.speakerModelsAutoInstallOff) }
     }
 
     /// A coach sign-out could not delete the Worker token from the Keychain. While set,
@@ -756,7 +756,7 @@ final class AppSettings {
         }
         #endif
         MeetingCoachDisplay.migrate(defaults)
-        speakerModelPromptDismissed = defaults.bool(forKey: Keys.speakerModelPromptDismissed)
+        speakerModelsAutoInstallOff = defaults.bool(forKey: Keys.speakerModelsAutoInstallOff)
         coachSignOutPending = defaults.bool(forKey: Keys.coachSignOutPending)
         coachBudgetUSD = (defaults.object(forKey: Keys.coachBudgetUSD) as? Double) ?? 10
         coachCooldownSeconds = (defaults.object(forKey: Keys.coachCooldownSeconds) as? Double) ?? 90

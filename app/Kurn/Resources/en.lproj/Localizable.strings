@@ -1181,9 +1181,9 @@
 "settings.meeting_coach_signed_out" = "Not signed in";
 "settings.speaker_labels.title" = "Speaker labels";
 "settings.speaker_labels.live_header" = "Live labels while recording";
-"settings.speaker_labels.live_footer" = "Separates speakers in the live transcript and lets you mark \"This is me\". Recording works without it, and a new download applies from the next recording.";
+"settings.speaker_labels.live_footer" = "Splits the live transcript by speaker so you can mark \"This is me\". Once you sign in to the meeting coach it downloads on Wi-Fi by itself; after you delete it, it stays off until you tap Download. A new download applies from the next recording.";
 "settings.speaker_labels.post_header" = "After the meeting";
-"settings.speaker_labels.post_footer" = "Separates speakers in the saved recording, which the coach follow-up uses. This is a different model from the live one.";
+"settings.speaker_labels.post_footer" = "Separates speakers in saved recordings on this device for the formal transcript; the audio is not sent anywhere for this. It is a different model from the live labels and also downloads by itself.";
 "settings.speaker_labels.engine" = "Current engine";
 "speaker.status.not_installed" = "Not downloaded";
 "speaker.status.downloading" = "Downloading %d%%";
@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "Download failed";
 "speaker.size.unknown" = "Size unknown until downloaded";
 "speaker.size.format" = "Size: %@";
-"speaker.prompt.title" = "Download the speaker labels model?";
-"speaker.prompt.body" = "Lets the live transcript tell speakers apart and lets you mark \"This is me\". Recording does not need it.";
-"speaker.prompt.download" = "Download";
-"speaker.prompt.later" = "Later";
 "settings.fluid_audio.unsupported_group" = "Does not support %@";
 "settings.transcription.other_methods" = "Other transcription methods";
 "chat.disabled.action" = "Turn on";

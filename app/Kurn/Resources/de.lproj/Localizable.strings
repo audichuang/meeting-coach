@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "Download fehlgeschlagen";
 "speaker.size.unknown" = "Größe erst nach dem Download bekannt";
 "speaker.size.format" = "Größe: %@";
-"speaker.prompt.title" = "Sprecher-Modell laden?";
-"speaker.prompt.body" = "Damit das Live-Transkript Sprecher unterscheidet und Sie „Das bin ich“ markieren können. Für die Aufnahme nicht nötig.";
-"speaker.prompt.download" = "Laden";
-"speaker.prompt.later" = "Später";
 "settings.fluid_audio.unsupported_group" = "Unterstützt %@ nicht";
 "settings.transcription.other_methods" = "Weitere Transkriptionsmethoden";
 "chat.disabled.action" = "Aktivieren";

@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "Download non riuscito";
 "speaker.size.unknown" = "Dimensione nota solo dopo il download";
 "speaker.size.format" = "Dimensione: %@";
-"speaker.prompt.title" = "Scaricare il modello dei relatori?";
-"speaker.prompt.body" = "Permette alla trascrizione in tempo reale di distinguere i relatori e di segnare «Sono io». La registrazione non lo richiede.";
-"speaker.prompt.download" = "Scarica";
-"speaker.prompt.later" = "Più tardi";
 "settings.fluid_audio.unsupported_group" = "Non supporta %@";
 "settings.transcription.other_methods" = "Altri metodi di trascrizione";
 "chat.disabled.action" = "Attiva";

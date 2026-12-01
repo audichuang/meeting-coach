@@ -1682,6 +1682,13 @@ keyed by `recordingID` (cascade only through `Meeting`), so
   `CoachRecord.costUSD`; the live session only adds its own increments, so
   either may save first. DEBUG builds without a Worker configured go straight
   to OpenAI with the stored or `KURN_DEBUG_OPENAI_API_KEY` key.
+- Speaker models: OpenAI has no lasting speaker labels, so both live
+  (Sortformer) and post-meeting (Pyannote) labels run on device.
+  `ModelDownloadController.ensureSpeakerModels`, called from `ContentView`
+  on activation, sign-in, recording end and download end, fetches whichever
+  is missing for a signed-in user on Wi-Fi, one at a time and silently;
+  a failure is not retried that launch, a delete sets
+  `speakerModelsAutoInstallOff`, and `UI-Testing` launches never download.
 - DEBUG: `KURN_DEBUG_CAPTURE_FILE` plays a file through
   `DebugFileCaptureEngine` at 1x; `KURN_DEBUG_OPENAI_API_KEY`,
   `KURN_DEBUG_COACH_SERVER_URL` (DEBUG only; replaces the build's Worker

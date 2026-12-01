@@ -1191,10 +1191,6 @@
 "speaker.status.failed" = "Descarga fallida";
 "speaker.size.unknown" = "Tamaño desconocido hasta descargar";
 "speaker.size.format" = "Tamaño: %@";
-"speaker.prompt.title" = "¿Descargar el modelo de hablantes?";
-"speaker.prompt.body" = "Permite que la transcripción en vivo distinga a los hablantes y que marques «Soy yo». Grabar no lo necesita.";
-"speaker.prompt.download" = "Descargar";
-"speaker.prompt.later" = "Más tarde";
 "settings.fluid_audio.unsupported_group" = "No admite %@";
 "settings.transcription.other_methods" = "Otros métodos de transcripción";
 "chat.disabled.action" = "Activar";
