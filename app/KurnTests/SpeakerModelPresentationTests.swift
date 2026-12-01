@@ -36,16 +36,13 @@ struct SpeakerModelPresentationTests {
         for error in [URLError(.cancelled), URLError(.badURL)] {
             let issue = ModelDownloadIssue.failure(error, verifying: false, attempts: 0, now: now)
             #expect(issue.retryAfter == nil)
-            #expect(issue.kind == (error.code == .cancelled ? .interrupted : .failed))
+            #expect(issue.kind == .failed)
         }
     }
 
-    @Test func persistedIssuesArePerSetAndOnlyTheirOwnerReceivesDialogs() async throws {
-        let name = "ModelDownloadHistory.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: name))
-        defer { defaults.removePersistentDomain(forName: name) }
+    @Test func issuesArePerSetAndOnlyTheirOwnerReceivesDialogs() async {
         func controller() -> ModelDownloadController {
-            ModelDownloadController(historyDefaults: defaults, postMeetingBytes: { _ in 0 },
+            ModelDownloadController(postMeetingBytes: { _ in 0 },
                                     downloader: { _, _, _ in throw URLError(.badURL) },
                                     isFluidAudioDiarizationInstalled: { _ in false },
                                     isStreamingDiarizationInstalled: { false }, streamingDiarizationSizeBytes: { 0 })
@@ -66,7 +63,7 @@ struct SpeakerModelPresentationTests {
         #expect(first.streamingDiarizationStatus == .failed)
         await first.activeDownloadTask?.value
         let restored = controller()
-        #expect(restored.status(for: .vad) == .failed && restored.streamingDiarizationStatus == .failed)
+        #expect(restored.issues.isEmpty)
         #expect(restored.error == nil)
     }
 

@@ -52,9 +52,8 @@ struct ModelDownloadReviewRegressionTests {
     }
 
     @Test func newLaunchCanRetryAndStartingWorkIsNotACancellation() async throws {
-        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         func launch() -> ModelDownloadController {
-            ModelDownloadController(historyDefaults: defaults, downloader: { _, _, _ in throw URLError(.badURL) })
+            ModelDownloadController(downloader: { _, _, _ in throw URLError(.badURL) })
         }
         let first = launch()
         first.download(.vad, recordingAs: .vad, policy: .wifiOnly) {}

@@ -41,8 +41,6 @@ extension ModelDownloadController {
             }
         }
         downloadingModel = set
-        // If the process exits before the operation commits, offer an explicit resume next launch.
-        issues[set] = ModelDownloadIssue(kind: .interrupted)
         downloadProgress = ModelDownloadStatus(fractionCompleted: 0, phase: .preparing)
         activeDownloadTask = Task {
             let background = BackgroundActivity()
@@ -73,8 +71,8 @@ extension ModelDownloadController {
                 onSuccess()
             } catch {
                 let failedVerification = error is SpeakerModelLoadFailure || (ModelSet.speakerSets.contains(set) && downloadProgress?.phase == .verifying)
-                let issue = ModelDownloadIssue.failure(
-                    Task.isCancelled ? CancellationError() : error, verifying: failedVerification,
+                let issue = Task.isCancelled ? ModelDownloadIssue(kind: .interrupted) : .failure(
+                    error, verifying: failedVerification,
                     attempts: automatic ? previous?.attempts ?? 0 : 0, now: Date()
                 )
                 issues[set] = issue

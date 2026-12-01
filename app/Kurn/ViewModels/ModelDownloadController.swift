@@ -44,13 +44,7 @@ final class ModelDownloadController {
     var error: AppError?
     var completedTransfers = 0
     var alertOwner: UUID?
-    var issues: [ModelSet: ModelDownloadIssue] {
-        didSet {
-            if let data = try? JSONEncoder().encode(issues) { historyDefaults?.set(data, forKey: Self.historyKey) }
-        }
-    }
-    private static let historyKey = "settings.modelDownloadIssues"
-    private let historyDefaults: UserDefaults?
+    var issues: [ModelSet: ModelDownloadIssue] = [:]
     let postMeetingBytes: (ModelStore.ModelGroup) -> Int64
     @ObservationIgnored private var loadFailureObservation: NotificationCenter.ObservationToken?
     var installedSpeakerSizes: [ModelSet: Int64] = [:]
@@ -123,7 +117,6 @@ final class ModelDownloadController {
     let deleteStreamingDiarizationFiles: () -> Void
     let networkPath: any NetworkPathSnapshotProviding
     init(
-        historyDefaults: UserDefaults? = nil,
         postMeetingBytes: @escaping (ModelStore.ModelGroup) -> Int64 = { ModelStore.sizeOnDisk($0) },
         runtimeFailureCenter: NotificationCenter? = nil,
         downloader: @escaping Downloader = { set, policy, onProgress in
@@ -139,14 +132,6 @@ final class ModelDownloadController {
         deleteStreamingDiarizationFiles: @escaping () -> Void = { ModelStore.delete(.streamingDiarization) },
         networkPath: any NetworkPathSnapshotProviding = NetworkPathObserver.shared
     ) {
-        #if DEBUG
-        self.historyDefaults = ProcessInfo.processInfo.environment["KURN_DEBUG_MODEL_STATUS"] == nil ? historyDefaults : nil
-        #else
-        self.historyDefaults = historyDefaults
-        #endif
-        self.issues = historyDefaults?.data(forKey: Self.historyKey).flatMap {
-            try? JSONDecoder().decode([ModelSet: ModelDownloadIssue].self, from: $0)
-        } ?? [:]
         self.postMeetingBytes = postMeetingBytes
         self.networkPath = networkPath
         self.downloader = downloader

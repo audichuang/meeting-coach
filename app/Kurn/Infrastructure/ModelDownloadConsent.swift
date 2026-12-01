@@ -14,7 +14,7 @@ import KurnCore
 import FluidAudio
 #endif
 
-enum ModelSet: Sendable, Hashable, Codable {
+enum ModelSet: Sendable, Hashable {
     case liveTranscriptionASR
     case onDeviceASR
     case diarization
