@@ -186,6 +186,27 @@ struct PlaybackReliabilityTests {
         player.stop()
     }
 
+    @Test func refusedSwapKeepsTheOldPlayerAndReportsFailure() async throws {
+        let name = "a.m4a"
+        let original = FakePlayer()
+        let refused = FakePlayer()
+        refused.playSucceeds = false
+        let player = AudioPlayerService(
+            isRecordingActive: { false }, setPlaybackCategory: {}, setSessionActive: { _, _ in },
+            makePlayer: { url, _ in url == AudioFileStore.enhancedURL(fileName: name) ? refused : original }
+        )
+        try await player.load(fileName: name)
+        #expect(player.play())
+
+        await #expect(throws: AppError.self) { try await player.reload(enhanced: true, ifLoaded: name) }
+
+        #expect(player.loadedFileName == name)
+        #expect(!player.isPlayingEnhanced)
+        #expect(player.isPlaying)
+        #expect(original.delegate != nil)
+        player.stop()
+    }
+
     // MARK: 3. Stale load after stop
 
     @Test func stopDuringLoadInstallsNothing() async throws {

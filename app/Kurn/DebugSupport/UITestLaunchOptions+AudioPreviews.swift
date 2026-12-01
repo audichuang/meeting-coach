@@ -32,6 +32,15 @@ extension UITestLaunchOptions {
                 duration: 60, transcriptionStatus: .failed
             ))
         }
+        if playbackRefusedMode == "swap", let recordings = try? context.fetch(FetchDescriptor<Recording>()),
+           (try? AudioFileStore.ensureEnhancedDirectory()) != nil {
+            for recording in recordings {
+                let destination = AudioFileStore.enhancedURL(fileName: recording.fileName)
+                if (try? FileManager.default.copyItem(at: recording.fileURL, to: destination)) != nil {
+                    recording.enhancedAudioVersion = PlaybackEnhancementRenderer.currentVersion
+                }
+            }
+        }
         if compactionPreviewRequested {
             let meeting = Meeting(title: "Audio compaction preview")
             context.insert(meeting)
@@ -49,12 +58,19 @@ extension UITestLaunchOptions {
     }
 
     @MainActor
+    private static var playbackRefusedMode: String? {
+        isScreenshotLaunch ? ProcessInfo.processInfo.environment["KURN_DEBUG_PLAY_REFUSED"] : nil
+    }
+
+    @MainActor
     static func playbackPreview() -> AudioPlayerService? {
-        guard isScreenshotLaunch, ProcessInfo.processInfo.environment["KURN_DEBUG_PLAY_REFUSED"] == "1" else { return nil }
+        guard let mode = playbackRefusedMode, ["1", "swap"].contains(mode) else { return nil }
         return AudioPlayerService(
             setPlaybackCategory: {},
             setSessionActive: { _, _ in },
-            makePlayer: { _, _ in RefusingPlaybackPlayer() }
+            makePlayer: { url, _ in
+                PreviewPlaybackPlayer(playSucceeds: mode == "swap" && url.deletingLastPathComponent().path != AudioFileStore.enhancedDirectoryPath.path)
+            }
         )
     }
 
@@ -71,12 +87,14 @@ extension UITestLaunchOptions {
     }
 }
 
-private final class RefusingPlaybackPlayer: AudioPlaybackPlayer {
+private final class PreviewPlaybackPlayer: AudioPlaybackPlayer {
+    let playSucceeds: Bool
+    init(playSucceeds: Bool) { self.playSucceeds = playSucceeds }
     weak var delegate: (any AVAudioPlayerDelegate)?
     var currentTime: TimeInterval = 0
     let duration: TimeInterval = 60
     var rate: Float = 1
-    func play() -> Bool { false }
+    func play() -> Bool { playSucceeds }
     func pause() {}
     func stop() {}
 }

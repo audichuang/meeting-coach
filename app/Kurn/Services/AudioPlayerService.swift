@@ -176,8 +176,18 @@ final class AudioPlayerService: NSObject {
             }
             let resumeAt = isSwap ? (self.player?.currentTime ?? 0) : (positionSession?.position ?? 0)
             let resume = isSwap && isPlaying
-            if let old = self.player { old.delegate = nil; old.stop() }
             player.currentTime = PlaybackTransport.clampedPosition(resumeAt, duration: player.duration)
+            // Do not discard the working player until its replacement can
+            // actually resume playback. A refused swap leaves it untouched.
+            if resume {
+                guard !isRecordingActive(), player.play() else {
+                    player.delegate = nil
+                    player.stop()
+                    throw AppError.audioError(NSLocalizedString("player.play_failed", comment: "Playback could not start"))
+                }
+                player.rate = playbackRate
+            }
+            if let old = self.player { old.delegate = nil; old.stop() }
             self.player = player
             self.duration = player.duration
             self.currentTime = player.currentTime
@@ -186,7 +196,8 @@ final class AudioPlayerService: NSObject {
             if let title { nowPlayingTitle = title }
             if let subtitle { nowPlayingSubtitle = subtitle }
             nowPlaying.activate(handlers: makeHandlers())
-            if resume { play() } else { publishNowPlaying() }
+            if resume { startTimer() }
+            publishNowPlaying()
         } catch where error is CancellationError || generation != loadGeneration {
             // Overtaken by stop() or a newer load (a stale failure counts too: it must not
             // be reported against the newer request). Hand the session back only if

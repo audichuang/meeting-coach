@@ -107,7 +107,7 @@ struct TranscriptionAudioFetchTests {
         await task.value
 
         #expect(harness.engines.transcriber.requests.isEmpty)
-        #expect(recording.transcriptionStatus == .failed)
+        #expect(recording.transcriptionStatus == .none)
         guard case .audioError(let message) = harness.coordinator.transcriptionError(for: recording) else {
             Issue.record("missing audio must be reported for this recording")
             return
@@ -122,9 +122,15 @@ struct TranscriptionAudioFetchTests {
         #expect(harness.coordinator.transcriptionError(for: recording) == nil)
     }
 
-    @Test func cancellingWhileFetchingMissingAudioDoesNotStartOrFailTranscription() async throws {
+    @Test(arguments: [false, true])
+    func cancellingPreflightDoesNotWaitForOrCancelTheSharedDownload(stop: Bool) async throws {
         let harness = Harness()
         let recording = try harness.recording()
+        recording.transcriptionStatus = .done
+        try harness.container.mainContext.save()
+        defer { AudioFileStore.delete(fileName: recording.fileName) }
+        try harness.seedRemoteAudio(recording)
+        let item = RecordingAudioFetch.item(for: recording)
         let (started, entered) = AsyncStream<Void>.makeStream()
         let (release, resume) = AsyncStream<Void>.makeStream()
         harness.remote.beforeDownload = {
@@ -134,30 +140,100 @@ struct TranscriptionAudioFetchTests {
 
         let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
         for await _ in started {}
-        harness.coordinator.cancelTranscription(recording)
-        resume.finish()
+        #expect(recording.transcriptionStatus == .done)
+        let otherConsumer = Task { try await harness.sync.fetchNow(item) }
+        if stop {
+            harness.coordinator.stopTranscription(recording)
+        } else {
+            harness.coordinator.cancelTranscription(recording)
+        }
+        // The mock remote is still blocked. Waiting here would deadlock if
+        // cancellation waited for the shared transfer to finish.
         await task.value
 
         #expect(harness.engines.transcriber.requests.isEmpty)
-        #expect(recording.transcriptionStatus == .pending)
+        #expect(recording.transcriptionStatus == .done)
         #expect(harness.coordinator.transcriptionError(for: recording) == nil)
         #expect(!harness.coordinator.isTranscribing(recording))
+        #expect(!FileManager.default.fileExists(atPath: recording.fileURL.path))
+        resume.finish()
+        #expect(try await otherConsumer.value)
+        #expect(harness.remote.calls == ["download"])
+        #expect(FileManager.default.fileExists(atPath: recording.fileURL.path))
     }
 
     @Test func blockedTransferReportsItsPolicyAndLeavesThePipelineIdle() async throws {
         let harness = Harness()
         let recording = try harness.recording()
+        recording.transcriptionStatus = .done
+        recording.transcriptionMode = .onDevice
+        try harness.container.mainContext.save()
         harness.sync.accountAvailable = false
 
         let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
         await task.value
         #expect(harness.remote.calls.isEmpty)
         #expect(harness.engines.transcriber.requests.isEmpty)
+        #expect(recording.transcriptionStatus == .done)
+        #expect(recording.transcriptionMode == .onDevice)
+        let persisted = try #require(ModelContext(harness.container).fetch(FetchDescriptor<Recording>()).first)
+        #expect(persisted.transcriptionStatus == .done)
+        #expect(persisted.transcriptionMode == .onDevice)
         guard case .audioError(let message) = harness.coordinator.transcriptionError(for: recording) else {
             Issue.record("the transfer's reason must be reported")
             return
         }
         #expect(message == NSLocalizedString("sync.file.account", comment: ""))
     }
+    @Test func thrownFetchErrorLeavesCompletedStatusIntact() async throws {
+        let harness = Harness()
+        let recording = try harness.recording()
+        recording.transcriptionStatus = .done
+        try harness.container.mainContext.save()
+        harness.remote.downloadErrors = [CocoaError(.fileReadNoPermission)]
+
+        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        await task.value
+
+        #expect(recording.transcriptionStatus == .done)
+        #expect(harness.coordinator.transcriptionError(for: recording) != nil)
+        #expect(harness.engines.transcriber.requests.isEmpty)
+    }
+
+    @Test func fetchErrorUsesTheFileIdentityCapturedBeforeSuspending() async throws {
+        let harness = Harness()
+        let recording = try harness.recording()
+        let originalName = recording.fileName
+        harness.remote.downloadErrors = [URLError(.timedOut)]
+        harness.remote.beforeDownload = { recording.fileName = "\(UUID()).wav" }
+
+        do {
+            try await RecordingAudioFetch.ensureLocal(recording, fileSync: harness.sync)
+            Issue.record("expected the deferred transfer error")
+        } catch let error as AppError {
+            guard case .audioError(let message) = error else {
+                Issue.record("expected the transfer state message")
+                return
+            }
+            #expect(harness.sync.states[originalName] == .waitingToRetry)
+            #expect(message == NSLocalizedString("sync.file.deferred", comment: ""))
+        }
+    }
+
+    @Test func pipelineUsesTheFileIdentityCapturedBeforeFetching() async throws {
+        let harness = Harness()
+        let recording = try harness.recording()
+        let originalName = recording.fileName
+        defer { AudioFileStore.delete(fileName: originalName) }
+        try harness.seedRemoteAudio(recording)
+        harness.remote.beforeDownload = { recording.fileName = "\(UUID()).wav" }
+
+        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        await task.value
+
+        #expect(recording.transcriptionStatus == .done)
+        #expect(harness.engines.transcriber.requests.first?.url == AudioFileStore.resolveURL(fileName: originalName))
+    }
+
 }
 }

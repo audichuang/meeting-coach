@@ -302,7 +302,6 @@ final class TranscriptionCoordinator {
         AppLog.transcription.atNotice.notice("VM: transcribe requested id=\(recordingID, privacy: .public) engine=\(effectiveConfig.transcription.rawValue, privacy: .public)")
         ReliabilityLog.record(ReliabilityEvent(operationID: runID, operation: "transcription", outcome: .started))
 
-        cancelPostTranscriptionWork(for: recording.meeting?.id)
         transcribingIDs.insert(recordingID)
         activeRecordings[recordingID] = recording
         if let meetingID = recording.meeting?.id {
@@ -316,13 +315,9 @@ final class TranscriptionCoordinator {
             phases[recordingID] = nil
             cancellingIDs.remove(recordingID)
         }
-        recording.transcriptionStatus = .inProgress
-        recording.transcriptionMode = effectiveConfig.transcription.storageMode
-        persist()
-
         // Capture primitives before suspending.
         let fileName = recording.fileName
-        diarizationWarnings[recordingID] = nil
+        var didStartTranscription = false
 
         // Progress persisted by an earlier interrupted run; the pipeline skips
         // already-transcribed chunks when it still matches. A checkpoint that
@@ -396,12 +391,21 @@ final class TranscriptionCoordinator {
             try Task.checkCancellation()
             try await prepareAudio(recording)
             try Task.checkCancellation()
+            guard let preparedRecording = existingRecording(id: recordingID) else { throw CancellationError() }
+            // Downloading is preflight, not a transcription run. A deferred
+            // download must not overwrite the previously synced transcript status.
+            cancelPostTranscriptionWork(for: preparedRecording.meeting?.id)
+            preparedRecording.transcriptionStatus = .inProgress
+            preparedRecording.transcriptionMode = effectiveConfig.transcription.storageMode
+            diarizationWarnings[recordingID] = nil
+            persist()
+            didStartTranscription = true
             // Only Apple Speech needs speech authorization; do not prompt until audio is available.
             if effectiveConfig.transcription == .appleSpeech, !(await ensureSpeechAuthorization()) {
                 throw AppError.permissionDenied(NSLocalizedString("error.speech_permission", comment: "Speech permission"))
             }
             let output = try await transcriptionService.transcribe(
-                fileURL: recording.fileURL,
+                fileURL: AudioFileStore.resolveURL(fileName: fileName),
                 fileName: fileName,
                 language: effectiveLanguage,
                 config: effectiveConfig,
@@ -436,21 +440,15 @@ final class TranscriptionCoordinator {
             if committed, isCoach, !output.segments.isEmpty, let meeting = liveRecording.meeting, !meeting.isDeleted {
                 onCoachTranscriptCommitted?(meeting, liveRecording)
             }
-        } catch is CancellationError {
+        } catch {
             await drainEvents()
-            ReliabilityLog.record(ReliabilityEvent(
-                operationID: runID, operation: "transcription", outcome: .cancelled,
-                elapsedSeconds: Date().timeIntervalSince(startedAt)
-            ))
-            finishCancelled(recording, id: recordingID)
-        } catch let appError as AppError {
-            await drainEvents()
-            if Self.isResumableCancellation(appError) {
+            let appError = error as? AppError ?? .transcriptionFailed(error.localizedDescription)
+            if error is CancellationError || Self.isResumableCancellation(appError) {
                 ReliabilityLog.record(ReliabilityEvent(
                     operationID: runID, operation: "transcription", outcome: .cancelled,
                     elapsedSeconds: Date().timeIntervalSince(startedAt)
                 ))
-                finishCancelled(recording, id: recordingID)
+                finishCancelled(id: recordingID, didStart: didStartTranscription)
             } else {
                 guard let liveRecording = existingRecording(id: recordingID) else {
                     stoppingIDs.remove(recordingID)
@@ -458,8 +456,10 @@ final class TranscriptionCoordinator {
                 }
                 // Failed — but the checkpoint is kept, so a manual retry
                 // resumes from the last completed chunk.
-                liveRecording.transcriptionStatus = .failed
-                persist()
+                if didStartTranscription {
+                    liveRecording.transcriptionStatus = .failed
+                    persist()
+                }
                 errorsByRecording[recordingID] = appError
                 let context = Self.logContext(for: appError)
                 // H9 PR 22, item 5: log the content-free `logCode`, never
@@ -475,21 +475,6 @@ final class TranscriptionCoordinator {
                     elapsedSeconds: Date().timeIntervalSince(startedAt), code: appError.logCode
                 ))
             }
-        } catch {
-            await drainEvents()
-            guard let liveRecording = existingRecording(id: recordingID) else {
-                stoppingIDs.remove(recordingID)
-                return
-            }
-            liveRecording.transcriptionStatus = .failed
-            persist()
-            let wrapped = AppError.transcriptionFailed(error.localizedDescription)
-            errorsByRecording[recordingID] = wrapped
-            AppLog.transcription.atError.error("VM: transcribe failed id=\(recordingID, privacy: .public) code=\(wrapped.logCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)")
-            ReliabilityLog.record(ReliabilityEvent(
-                operationID: runID, operation: "transcription", outcome: .failed,
-                elapsedSeconds: Date().timeIntervalSince(startedAt), code: wrapped.logCode
-            ))
         }
     }
 
@@ -565,7 +550,12 @@ final class TranscriptionCoordinator {
     /// kinds it was is recorded in `stoppingIDs` by `stopTranscription`, and both
     /// the `CancellationError` and the `AppError`-wrapped path land here — they
     /// must stay in agreement, which is why this is one function.
-    private func finishCancelled(_ recording: Recording, id recordingID: UUID) {
+    private func finishCancelled(id recordingID: UUID, didStart: Bool) {
+        // A cancelled preflight has no new transcript or checkpoint to settle.
+        guard didStart else {
+            stoppingIDs.remove(recordingID)
+            return
+        }
         guard let liveRecording = existingRecording(id: recordingID) else {
             stoppingIDs.remove(recordingID)
             AppLog.transcription.atNotice.notice("VM: transcribe cancelled for deleted recording id=\(recordingID, privacy: .public)")

@@ -10,19 +10,26 @@ enum RecordingAudioFetch {
     }
 
     static func ensureLocal(_ recording: Recording, fileSync: LibraryFileSync?) async throws {
-        guard let fileSync, !FileManager.default.fileExists(atPath: recording.fileURL.path) else { return }
-        let fetched: Bool
-        do {
-            fetched = try await fileSync.fetchNow(item(for: recording))
-        } catch {
-            try Task.checkCancellation()
-            throw error
-        }
-        // The transfer may be shared with background sync. Cancelling the
-        // transcription must not turn a late missing-file result into a failure.
+        let item = item(for: recording)
+        guard let fileSync,
+              !FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: item.fileName).path) else { return }
         try Task.checkCancellation()
-        guard fetched else {
-            throw unavailableError(state: fileSync.states[recording.fileName])
+
+        // AsyncStream ends the caller's wait on cancellation, while the
+        // unstructured producer and any other consumers keep the shared transfer.
+        let (results, continuation) = AsyncStream<Result<Bool, Error>>.makeStream()
+        Task {
+            do {
+                continuation.yield(.success(try await fileSync.fetchNow(item)))
+            } catch {
+                continuation.yield(.failure(error))
+            }
+            continuation.finish()
+        }
+        var iterator = results.makeAsyncIterator()
+        guard let result = await iterator.next(), !Task.isCancelled else { throw CancellationError() }
+        guard try result.get() else {
+            throw unavailableError(state: fileSync.states[item.fileName])
         }
     }
 
