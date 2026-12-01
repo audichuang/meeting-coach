@@ -68,6 +68,7 @@ final class SettingsFlowUITests: FlowUITestCase {
 
     func testDecliningNemotronDiarizationKeepsPyannoteDefaults() throws {
         openSettingsScreen("settings.link.transcription")
+        openAdvancedTranscriptionSettings()
 
         let picker = anyElement("settings.fluid_audio.diarization_model")
         XCTAssertTrue(scrollUntilExists(picker), "The default FluidAudio diarization model picker is missing")
@@ -104,6 +105,7 @@ final class SettingsFlowUITests: FlowUITestCase {
         let preview = app.switches["Live Transcription Preview"]
         XCTAssertTrue(scrollUntilExists(preview))
         XCTAssertEqual(preview.value as? String, "0", "Fresh install should leave live transcription preview off")
+        openAdvancedTranscriptionSettings()
 
         let picker = anyElement("settings.fluid_audio.live_model")
         XCTAssertTrue(scrollUntilExists(picker), "The live preview model picker is missing")
@@ -120,9 +122,18 @@ final class SettingsFlowUITests: FlowUITestCase {
 
         XCTAssertEqual(pickerValue(picker), before)
         XCTAssertTrue(picker.isEnabled)
+        for _ in 0..<6 where !preview.exists { app.swipeDown() }
         XCTAssertEqual(preview.value as? String, "0", "Cancelling model consent must not enable live preview")
         XCTAssertTrue(preview.isEnabled)
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait])
+    }
+
+    private func openAdvancedTranscriptionSettings() {
+        let advanced = anyElement("settings.transcription.advanced")
+        let preprocessing = anyElement("settings.transcription.preprocessing")
+        XCTAssertTrue(scrollUntilExists(advanced), "Advanced settings disclosure is missing")
+        scrollIntoSafeArea(advanced)
+        XCTAssertTrue(tap(advanced, until: preprocessing), "Advanced settings did not expand")
     }
 
     // MARK: - Speaker labels

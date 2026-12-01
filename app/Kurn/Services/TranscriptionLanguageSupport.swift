@@ -12,6 +12,20 @@ import Speech
 
 enum TranscriptionLanguageSupport {
 
+    /// Keep the existing engine choices for Auto and other languages. Mandarin
+    /// cannot use any current FluidAudio batch model; keep a stored selection
+    /// represented in the Picker even when it is no longer compatible.
+    static func primaryEngines(
+        for language: MeetingLanguage,
+        selectedEngine: TranscriptionEngine
+    ) -> [TranscriptionEngine] {
+        guard language == .chinese else { return TranscriptionEngine.allCases }
+        return TranscriptionEngine.allCases.filter { engine in
+            engine == selectedEngine || engine != .fluidAudioParakeet
+                || FluidAudioASRModel.allCases.contains { $0.supports(language) }
+        }
+    }
+
     static func isSupported(
         _ language: MeetingLanguage,
         by engine: TranscriptionEngine,

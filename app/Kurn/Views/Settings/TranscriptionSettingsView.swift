@@ -16,6 +16,13 @@ struct TranscriptionSettingsView: View {
     @State var downloadAlertOwner = UUID()
     @Environment(ModelDownloadController.self) private var downloads
     @State private var cloudConsent = CloudTranscriptionConsentController()
+    @State private var advancedExpanded = false
+
+    init() {
+        #if DEBUG
+        _advancedExpanded = State(initialValue: UITestLaunchOptions.transcriptionAdvancedExpanded)
+        #endif
+    }
 
     /// Re-derives after any key change, wherever this screen was opened from:
     /// the list reads through the observable `settings.credentials`.
@@ -50,9 +57,13 @@ struct TranscriptionSettingsView: View {
             }
             engineSection
             networkTransferSection
-            pipelineSection
             correctionSection
-            LiveTranscriptionSettingsSection(downloadAlertOwner: downloadAlertOwner, headerKey: "settings.transcription.other_methods")
+            LiveTranscriptionSettingsSection(
+                downloadAlertOwner: downloadAlertOwner,
+                headerKey: "settings.transcription.other_methods",
+                showsModelControls: false
+            )
+            advancedSection
         }
         .navigationTitle(NSLocalizedString("settings.transcription", comment: "Transcription"))
         .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings)
@@ -97,7 +108,10 @@ struct TranscriptionSettingsView: View {
                     }
                 )
             ) {
-                ForEach(TranscriptionEngine.allCases) { engine in
+                ForEach(TranscriptionLanguageSupport.primaryEngines(
+                    for: settings.defaultLanguage,
+                    selectedEngine: settings.transcriptionEngine
+                )) { engine in
                     Text(engine.displayName)
                         .tag(engine)
                         .disabled(engine == .whisperAPI && !hasAnyTranscriptionProvider)
@@ -172,10 +186,6 @@ struct TranscriptionSettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if settings.transcriptionEngine == .fluidAudioParakeet {
-                FluidAudioASRSettingsControls(downloadAlertOwner: downloadAlertOwner)
-            }
-
             Picker(
                 selection: Binding(
                     get: { settings.defaultLanguage },
@@ -194,6 +204,17 @@ struct TranscriptionSettingsView: View {
                     title: NSLocalizedString("settings.default_language", comment: "Default language"),
                     detail: NSLocalizedString("settings.language_support_footer", comment: "Explains the unsupported-language warning icon")
                 )
+            }
+
+            if settings.transcriptionEngine == .fluidAudioParakeet,
+               !settings.fluidAudioASRModel.supports(settings.defaultLanguage) {
+                LabeledContent(
+                    NSLocalizedString("settings.fluid_audio.asr_model", comment: ""),
+                    value: settings.fluidAudioASRModel.displayName
+                )
+                Text(NSLocalizedString("settings.fluid_audio.asr_language_unavailable", comment: ""))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
 
             if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .transcription {
@@ -235,134 +256,148 @@ struct TranscriptionSettingsView: View {
 
     // MARK: - Advanced stages
 
-    @ViewBuilder
-    private var pipelineSection: some View {
+    private var advancedSection: some View {
         Section {
-            // Audio cleanup/normalization.
-            Toggle(
-                isOn: Binding(
-                    get: { settings.preprocessingEngine == .standardDSP },
-                    set: { enabled in
-                        settings.preprocessingEngine = enabled ? .standardDSP : .none
-                    }
-                )
-            ) {
-                SettingsRowLabel(
-                    title: NSLocalizedString("pipeline.preprocessing", comment: "Audio cleanup"),
-                    detail: NSLocalizedString("pipeline.preprocessing_footer", comment: "Explains audio cleanup")
-                )
-            }
-
-            // Voice-activity detection.
-            Picker(
-                selection: Binding(
-                    get: { settings.vadEngine },
-                    set: {
-                        downloads.claimAlerts(for: downloadAlertOwner)
-                        downloads.selectVADEngine($0, settings: settings)
-                    }
-                )
-            ) {
-                ForEach(VADEngine.allCases) { Text($0.displayName).tag($0) }
-            } label: {
-                SettingsRowLabel(
-                    title: NSLocalizedString("pipeline.vad", comment: "Voice activity detection"),
-                    detail: NSLocalizedString("pipeline.vad_footer", comment: "Explains voice activity detection")
-                )
-            }
-            .disabled(downloads.isDownloading)
-
-            // Language detection.
-            Picker(
-                selection: Binding(
-                    get: { settings.languageDetectionEngine },
-                    set: {
-                        downloads.claimAlerts(for: downloadAlertOwner)
-                        downloads.selectLanguageDetectionEngine($0, settings: settings)
-                    }
-                )
-            ) {
-                ForEach(LanguageDetectionEngine.allCases) { Text($0.displayName).tag($0) }
-            } label: {
-                SettingsRowLabel(
-                    title: NSLocalizedString("pipeline.language_detection", comment: "Language detection"),
-                    detail: NSLocalizedString("pipeline.language_detection_footer", comment: "Explains language detection")
-                )
-            }
-            .disabled(downloads.isDownloading)
-
-            // Speaker diarization.
-            Picker(
-                selection: Binding(
-                    get: { settings.diarizationEngine },
-                    set: {
-                        downloads.claimAlerts(for: downloadAlertOwner)
-                        downloads.selectDiarizationEngine($0, settings: settings)
-                    }
-                )
-            ) {
-                ForEach(DiarizationEngine.allCases) { Text($0.displayName).tag($0) }
-            } label: {
-                SettingsRowLabel(
-                    title: NSLocalizedString("settings.diarization_engine", comment: "Diarization engine"),
-                    detail: NSLocalizedString("settings.diarization_engine_footer", comment: "Explains diarization engine choice")
-                )
-            }
-            .disabled(downloads.isDownloading)
-
-            if settings.diarizationEngine == .fluidAudio {
-                FluidAudioDiarizationSettingsControls(downloadAlertOwner: downloadAlertOwner)
-            }
-
-            // Dedicated diarization cleanup. This controls only the diarization
-            // input; the ASR cleanup toggle above controls only the
-            // transcription path.
-            Toggle(
-                NSLocalizedString("settings.diarization_preprocessing", comment: "Diarization audio cleanup"),
-                isOn: Binding(
-                    get: { settings.diarizationPreprocessingEnabled },
-                    set: { settings.diarizationPreprocessingEnabled = $0 }
-                )
-            )
-            .disabled(downloads.isDownloading)
-
-            // Pinned speaker count for the neural (FluidAudio) engine. On
-            // far-field/single-mic audio its clustering step collapses everyone
-            // into one speaker; pinning the count re-clusters the raw speaker
-            // embeddings into exactly that many. Left at Auto, the engine
-            // decides and the app re-clusters on its own if it collapsed.
-            // Hidden for the heuristic engine, which auto-detects.
-            if settings.diarizationEngine == .fluidAudio && settings.fluidAudioDiarizationModel.supportsPinnedSpeakerCount {
-                Stepper(
-                    value: Binding(
-                        get: { settings.fluidAudioSpeakerCount },
-                        set: { settings.fluidAudioSpeakerCount = $0 }
-                    ),
-                    in: 0...10
-                ) {
-                    HStack {
-                        Text(NSLocalizedString("settings.diarization_speaker_count", comment: "Number of speakers"))
-                        Spacer()
-                        Text(
-                            settings.fluidAudioSpeakerCount == 0
-                                ? NSLocalizedString("settings.diarization_speaker_count_auto", comment: "Auto")
-                                : "\(settings.fluidAudioSpeakerCount)"
-                        )
-                        .foregroundStyle(.secondary)
-                    }
+            DisclosureGroup(isExpanded: $advancedExpanded) {
+                if settings.defaultLanguage == .chinese || settings.transcriptionEngine == .fluidAudioParakeet {
+                    FluidAudioASRSettingsControls(downloadAlertOwner: downloadAlertOwner)
                 }
-                .disabled(downloads.isDownloading)
-                Text(NSLocalizedString("settings.diarization_speaker_count_footer", comment: "Speaker count help"))
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                pipelineControls
+                FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner)
+            } label: {
+                Text(NSLocalizedString("settings.group.advanced", comment: "Advanced settings"))
+                    .accessibilityIdentifier("settings.transcription.advanced")
             }
 
+            // Keep progress and cancellation reachable even with the controls collapsed.
             if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .diarization {
                 ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
             }
-        } header: {
-            Text(NSLocalizedString("settings.pipeline_advanced", comment: "Advanced pipeline"))
         }
+    }
+
+    @ViewBuilder
+    private var pipelineControls: some View {
+        // Audio cleanup/normalization.
+        Toggle(
+            isOn: Binding(
+                get: { settings.preprocessingEngine == .standardDSP },
+                set: { enabled in
+                    settings.preprocessingEngine = enabled ? .standardDSP : .none
+                }
+            )
+        ) {
+            SettingsRowLabel(
+                title: NSLocalizedString("pipeline.preprocessing", comment: "Audio cleanup"),
+                detail: NSLocalizedString("pipeline.preprocessing_footer", comment: "Explains audio cleanup")
+            )
+        }
+        .accessibilityIdentifier("settings.transcription.preprocessing")
+
+        // Voice-activity detection.
+        Picker(
+            selection: Binding(
+                get: { settings.vadEngine },
+                set: {
+                    downloads.claimAlerts(for: downloadAlertOwner)
+                    downloads.selectVADEngine($0, settings: settings)
+                }
+            )
+        ) {
+            ForEach(VADEngine.allCases) { Text($0.displayName).tag($0) }
+        } label: {
+            SettingsRowLabel(
+                title: NSLocalizedString("pipeline.vad", comment: "Voice activity detection"),
+                detail: NSLocalizedString("pipeline.vad_footer", comment: "Explains voice activity detection")
+            )
+        }
+        .disabled(downloads.isDownloading)
+
+        // Language detection.
+        Picker(
+            selection: Binding(
+                get: { settings.languageDetectionEngine },
+                set: {
+                    downloads.claimAlerts(for: downloadAlertOwner)
+                    downloads.selectLanguageDetectionEngine($0, settings: settings)
+                }
+            )
+        ) {
+            ForEach(LanguageDetectionEngine.allCases) { Text($0.displayName).tag($0) }
+        } label: {
+            SettingsRowLabel(
+                title: NSLocalizedString("pipeline.language_detection", comment: "Language detection"),
+                detail: NSLocalizedString("pipeline.language_detection_footer", comment: "Explains language detection")
+            )
+        }
+        .disabled(downloads.isDownloading)
+
+        // Speaker diarization.
+        Picker(
+            selection: Binding(
+                get: { settings.diarizationEngine },
+                set: {
+                    downloads.claimAlerts(for: downloadAlertOwner)
+                    downloads.selectDiarizationEngine($0, settings: settings)
+                }
+            )
+        ) {
+            ForEach(DiarizationEngine.allCases) { Text($0.displayName).tag($0) }
+        } label: {
+            SettingsRowLabel(
+                title: NSLocalizedString("settings.diarization_engine", comment: "Diarization engine"),
+                detail: NSLocalizedString("settings.diarization_engine_footer", comment: "Explains diarization engine choice")
+            )
+        }
+        .disabled(downloads.isDownloading)
+
+        if settings.diarizationEngine == .fluidAudio {
+            FluidAudioDiarizationSettingsControls(downloadAlertOwner: downloadAlertOwner)
+        }
+
+        // Dedicated diarization cleanup. This controls only the diarization
+        // input; the ASR cleanup toggle above controls only the
+        // transcription path.
+        Toggle(
+            NSLocalizedString("settings.diarization_preprocessing", comment: "Diarization audio cleanup"),
+            isOn: Binding(
+                get: { settings.diarizationPreprocessingEnabled },
+                set: { settings.diarizationPreprocessingEnabled = $0 }
+            )
+        )
+        .disabled(downloads.isDownloading)
+
+        // Pinned speaker count for the neural (FluidAudio) engine. On
+        // far-field/single-mic audio its clustering step collapses everyone
+        // into one speaker; pinning the count re-clusters the raw speaker
+        // embeddings into exactly that many. Left at Auto, the engine
+        // decides and the app re-clusters on its own if it collapsed.
+        // Hidden for the heuristic engine, which auto-detects.
+        if settings.diarizationEngine == .fluidAudio && settings.fluidAudioDiarizationModel.supportsPinnedSpeakerCount {
+            Stepper(
+                value: Binding(
+                    get: { settings.fluidAudioSpeakerCount },
+                    set: { settings.fluidAudioSpeakerCount = $0 }
+                ),
+                in: 0...10
+            ) {
+                HStack {
+                    Text(NSLocalizedString("settings.diarization_speaker_count", comment: "Number of speakers"))
+                    Spacer()
+                    Text(
+                        settings.fluidAudioSpeakerCount == 0
+                            ? NSLocalizedString("settings.diarization_speaker_count_auto", comment: "Auto")
+                            : "\(settings.fluidAudioSpeakerCount)"
+                    )
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(downloads.isDownloading)
+            Text(NSLocalizedString("settings.diarization_speaker_count_footer", comment: "Speaker count help"))
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+        }
+
     }
 
     // MARK: - AI correction
