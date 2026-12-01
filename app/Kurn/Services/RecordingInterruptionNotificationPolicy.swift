@@ -82,8 +82,7 @@ final class RecordingNotificationCoordinator {
 
     /// Recording resumed, stopped or was cancelled; removing a notification that isn't there is harmless.
     @discardableResult
-    func interruptionEnded() -> Task<Void, Never>? {
-        guard isInterrupted else { return nil }
+    func interruptionEnded() -> Task<Void, Never> {
         isInterrupted = false
         return Task { @MainActor [delivery] in
             await delivery.remove(identifier: Self.notificationIdentifier)

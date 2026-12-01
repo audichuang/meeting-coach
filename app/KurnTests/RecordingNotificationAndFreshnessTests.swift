@@ -170,12 +170,12 @@ struct RecordingNotificationAndFreshnessTests {
         }
     }
 
-    @Test func resumeRemovesTheNotificationAndAnUninterruptedTransitionRemovesNothing() async {
+    @Test func resumeRemovesTheNotification() async {
         let spy = SpyNotificationDelivery(status: .authorized)
         let coordinator = RecordingNotificationCoordinator(delivery: spy)
-        #expect(coordinator.interruptionEnded() == nil)
         await interrupt(coordinator) {}
-        await coordinator.interruptionEnded()?.value
+        await coordinator.interruptionEnded().value
+        #expect(spy.snapshotPosted.count == 1)
         #expect(spy.snapshotRemoved == [RecordingNotificationCoordinator.notificationIdentifier])
     }
 
@@ -192,7 +192,7 @@ struct RecordingNotificationAndFreshnessTests {
         let second = coordinator.interruptionBegan(isEnabledInSettings: true, isInBackground: true) { alerts += 1 }
         spy.releaseStatusCheck()
         await first.value
-        await resumed?.value
+        await resumed.value
         await second.value
         #expect(alerts == 2)
     }
@@ -203,12 +203,12 @@ struct RecordingNotificationAndFreshnessTests {
         var alerts = 0
         await interrupt(coordinator) { alerts += 1 }
         spy.setStatus(.authorized)
-        await coordinator.interruptionEnded()?.value
+        await coordinator.interruptionEnded().value
         await interrupt(coordinator) { alerts += 1 }
         #expect(alerts == 1 && spy.snapshotPosted.count == 1)
 
         spy.setStatus(.denied)
-        await coordinator.interruptionEnded()?.value
+        await coordinator.interruptionEnded().value
         await interrupt(coordinator) { alerts += 1 }
         #expect(alerts == 2 && spy.snapshotPosted.count == 1)
     }
@@ -223,7 +223,7 @@ struct RecordingNotificationAndFreshnessTests {
         let resumed = coordinator.interruptionEnded()
         spy.releaseStatusCheck()
         await began.value
-        await resumed?.value
+        await resumed.value
         #expect(spy.snapshotPosted.isEmpty && alerts == 0)
     }
 
@@ -274,12 +274,58 @@ struct RecordingNotificationAndFreshnessTests {
         #expect(viewModel.pauseReason == .audioInterruption)
         #expect(viewModel.hasInvoluntaryPause)
 
+        let removalsBeforeResume = spy.snapshotRemoved.count
         viewModel.togglePause()
-        for _ in 0..<100 where spy.snapshotRemoved.isEmpty {
+        for _ in 0..<100 where spy.snapshotRemoved.count == removalsBeforeResume {
             await Task.yield()
         }
-        #expect(spy.snapshotRemoved == [RecordingNotificationCoordinator.notificationIdentifier])
+        #expect(spy.snapshotRemoved.count == removalsBeforeResume + 1)
+        #expect(spy.snapshotRemoved.last == RecordingNotificationCoordinator.notificationIdentifier)
         #expect(!viewModel.hasInvoluntaryPause)
+    }
+
+    @Test func viewModelNotifiesWhenResumingAUserPauseFails() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Synthetic")
+        context.insert(meeting)
+        try context.save()
+
+        let spy = SpyNotificationDelivery(status: .authorized)
+        let coordinator = RecordingNotificationCoordinator(delivery: spy)
+        let engine = FakeAudioCaptureEngine()
+        let recorder = AudioRecorderService(
+            engine: engine,
+            sink: FakeAudioSinkWriting(),
+            stallInterval: 3_600,
+            microphonePermission: { true }
+        )
+        let viewModel = RecorderViewModel(
+            meeting: meeting,
+            modelContext: context,
+            defaultMode: .onDevice,
+            options: RecorderOptions(alwaysUseBuiltInMic: true, notifyOnRecordingInterruption: true),
+            recorder: recorder,
+            fileFinalizer: StubRecordingFileFinalizer(result: FinalizedRecordingFile(duration: 4, fileSize: 2_048)),
+            lifecycleSaver: ScriptedRecordingLifecycleSaver(),
+            notificationCoordinator: coordinator,
+            isInBackground: { true }
+        )
+        defer { viewModel.cancel() }
+
+        await viewModel.startRecording()
+        viewModel.togglePause()
+        #expect(viewModel.state == .paused)
+        #expect(spy.snapshotPosted.isEmpty, "the user's own pause stays quiet")
+
+        engine.stopBehindTheRecordersBack()
+        engine.failNextStarts(1)
+        viewModel.togglePause()
+        for _ in 0..<100 where spy.snapshotPosted.isEmpty {
+            await Task.yield()
+        }
+        #expect(viewModel.lastResumeOutcome == .failed)
+        #expect(spy.snapshotPosted.count == 1)
     }
 
     // MARK: - Live Activity freshness renewal & intent routing
