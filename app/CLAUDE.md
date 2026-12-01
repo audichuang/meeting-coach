@@ -2653,7 +2653,11 @@ enforced by lint and by a CI audit test, not just convention:
   `ui-accessibility-tests` job (promoted after 5/5 green attempts in
   `reliability-hardening.yml`'s `ui-flake-rate` lane); a suite that starts
   flaking is demoted with a `-skip-testing` line in `swift.yml` and
-  re-measured there before coming back.
+  re-measured there before coming back. A `DisclosureGroup` puts its
+  identifier on both its button and its label, so a lookup reports
+  "Multiple matching elements": query `app.buttons[id]`. Don't swap the
+  native disclosure for a hand-built button to fix that — VoiceOver loses the
+  expanded/collapsed state.
 - **Speaker identity, not color, carries meaning** everywhere it matters: the
   Live Activity says "Recording"/"Paused" in words — under "Kurn" on the Lock
   Screen, beside the dot in the expanded Dynamic Island — rather than with a
@@ -2735,7 +2739,10 @@ enforced by lint and by a CI audit test, not just convention:
   recordings directory belong inside `RecordingsDirectorySuite`: its serialized
   parent prevents recovery sweeps or directory-wide deletion from moving another
   test's file while its writer is open. `tempFileTestLock` alone does not serialize
-  against those recording-directory operations.
+  against those recording-directory operations. A type that reads a process-wide
+  singleton (e.g. `RecordingCommandRouter.shared`) takes it as an init closure
+  whose default is the singleton, and tests pass their own: the full parallel
+  run shares that state across suites, so a test that passes alone fails in CI.
 - **Git & PRs:** write all commit messages and pull request titles/descriptions in
   English, regardless of the language used in chat. (User-facing app strings are
   still localized per the localization convention above — this rule is only about
