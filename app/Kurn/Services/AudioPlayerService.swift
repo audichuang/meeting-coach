@@ -59,6 +59,8 @@ final class AudioPlayerService: NSObject {
     private let isRecordingActive: @MainActor () -> Bool
     /// Seam over the audio session (category and `setActive`) so tests can observe and stall it.
     private let setSessionActive: @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void
+    /// Seam over `setCategory`; runs synchronously on the main actor before the first `await` in `load`.
+    private let setPlaybackCategory: @MainActor () throws -> Void
     /// Seam over building and priming the player for a file at a rate.
     private let makePlayer: @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer
     private var nowPlayingTitle: String?
@@ -75,11 +77,13 @@ final class AudioPlayerService: NSObject {
 
     init(
         isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession },
-        setSessionActive: @escaping @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void = { active, options in
+        setPlaybackCategory: @escaping @MainActor () throws -> Void = {
             // `.spokenAudio` is what tells the system this is speech rather than
             // music: it ducks other audio correctly, and CarPlay and AirPods
             // apply their speech-tuned behaviour to it.
-            if active { try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio) }
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        },
+        setSessionActive: @escaping @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void = { active, options in
             try await AudioSessionActivation.setActive(active, options: options)
         },
         makePlayer: @escaping @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer = {
@@ -87,6 +91,7 @@ final class AudioPlayerService: NSObject {
         }
     ) {
         self.isRecordingActive = isRecordingActive
+        self.setPlaybackCategory = setPlaybackCategory
         self.setSessionActive = setSessionActive
         self.makePlayer = makePlayer
         super.init()
@@ -139,6 +144,7 @@ final class AudioPlayerService: NSObject {
             ? AudioFileStore.enhancedURL(fileName: fileName)
             : AudioFileStore.resolveURL(fileName: fileName)
         do {
+            try setPlaybackCategory()
             try await setSessionActive(true, [])
             sessionActivatedByPlayer = true
             try checkCurrent(generation)

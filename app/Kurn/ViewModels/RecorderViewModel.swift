@@ -627,13 +627,13 @@ final class RecorderViewModel {
     func handleSceneDidEnterBackground() {
         paperNotes.flushForBackground()
         // Re-run the decision: a pause that began in the foreground may now need the Live Activity alert.
-        if hasInvoluntaryPause { interruptionBegan() }
+        if hasInvoluntaryPause { interruptionBegan(isInBackground: true) }
     }
 
-    private func interruptionBegan() {
+    private func interruptionBegan(isInBackground: Bool? = nil) {
         notificationCoordinator.interruptionBegan(
             isEnabledInSettings: notifyOnRecordingInterruption,
-            isInBackground: isInBackground()
+            isInBackground: isInBackground ?? self.isInBackground()
         ) { [weak self] in
             guard let self else { return }
             if let override = self.alertLiveActivityOverride { override() } else { self.lockScreenController.alertInterruption() }

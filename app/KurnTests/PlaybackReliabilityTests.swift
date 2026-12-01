@@ -73,11 +73,13 @@ struct PlaybackReliabilityTests {
     /// A player whose session and file loading are fakes; `missing` is a URL that fails to open.
     private func makePlayer(
         probe: SessionProbe = SessionProbe(),
+        setPlaybackCategory: @escaping @MainActor () throws -> Void = {},
         isRecordingActive: @escaping @MainActor () -> Bool = { false },
         missing: URL? = nil
     ) -> AudioPlayerService {
         AudioPlayerService(
             isRecordingActive: isRecordingActive,
+            setPlaybackCategory: setPlaybackCategory,
             setSessionActive: { active, _ in try await probe.call(active) },
             makePlayer: { url, _ in
                 if url == missing { throw MissingFile() }
@@ -181,6 +183,21 @@ struct PlaybackReliabilityTests {
         #expect(player.loadedFileName == nil)
         #expect(!player.isPlaying)
         #expect(player.duration == 0)
+    }
+
+    @Test func playbackCategoryIsSetBeforeTheFirstAwait() async throws {
+        let probe = SessionProbe(holdingNextActivation: true)
+        var categoryCalls = 0
+        let player = makePlayer(probe: probe, setPlaybackCategory: { categoryCalls += 1 })
+
+        let load = Task { @MainActor in try await player.load(fileName: "a.m4a") }
+        await Task.yield()
+        // Synchronously on the main actor, before activation is even reached.
+        #expect(categoryCalls == 1)
+        await probe.waitUntilHolding()
+        await probe.release()
+        try await load.value
+        player.stop()
     }
 
     @Test func newerLoadSupersedesAnOlderOne() async throws {

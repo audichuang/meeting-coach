@@ -52,6 +52,9 @@ struct RecordingNotificationAndFreshnessTests {
         private var requestCount = 0
         private var posted: [Posted] = []
         private var removed: [String] = []
+        private var active: Set<String> = []
+        private var holdNextPost = false
+        private var postGate: CheckedContinuation<Void, Never>?
 
         init(status: RecordingNotificationAuthorization = .authorized, grantOnRequest: Bool = true) {
             self.status = status
@@ -110,13 +113,30 @@ struct RecordingNotificationAndFreshnessTests {
             }
         }
 
+        func holdNextPostCall() { lock.withLock { holdNextPost = true } }
+        var isPostHeld: Bool { lock.withLock { postGate != nil } }
+        func releasePost() {
+            let gate = lock.withLock { defer { postGate = nil }; return postGate }
+            gate?.resume()
+        }
+
         func post(identifier: String, body: String) async {
-            lock.withLock { posted.append(Posted(identifier: identifier, body: body)) }
+            let hold = lock.withLock { defer { holdNextPost = false }; return holdNextPost }
+            if hold { await withCheckedContinuation { continuation in lock.withLock { postGate = continuation } } }
+            lock.withLock {
+                posted.append(Posted(identifier: identifier, body: body))
+                active.insert(identifier)
+            }
         }
 
         func remove(identifier: String) async {
-            lock.withLock { removed.append(identifier) }
+            lock.withLock {
+                removed.append(identifier)
+                active.remove(identifier)
+            }
         }
+
+        var snapshotActive: Set<String> { lock.withLock { active } }
 
         var snapshotPosted: [Posted] { lock.withLock { posted } }
         var snapshotRemoved: [String] { lock.withLock { removed } }
@@ -145,14 +165,14 @@ struct RecordingNotificationAndFreshnessTests {
         }
     }
 
-    @Test func authorizedPostsOnlyTheLocalNotificationWithoutTheMeetingTitle() async {
+    @Test func authorizedPostsOnlyTheLocalNotificationInBackgroundWithoutTheMeetingTitle() async {
         for inBackground in [true, false] {
             let spy = SpyNotificationDelivery(status: .authorized)
             let coordinator = RecordingNotificationCoordinator(delivery: spy)
             var alerts = 0
             await interrupt(coordinator, inBackground: inBackground) { alerts += 1 }
             #expect(alerts == 0)
-            #expect(spy.snapshotPosted.map(\.identifier) == [RecordingNotificationCoordinator.notificationIdentifier])
+            #expect(spy.snapshotPosted.map(\.identifier) == (inBackground ? [RecordingNotificationCoordinator.notificationIdentifier] : []))
             #expect(spy.snapshotPosted.allSatisfy { !$0.body.isEmpty })
         }
     }
@@ -177,6 +197,22 @@ struct RecordingNotificationAndFreshnessTests {
         await coordinator.interruptionEnded().value
         #expect(spy.snapshotPosted.count == 1)
         #expect(spy.snapshotRemoved == [RecordingNotificationCoordinator.notificationIdentifier])
+    }
+
+    @Test func removeIssuedAfterAHeldPostStillLeavesNoNotification() async {
+        let spy = SpyNotificationDelivery(status: .authorized)
+        spy.holdNextPostCall()
+        let coordinator = RecordingNotificationCoordinator(delivery: spy)
+        let began = coordinator.interruptionBegan(isEnabledInSettings: true, isInBackground: true) {}
+        for _ in 0..<100 where !spy.isPostHeld { await Task.yield() }
+        #expect(spy.isPostHeld)
+        let ended = coordinator.interruptionEnded()
+        for _ in 0..<20 { await Task.yield() }
+        spy.releasePost()
+        await began.value
+        await ended.value
+        #expect(spy.snapshotPosted.count == 1)
+        #expect(spy.snapshotActive.isEmpty)
     }
 
     @Test func twoRapidInterruptionsAlertTwiceEvenWhenTheFirstCheckIsStillPending() async {
@@ -318,14 +354,14 @@ struct RecordingNotificationAndFreshnessTests {
 
             recorder.handleCaptureEvent(.interruptionBegan)
             for _ in 0..<100 { await Task.yield() }
-            // Foreground: authorized posts the notification, otherwise nothing alerts.
-            #expect(spy.snapshotPosted.count == (authorized ? 1 : 0) && alerts == 0, "authorized=\(authorized)")
+            // Foreground: the in-app banner covers it, nothing alerts.
+            #expect(spy.snapshotPosted.isEmpty && alerts == 0, "authorized=\(authorized)")
 
             inBackground = true
             viewModel.handleSceneDidEnterBackground()
             for _ in 0..<100 { await Task.yield() }
-            // Authorized: posted again under the same identifier (replaces it). Denied: Live Activity alert path ran.
-            #expect(spy.snapshotPosted.count == (authorized ? 2 : 0) && alerts == (authorized ? 0 : 1), "authorized=\(authorized)")
+            // Authorized: notification posted now. Denied: Live Activity alert path ran.
+            #expect(spy.snapshotPosted.count == (authorized ? 1 : 0) && alerts == (authorized ? 0 : 1), "authorized=\(authorized)")
             #expect(Set(spy.snapshotPosted.map(\.identifier)).count <= 1)
         }
     }

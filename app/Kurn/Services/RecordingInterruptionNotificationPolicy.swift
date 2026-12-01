@@ -34,6 +34,8 @@ final class RecordingNotificationCoordinator {
     /// Between an interruption beginning and recording resuming or stopping; re-read after the
     /// authorization await so an alert for an interruption that already ended is dropped.
     private var isInterrupted = false
+    /// Tail of the delivery chain: posts and removes for the fixed identifier must complete in event order.
+    private var deliveryTail: Task<Void, Never>?
 
     init(delivery: any RecordingNotificationDelivering = UserNotificationRecordingDelivery()) {
         self.delivery = delivery
@@ -52,9 +54,20 @@ final class RecordingNotificationCoordinator {
         }
     }
 
-    /// Called once per transition into an involuntary pause (or a failed resume). Exactly one
-    /// channel alerts: the local notification when authorized (posting again replaces it under
-    /// the fixed identifier), otherwise the Live Activity banner, and that only in the background.
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = deliveryTail
+        let task = Task { @MainActor in
+            await previous?.value
+            await work()
+        }
+        deliveryTail = task
+        return task
+    }
+
+    /// Called once per transition into an involuntary pause (or a failed resume). Alerts only in the
+    /// background (the foreground has the in-app pause banner, and foreground posts are silent and
+    /// linger): the local notification when authorized (posting again replaces it under the fixed
+    /// identifier), otherwise the Live Activity banner.
     @discardableResult
     func interruptionBegan(
         isEnabledInSettings: Bool,
@@ -62,8 +75,8 @@ final class RecordingNotificationCoordinator {
         alertLiveActivity: @escaping @MainActor () -> Void
     ) -> Task<Void, Never> {
         isInterrupted = true
-        return Task { @MainActor [weak self] in
-            guard let self, isEnabledInSettings else { return }
+        return enqueue { @MainActor [weak self] in
+            guard let self, isEnabledInSettings, isInBackground else { return }
             let authorization = await self.delivery.authorizationStatus()
             guard self.isInterrupted else { return }
             if authorization == .authorized {
@@ -74,7 +87,7 @@ final class RecordingNotificationCoordinator {
                         comment: "Local notification when recording pauses involuntarily in the background"
                     )
                 )
-            } else if isInBackground {
+            } else {
                 alertLiveActivity()
             }
         }
@@ -84,7 +97,7 @@ final class RecordingNotificationCoordinator {
     @discardableResult
     func interruptionEnded() -> Task<Void, Never> {
         isInterrupted = false
-        return Task { @MainActor [delivery] in
+        return enqueue { @MainActor [delivery] in
             await delivery.remove(identifier: Self.notificationIdentifier)
         }
     }
