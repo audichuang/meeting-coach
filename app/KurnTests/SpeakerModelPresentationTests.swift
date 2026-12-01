@@ -18,6 +18,14 @@ struct SpeakerModelPresentationTests {
         }
     }
 
+    @Test func nonSpeakerFailureDirectsUsersToTheEnginePickerWithoutOfferingGenericRetry() {
+        let controller = ModelDownloadController()
+        for set in [ModelSet.vad, .sherpaOnnxDiarization, .onDeviceASR, .liveTranscriptionASR, .whisperCppASR(.base)] {
+            controller.issues[set] = .init(kind: .failed)
+            #expect(controller.statusLine(for: set) == [set.downloadName, SpeakerModelStatus.failed.label].joined(separator: " · "))
+        }
+    }
+
     @Test func retryBudgetAndPermanentErrors() {
         let now = Date()
         for (attempt, delay) in ([5, 30, 120, nil] as [TimeInterval?]).enumerated() {

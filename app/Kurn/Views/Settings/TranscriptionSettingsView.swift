@@ -46,11 +46,7 @@ struct TranscriptionSettingsView: View {
             ForEach(downloads.issues.keys.filter {
                 !ModelSet.speakerSets.contains($0) && $0 != downloads.downloadingModel
             }.sorted { $0.downloadName < $1.downloadName }, id: \.self) { set in
-                Button(downloads.statusLine(for: set)) {
-                    downloads.claimAlerts(for: downloadAlertOwner)
-                    downloads.download(set, recordingAs: set.group, policy: settings.largeTransferPolicy) {}
-                }
-                .disabled(downloads.isDownloading)
+                Text(downloads.statusLine(for: set))
             }
             engineSection
             networkTransferSection

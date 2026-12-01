@@ -59,7 +59,7 @@ extension ModelDownloadController {
 
     func statusLine(for set: ModelSet) -> String {
         let status = status(for: set)
-        let parts = [set.downloadName, status.label] + (status.canDownload ? [status.actionLabel] : [])
+        let parts = [set.downloadName, status.label] + (ModelSet.speakerSets.contains(set) && status.canDownload ? [status.actionLabel] : [])
         return parts.joined(separator: " · ")
     }
 
