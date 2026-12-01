@@ -57,6 +57,7 @@ final class MeetingCoachSession {
     private(set) var segments: [LiveTranscriptSegment] = []
     private(set) var gaps: [LiveTranscriptGap] = []
     var selfSpeakerLabel: String?
+    var speakerDownloadAlertOwner: UUID { meeting.id }
     private(set) var isSpeakerModelInstalled: Bool
     private(set) var connection: LiveConnectionState = .connecting
     private(set) var cost = CoachCostMeter()

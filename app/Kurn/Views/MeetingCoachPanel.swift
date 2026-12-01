@@ -29,7 +29,6 @@ struct MeetingCoachPanel: View {
     /// layouts never drops or duplicates the budget alert or wrap-up sheet.
     var embedsModals: Bool = true
 
-    @State private var downloadAlertOwner = UUID()
     @Environment(AppSettings.self) private var settings: AppSettings?
 
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
@@ -107,7 +106,7 @@ struct MeetingCoachSpeakerHint: View {
     let coach: MeetingCoachSession
     var textColor: Color = Theme.textSecondary
 
-    @State var downloadAlertOwner = UUID()
+    var downloadAlertOwner: UUID { coach.speakerDownloadAlertOwner }
     @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
 
