@@ -44,7 +44,7 @@ extension ModelDownloadController {
         if settings.fluidAudioDiarizationModel == .nemotron3 {
             settings.fluidAudioDiarizationModel = .pyannote
             if settings.diarizationEngine == .fluidAudio &&
-                !(settings.fluidAudioDiarizationModelsConsented && isFluidAudioDiarizationInstalled(.pyannote)) {
+                !(settings.fluidAudioDiarizationModelsConsented && status(for: .diarization) == .installed) {
                 settings.diarizationEngine = .heuristic
             }
         }

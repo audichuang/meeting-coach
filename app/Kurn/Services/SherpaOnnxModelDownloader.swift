@@ -106,7 +106,6 @@ enum SherpaOnnxModelDownloader {
     ) async throws {
         if isInstalled {
             AppLog.transcription.atDebug.debug("sherpaOnnxDownload: already installed")
-            onProgress(ModelDownloadStatus(fractionCompleted: 1, phase: .compiling))
             return
         }
 
@@ -119,7 +118,7 @@ enum SherpaOnnxModelDownloader {
             logLabel: "sherpaOnnxDownload",
             pinnedSHA256: segmentationSHA256
         ) { fraction in
-            onProgress(ModelDownloadStatus(fractionCompleted: fraction * 0.5, phase: .downloading))
+            onProgress(ModelDownloadStatus(fractionCompleted: fraction.map { $0 * 0.5 }, phase: .downloading))
         }
         try await downloader.fetch(
             url: embeddingDownloadURL,
@@ -129,9 +128,9 @@ enum SherpaOnnxModelDownloader {
             logLabel: "sherpaOnnxDownload",
             pinnedSHA256: embeddingSHA256
         ) { fraction in
-            onProgress(ModelDownloadStatus(fractionCompleted: 0.5 + fraction * 0.5, phase: .downloading))
+            onProgress(ModelDownloadStatus(fractionCompleted: fraction.map { 0.5 + $0 * 0.5 }, phase: .downloading))
         }
-        onProgress(ModelDownloadStatus(fractionCompleted: 1, phase: .compiling))
+        onProgress(ModelDownloadStatus(fractionCompleted: 1, phase: .verifying))
 
         // H7 PR 16: same reasoning as `WhisperCppModelDownloader.download`
         // — PR 15's `fetch` proved both transfers matched their declared

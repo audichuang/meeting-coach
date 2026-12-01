@@ -28,6 +28,7 @@ struct MeetingDetailView: View {
     @Environment(\.meetingLibrary) var meetingLibrary
     @Environment(AppSettings.self) var settings
     /// Only for the diarization-model prompt in the transcript's warning banner.
+    @State var downloadAlertOwner = UUID()
     @Environment(ModelDownloadController.self) var downloads
     /// Shared, app-wide transcription coordinator (injected from `KurnApp`). Using
     /// the same instance the foreground resume pass uses means a run it restarted
@@ -198,7 +199,7 @@ struct MeetingDetailView: View {
         .navigationTitle(meeting.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
-        .modelDownloadAlerts(downloads, settings: settings) { showingNetworkSettings = true }
+        .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings) { showingNetworkSettings = true }
         .onDisappear { player.stop() }
         .sheet(isPresented: $showingNowPlaying) { nowPlayingSheet }
         .onChange(of: recordingSession.isActive) { if $1 { showingNowPlaying = false } }
@@ -324,6 +325,9 @@ struct MeetingDetailView: View {
         )
     }
 
+}
+
+extension MeetingDetailView {
     // MARK: - Header
 
     private var header: some View {

@@ -20,6 +20,7 @@ private struct FluidAudioSelectedModelDownloadButton: View {
 
 struct FluidAudioASRSettingsControls: View {
     @Environment(AppSettings.self) private var settings
+    let downloadAlertOwner: UUID
     @Environment(ModelDownloadController.self) private var downloads
 
     private func asrModelOption(_ model: FluidAudioASRModel) -> some View {
@@ -37,7 +38,10 @@ struct FluidAudioASRSettingsControls: View {
             NSLocalizedString("settings.fluid_audio.asr_model", comment: ""),
             selection: Binding(
                 get: { settings.fluidAudioASRModel },
-                set: { downloads.selectFluidAudioASRModel($0, settings: settings) }
+                set: {
+                    downloads.claimAlerts(for: downloadAlertOwner)
+                    downloads.selectFluidAudioASRModel($0, settings: settings)
+                }
             )
         ) {
             let groups = ASRModelGrouping.split(FluidAudioASRModel.allCases, language: settings.defaultLanguage)
@@ -61,7 +65,10 @@ struct FluidAudioASRSettingsControls: View {
                 language: settings.defaultLanguage,
                 isDownloading: downloads.isDownloading
             ),
-            action: { downloads.selectFluidAudioASRModel(settings.fluidAudioASRModel, settings: settings) }
+            action: {
+                downloads.claimAlerts(for: downloadAlertOwner)
+                downloads.selectFluidAudioASRModel(settings.fluidAudioASRModel, settings: settings)
+            }
         )
         Text(NSLocalizedString("settings.fluid_audio.asr_english_only", comment: ""))
             .font(.footnote)
@@ -79,6 +86,7 @@ struct FluidAudioASRSettingsControls: View {
 
 struct FluidAudioDiarizationSettingsControls: View {
     @Environment(AppSettings.self) private var settings
+    let downloadAlertOwner: UUID
     @Environment(ModelDownloadController.self) private var downloads
 
     var body: some View {
@@ -86,7 +94,10 @@ struct FluidAudioDiarizationSettingsControls: View {
             NSLocalizedString("settings.fluid_audio.diarization_model", comment: ""),
             selection: Binding(
                 get: { settings.fluidAudioDiarizationModel },
-                set: { downloads.selectFluidAudioDiarizationModel($0, settings: settings) }
+                set: {
+                    downloads.claimAlerts(for: downloadAlertOwner)
+                    downloads.selectFluidAudioDiarizationModel($0, settings: settings)
+                }
             )
         ) {
             ForEach(FluidAudioDiarizationModel.allCases) { model in
@@ -97,9 +108,12 @@ struct FluidAudioDiarizationSettingsControls: View {
         .accessibilityIdentifier("settings.fluid_audio.diarization_model")
         .disabled(downloads.isDownloading)
         FluidAudioSelectedModelDownloadButton(
-            isInstalled: downloads.isFluidAudioDiarizationInstalled(settings.fluidAudioDiarizationModel),
+            isInstalled: downloads.status(for: settings.fluidAudioDiarizationModel.requiredModelSet) == .installed,
             isSelectionEnabled: !downloads.isDownloading,
-            action: { downloads.selectFluidAudioDiarizationModel(settings.fluidAudioDiarizationModel, settings: settings) }
+            action: {
+                downloads.claimAlerts(for: downloadAlertOwner)
+                downloads.selectFluidAudioDiarizationModel(settings.fluidAudioDiarizationModel, settings: settings)
+            }
         )
         if settings.fluidAudioDiarizationModel == .pyannote {
             Picker(
@@ -128,6 +142,7 @@ struct FluidAudioDiarizationSettingsControls: View {
 
 struct FluidAudioLiveSettingsControls: View {
     @Environment(AppSettings.self) private var settings
+    let downloadAlertOwner: UUID
     @Environment(ModelDownloadController.self) private var downloads
 
     var body: some View {
@@ -135,7 +150,10 @@ struct FluidAudioLiveSettingsControls: View {
             NSLocalizedString("settings.fluid_audio.live_model", comment: ""),
             selection: Binding(
                 get: { settings.fluidAudioLiveModel },
-                set: { downloads.selectFluidAudioLiveModel($0, settings: settings) }
+                set: {
+                    downloads.claimAlerts(for: downloadAlertOwner)
+                    downloads.selectFluidAudioLiveModel($0, settings: settings)
+                }
             )
         ) {
             ForEach(FluidAudioLiveModel.allCases) { model in
@@ -161,7 +179,10 @@ struct FluidAudioLiveSettingsControls: View {
                 language: settings.defaultLanguage,
                 isDownloading: downloads.isDownloading
             ),
-            action: { downloads.selectFluidAudioLiveModel(settings.fluidAudioLiveModel, settings: settings) }
+            action: {
+                downloads.claimAlerts(for: downloadAlertOwner)
+                downloads.selectFluidAudioLiveModel(settings.fluidAudioLiveModel, settings: settings)
+            }
         )
         if let guidance = FluidAudioModelPresentation.liveLanguageGuidance(.nemotronUnified, language: settings.defaultLanguage) {
             Text(verbatim: guidance)

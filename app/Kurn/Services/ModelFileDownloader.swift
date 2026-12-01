@@ -54,7 +54,7 @@ protocol ModelDownloading: Sendable {
         policy: LargeTransferPolicy,
         logLabel: String,
         pinnedSHA256: String?,
-        onProgress: @escaping @Sendable (Double) -> Void
+        onProgress: @escaping @Sendable (Double?) -> Void
     ) async throws
 }
 
@@ -115,7 +115,7 @@ actor ModelFileDownloader: ModelDownloading {
         policy: LargeTransferPolicy,
         logLabel: String,
         pinnedSHA256: String? = nil,
-        onProgress: @escaping @Sendable (Double) -> Void
+        onProgress: @escaping @Sendable (Double?) -> Void
     ) async throws {
         guard Self.installedSize(of: destination) < minimumPlausibleBytes else { return }
         AppLog.transcription.atNotice.notice(
@@ -356,7 +356,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
     }
 
     private var continuation: CheckedContinuation<Outcome, Error>?
-    private var onProgress: (@Sendable (Double) -> Void)?
+    private var onProgress: (@Sendable (Double?) -> Void)?
     private var session: URLSession?
     private var task: URLSessionDownloadTask?
     /// Guards every property above, which the delegate callbacks and the
@@ -370,7 +370,7 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         resumeData: Data?,
         policy: LargeTransferPolicy,
         protocolClasses: [AnyClass]? = nil,
-        onProgress: @escaping @Sendable (Double) -> Void
+        onProgress: @escaping @Sendable (Double?) -> Void
     ) async throws -> Outcome {
         self.onProgress = onProgress
         let configuration = URLSessionConfiguration.default
@@ -469,7 +469,10 @@ final class Downloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendabl
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        guard totalBytesExpectedToWrite > 0 else { return }
+        guard totalBytesExpectedToWrite > 0 else {
+            onProgress?(nil)
+            return
+        }
         let fraction = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         onProgress?(min(1, max(0, fraction)))
     }

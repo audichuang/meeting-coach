@@ -1253,3 +1253,10 @@
 "player.prepare_failed" = "This audio couldn't be prepared for playback.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Voice Enhancement is remembered and applies to recordings you play next.";
+
+"speaker.status.compiling" = "Preparing model (first use can take a while)";
+"speaker.status.verifying" = "Verifying model…";
+"speaker.status.interrupted" = "Download interrupted";
+"speaker.status.repair" = "Needs repair";
+"speaker.action.repair" = "Download again";
+"speaker.size.approximate" = "About %@";

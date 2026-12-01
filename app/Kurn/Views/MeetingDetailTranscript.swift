@@ -111,6 +111,7 @@ extension MeetingDetailView {
             if settings.diarizationEngine == .fluidAudio,
                !settings.fluidAudioDiarizationModelsConsented {
                 Button {
+                    downloads.claimAlerts(for: downloadAlertOwner)
                     downloads.selectDiarizationEngine(.fluidAudio, settings: settings)
                 } label: {
                     Text(NSLocalizedString(

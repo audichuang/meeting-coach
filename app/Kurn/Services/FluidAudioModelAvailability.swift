@@ -18,7 +18,7 @@ enum FluidAudioModelAvailability {
         #endif
     }
 
-    static func isDiarizationInstalled(_ model: FluidAudioDiarizationModel) -> Bool {
+    static func hasDiarizationFiles(_ model: FluidAudioDiarizationModel) -> Bool {
         #if canImport(FluidAudio)
         FluidAudioDiarizationModelRuntime.isInstalled(model)
         #else
@@ -26,12 +26,26 @@ enum FluidAudioModelAvailability {
         #endif
     }
 
-    static var isStreamingDiarizationInstalled: Bool {
+    static var hasStreamingDiarizationFiles: Bool {
         #if canImport(FluidAudio)
         FluidAudioDiarizationModelRuntime.isSortformerInstalled
         #else
         false
         #endif
+    }
+
+    static func isDiarizationInstalled(_ model: FluidAudioDiarizationModel) -> Bool {
+        hasDiarizationFiles(model) && verified(model.requiredModelSet.group)
+    }
+
+    static var isStreamingDiarizationInstalled: Bool {
+        hasStreamingDiarizationFiles && verified(.streamingDiarization)
+    }
+
+    private static func verified(_ group: ModelStore.ModelGroup) -> Bool {
+        let bytes = ModelStore.sizeOnDisk(group)
+        guard bytes > 0, case .verified = ModelVerification.state(id: group.rawValue, currentSize: bytes) else { return false }
+        return true
     }
 
     static func isUnifiedStreamingInstalled() -> Bool {

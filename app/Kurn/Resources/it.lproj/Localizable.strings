@@ -1253,3 +1253,10 @@
 "player.prepare_failed" = "Impossibile preparare questo audio per la riproduzione.";
 "player.enhancement.original" = "Originale";
 "player.enhancement.footnote" = "Il miglioramento voce viene ricordato e vale anche per le prossime registrazioni.";
+
+"speaker.status.compiling" = "Preparazione del modello (il primo avvio può richiedere tempo)";
+"speaker.status.verifying" = "Verifica del modello…";
+"speaker.status.interrupted" = "Download interrotto";
+"speaker.status.repair" = "Riparazione necessaria";
+"speaker.action.repair" = "Scarica di nuovo";
+"speaker.size.approximate" = "Circa %@";

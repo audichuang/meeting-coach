@@ -61,7 +61,8 @@ struct SettingsView: View {
                     NSLocalizedString("settings.speaker_labels.title", comment: "Speaker labels"),
                     systemImage: "person.2.wave.2",
                     identifier: "settings.link.speakerLabels",
-                    detail: downloads.streamingDiarizationStatus.label
+                    detail: [ModelSet.streamingDiarization, settings.fluidAudioDiarizationModel.requiredModelSet]
+                        .map { downloads.statusLine(for: $0) }.joined(separator: "\n")
                 ) {
                     SpeakerLabelsSettingsView()
                 }
@@ -208,7 +209,6 @@ struct SettingsView: View {
         // the on-device model becoming unavailable.
         .onAppear {
             settings.ensureProviderSelectionsAreUsable()
-            downloads.refreshStreamingDiarizationState()
         }
         .kurnDialog(
             isPresented: $showingDeleteConfirm,

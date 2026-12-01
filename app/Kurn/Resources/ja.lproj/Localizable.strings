@@ -1253,3 +1253,10 @@
 "player.prepare_failed" = "この音声を再生用に準備できませんでした。";
 "player.enhancement.original" = "オリジナル";
 "player.enhancement.footnote" = "音声強調の設定は記憶され、次に再生する録音にも適用されます。";
+
+"speaker.status.compiling" = "モデルを準備中（初回は時間がかかります）";
+"speaker.status.verifying" = "モデルを検証中…";
+"speaker.status.interrupted" = "ダウンロードが中断されました";
+"speaker.status.repair" = "修復が必要";
+"speaker.action.repair" = "再ダウンロード";
+"speaker.size.approximate" = "約%@";

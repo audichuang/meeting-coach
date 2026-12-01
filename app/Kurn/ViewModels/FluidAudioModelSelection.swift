@@ -42,7 +42,7 @@ enum FluidAudioModelSelection {
     func isInstalled(using controller: ModelDownloadController) -> Bool {
         switch self {
         case .asr(let model, _): return controller.isFluidAudioASRInstalled(model)
-        case .diarization(let model, _): return controller.isFluidAudioDiarizationInstalled(model)
+        case .diarization(let model, _): return controller.status(for: model.requiredModelSet) == .installed
         case .live(.automatic, _): return controller.isAutomaticFluidAudioLiveInstalled()
         case .live(.nemotronUnified, _): return controller.isFluidAudioUnifiedStreamingInstalled()
         }

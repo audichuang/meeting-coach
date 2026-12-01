@@ -29,6 +29,7 @@ struct MeetingCoachPanel: View {
     /// layouts never drops or duplicates the budget alert or wrap-up sheet.
     var embedsModals: Bool = true
 
+    @State private var downloadAlertOwner = UUID()
     @Environment(AppSettings.self) private var settings: AppSettings?
 
     private var secondaryText: Color { style == .dark ? .white.opacity(0.7) : Theme.textSecondary }
@@ -106,6 +107,7 @@ struct MeetingCoachSpeakerHint: View {
     let coach: MeetingCoachSession
     var textColor: Color = Theme.textSecondary
 
+    @State private var downloadAlertOwner = UUID()
     @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
 
@@ -114,14 +116,17 @@ struct MeetingCoachSpeakerHint: View {
             isModelInstalled: coach.isSpeakerModelInstalled,
             hasLabeledSegments: coach.segments.contains { $0.speakerLabel != nil }
         ) {
-            if case .downloading(let percent) = downloads?.streamingDiarizationStatus {
-                Text(String(format: NSLocalizedString("speaker.status.downloading", comment: ""), percent))
+            if let downloads, downloads.downloadingModel == .streamingDiarization {
+                Text(downloads.streamingDiarizationStatus.label)
                     .font(.caption)
                     .foregroundStyle(textColor)
                     .accessibilityIdentifier("coach.speaker.hint")
             } else {
                 Button {
-                    if let downloads, let settings { downloads.downloadSpeakerModel(.live, settings: settings) }
+                    if let downloads, let settings {
+                        downloads.claimAlerts(for: downloadAlertOwner)
+                        downloads.downloadSpeakerModel(.live, settings: settings)
+                    }
                 } label: {
                     Text(hint)
                         .font(.caption)
@@ -130,6 +135,10 @@ struct MeetingCoachSpeakerHint: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(textColor)
+                .errorAlert(Binding(
+                    get: { downloads?.alertOwner == downloadAlertOwner ? downloads?.error : nil },
+                    set: { if downloads?.alertOwner == downloadAlertOwner { downloads?.error = $0 } }
+                ))
                 .underline()
                 .accessibilityIdentifier("coach.speaker.hint")
             }

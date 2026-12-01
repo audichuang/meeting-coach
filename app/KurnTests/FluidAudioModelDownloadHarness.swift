@@ -68,19 +68,16 @@ struct FluidAudioDownloadHarness {
             isFluidAudioUnifiedStreamingInstalled: { installedUnifiedStreaming },
             isAutomaticFluidAudioLiveInstalled: { installedAutomaticLive }
         )
+        for model in installedDiarization { controller.verifiedSpeakerSizes[model.requiredModelSet] = 1024 }
     }
 
     func awaitDownloadSettled() async {
-        for _ in 0..<2_000 where controller.isDownloading {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        await controller.activeDownloadTask?.value
         #expect(!controller.isDownloading)
     }
 
     func awaitDownloadStarted() async {
-        for _ in 0..<2_000 where script.calls.isEmpty {
-            try? await Task.sleep(for: .milliseconds(5))
-        }
+        while script.calls.isEmpty { await Task.yield() }
         #expect(!script.calls.isEmpty)
     }
 

@@ -129,6 +129,20 @@ struct ModelFileDownloaderTests {
         #expect(installed == body)
     }
 
+    @Test func missingContentLengthReportsIndeterminateTransfer() async throws {
+        let destination = tempDestination()
+        defer { try? FileManager.default.removeItem(at: destination.deletingLastPathComponent()) }
+        let body = Data(repeating: 0x42, count: 2048)
+        StubDownloadProtocol.enqueue(.init(body: body))
+        let reports = Recorded<Double?>()
+        try await makeDownloader().fetch(
+            url: URL(string: "https://example.com/model.bin")!, destination: destination,
+            minimumPlausibleBytes: 1, policy: .wifiOnly, logLabel: "test", pinnedSHA256: sha256Hex(of: body)
+        ) { reports.append($0) }
+        #expect(reports.values.contains(nil))
+        #expect(try Data(contentsOf: destination) == body)
+    }
+
     @Test("rejects a file whose size does not match the declared Content-Length")
     func rejectsWhenSizeMismatches() async throws {
         let downloader = makeDownloader()

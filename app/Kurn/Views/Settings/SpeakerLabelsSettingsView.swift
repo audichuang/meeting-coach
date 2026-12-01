@@ -13,7 +13,10 @@ import SwiftUI
 
 struct SpeakerLabelsSettingsView: View {
     @Environment(AppSettings.self) private var settings
+    @State var downloadAlertOwner = UUID()
     @Environment(ModelDownloadController.self) private var downloads
+
+    var focusedModel: FluidAudioDiarizationModel?
 
     var body: some View {
         Form {
@@ -21,37 +24,30 @@ struct SpeakerLabelsSettingsView: View {
             postMeetingSection
         }
         .navigationTitle(NSLocalizedString("settings.speaker_labels.title", comment: "Speaker labels"))
-        .onAppear { downloads.refreshStreamingDiarizationState() }
-        .modelDownloadAlerts(downloads, settings: settings)
+        .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings)
     }
 
     var liveStatus: SpeakerModelStatus { downloads.streamingDiarizationStatus }
-
-    /// The pipeline diarizer used on saved audio.
-    var postMeetingStatus: SpeakerModelStatus {
-        SpeakerModelStatus.postMeeting(
-            model: settings.fluidAudioDiarizationModel,
-            isInstalled: downloads.isFluidAudioDiarizationInstalled(settings.fluidAudioDiarizationModel),
-            downloadingModel: downloads.downloadingModel,
-            failedModelSet: downloads.failedModelSet,
-            fraction: downloads.downloadProgress?.fractionCompleted
-        )
-    }
 
     @ViewBuilder
     private var liveSection: some View {
         let status = liveStatus
         Section {
             statusRow(
-                title: NSLocalizedString("settings.coach.speaker_model", comment: "Speaker tagging model"),
+                title: ModelSet.streamingDiarization.downloadName,
                 status: status,
-                size: SpeakerModelStatus.sizeText(bytes: status == .installed ? downloads.streamingDiarizationBytes : nil),
+                size: SpeakerModelStatus.sizeText(
+                    bytes: downloads.verifiedSpeakerSizes[.streamingDiarization] ?? ModelDownloadController.sortformerDownloadBytes,
+                    approximate: downloads.verifiedSpeakerSizes[.streamingDiarization] == nil
+                ),
                 idPrefix: "settings.coach.speaker_model"
             ) {
+                downloads.claimAlerts(for: downloadAlertOwner)
                 downloads.downloadSpeakerModel(.live, settings: settings)
             }
             if status == .installed {
                 Button(role: .destructive) {
+                    downloads.claimAlerts(for: downloadAlertOwner)
                     downloads.requestDeleteStreamingDiarization()
                 } label: {
                     Text(NSLocalizedString("settings.models.delete", comment: "Delete model"))
@@ -59,7 +55,7 @@ struct SpeakerLabelsSettingsView: View {
                 .disabled(downloads.isDownloading)
                 .accessibilityIdentifier("settings.coach.speaker_model.delete")
             }
-            if case .downloading = status {
+            if downloads.downloadingModel == .streamingDiarization {
                 ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
             }
         } header: {
@@ -71,26 +67,30 @@ struct SpeakerLabelsSettingsView: View {
 
     @ViewBuilder
     private var postMeetingSection: some View {
-        let status = postMeetingStatus
-        let model = settings.fluidAudioDiarizationModel
+        let model = focusedModel ?? settings.fluidAudioDiarizationModel
+        let status = downloads.status(for: model.requiredModelSet)
         Section {
             statusRow(
                 title: model.displayName,
                 status: status,
-                size: SpeakerModelStatus.sizeText(bytes: model.approximateBytes),
+                size: SpeakerModelStatus.sizeText(
+                    bytes: downloads.verifiedSpeakerSizes[model.requiredModelSet] ?? model.approximateBytes,
+                    approximate: downloads.verifiedSpeakerSizes[model.requiredModelSet] == nil
+                ),
                 idPrefix: "settings.speaker_labels.post_meeting"
             ) {
+                downloads.claimAlerts(for: downloadAlertOwner)
                 if model == .pyannote {
                     downloads.downloadSpeakerModel(.postMeeting, settings: settings)
                 } else {
-                    downloads.selectDiarizationEngine(.fluidAudio, settings: settings)
+                    downloads.selectFluidAudioDiarizationModel(model, settings: settings)
                 }
             }
             LabeledContent(
                 NSLocalizedString("settings.speaker_labels.engine", comment: "Current diarization engine"),
                 value: settings.diarizationEngine.displayName
             )
-            if case .downloading = status {
+            if downloads.downloadingModel == model.requiredModelSet {
                 ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
             }
         } header: {
@@ -115,11 +115,13 @@ struct SpeakerLabelsSettingsView: View {
                     .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
-            Text(status.label)
-                .foregroundStyle(Theme.textSecondary)
-                .accessibilityIdentifier("\(idPrefix).status")
+            if status.canDownload || status == .installed {
+                Text(status.label)
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityIdentifier("\(idPrefix).status")
+            }
             if status.canDownload {
-                Button(NSLocalizedString("settings.coach.speaker_model_download", comment: "Download"), action: download)
+                Button(status.actionLabel, action: download)
                     .buttonStyle(.borderless)
                     .disabled(downloads.isDownloading)
                     .accessibilityIdentifier("\(idPrefix).download")
