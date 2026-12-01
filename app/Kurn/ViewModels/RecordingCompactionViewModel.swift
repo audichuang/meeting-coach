@@ -57,6 +57,7 @@ final class RecordingCompactionViewModel {
 
     private let modelContext: ModelContext
     private let fileSync: LibraryFileSync?
+    private let isRecordingActive: @MainActor () -> Bool
     private var runTask: Task<Void, Never>?
     private let compactFile: @MainActor (RecordingCompactor, String) async throws -> Int64
 
@@ -65,11 +66,13 @@ final class RecordingCompactionViewModel {
     init(
         modelContext: ModelContext,
         fileSync: LibraryFileSync? = nil,
+        isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession },
         compactFile: @escaping @MainActor (RecordingCompactor, String) async throws -> Int64 = {
             try await $0.compact(fileName: $1)
         }
     ) {
         self.fileSync = fileSync
+        self.isRecordingActive = isRecordingActive
         self.compactFile = compactFile
         self.modelContext = modelContext
     }
@@ -139,7 +142,7 @@ final class RecordingCompactionViewModel {
         guard runTask == nil else { return nil }
         // Don't compete with a live recording for disk and CPU — and never touch
         // files while the recorder owns one.
-        guard !RecordingCommandRouter.shared.hasActiveSession else { return nil }
+        guard !isRecordingActive() else { return nil }
 
         completedSavings = nil
         runTask = Task { [weak self] in

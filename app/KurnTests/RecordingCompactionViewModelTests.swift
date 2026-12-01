@@ -101,13 +101,31 @@ struct RecordingCompactionViewModelTests {
         #expect(capped.map(\.title) == ["Big"])
     }
 
-    @Test func aRunWithNoCandidatesFinishesWithZeroSavings() async {
+    @Test func startChecksForAnActiveRecordingAtEachAttempt() async throws {
         let context = ModelContext(TestModelContainer.make())
-        let viewModel = RecordingCompactionViewModel(modelContext: context)
+        @MainActor final class Session {
+            var isActive = true
+        }
+        let session = Session()
+        let viewModel = RecordingCompactionViewModel(modelContext: context, isRecordingActive: { session.isActive })
 
-        let task = viewModel.start(targetBitRate: Self.target)
+        #expect(viewModel.start(targetBitRate: Self.target) == nil)
+        #expect(!viewModel.isRunning)
+        #expect(viewModel.completedSavings == nil)
+
+        session.isActive = false
+        let task = try #require(viewModel.start(targetBitRate: Self.target))
+        await task.value
+        #expect(viewModel.completedSavings == 0)
+    }
+
+    @Test func aRunWithNoCandidatesFinishesWithZeroSavings() async throws {
+        let context = ModelContext(TestModelContainer.make())
+        let viewModel = RecordingCompactionViewModel(modelContext: context, isRecordingActive: { false })
+
+        let task = try #require(viewModel.start(targetBitRate: Self.target))
         #expect(viewModel.isRunning)
-        await task?.value
+        await task.value
 
         #expect(viewModel.completedSavings == 0)
         #expect(viewModel.error == nil)
@@ -119,11 +137,11 @@ struct RecordingCompactionViewModelTests {
         let first = Self.recording(meeting, in: context)
         let second = Self.recording(meeting, in: context)
         try context.save()
-        let viewModel = RecordingCompactionViewModel(modelContext: context)
+        let viewModel = RecordingCompactionViewModel(modelContext: context, isRecordingActive: { false })
 
-        let task = viewModel.start(targetBitRate: Self.target)
+        let task = try #require(viewModel.start(targetBitRate: Self.target))
         #expect(viewModel.start(targetBitRate: Self.target) == nil)
-        await task?.value
+        await task.value
 
         #expect(viewModel.completedSavings == 0)
         #expect(viewModel.error == nil)
@@ -143,7 +161,7 @@ struct RecordingCompactionViewModelTests {
         weak var observedModel: RecordingCompactionViewModel?
         var observedProgress: [RecordingCompactionViewModel.FileProgress] = []
         var observedLabels: [String] = []
-        let viewModel = RecordingCompactionViewModel(modelContext: context, compactFile: { _, _ in
+        let viewModel = RecordingCompactionViewModel(modelContext: context, isRecordingActive: { false }, compactFile: { _, _ in
             await Task.yield()
             #expect(observedModel?.isRunning == true)
             if let progress = observedModel?.progress {
@@ -171,12 +189,12 @@ struct RecordingCompactionViewModelTests {
         let meeting = Self.meeting("Planning", in: context)
         Self.recording(meeting, in: context)
         try context.save()
-        let viewModel = RecordingCompactionViewModel(modelContext: context)
+        let viewModel = RecordingCompactionViewModel(modelContext: context, isRecordingActive: { false })
 
         viewModel.cancel()
-        let task = viewModel.start(targetBitRate: Self.target)
+        let task = try #require(viewModel.start(targetBitRate: Self.target))
         viewModel.cancel()
-        await task?.value
+        await task.value
 
         #expect(!viewModel.isRunning)
         #expect(viewModel.error == nil)
