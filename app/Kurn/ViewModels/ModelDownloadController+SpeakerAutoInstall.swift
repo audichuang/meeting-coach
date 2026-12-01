@@ -13,6 +13,12 @@ import Foundation
 import KurnCore
 
 extension ModelDownloadController {
+    var hasPendingModelDialog: Bool {
+        pendingModelDeletion != nil || showingStreamingDiarizationDeleteConfirm || showingStreamingDiarizationConsent
+            || showingASRConsent || showingBatchASRConsent || showingDiarizationConsent || showingSherpaOnnxConsent
+            || showingVADConsent || showingWhisperCppConsent || showingWhisperCppModelChoice || showingFluidAudioModelConsent
+    }
+
     /// Starts the next missing speaker model, if any. Call again whenever a
     /// download ends; only one model downloads at a time.
     func ensureSpeakerModels(
@@ -24,7 +30,7 @@ extension ModelDownloadController {
         #if DEBUG
         if debugDownloadStateActive { return }
         #endif
-        guard !isDownloading, !isRecording else { return }
+        guard !isDownloading, !isRecording, !hasPendingModelDialog else { return }
         let signedIn = CoachSignIn.isSignedIn(settings: settings)
         let usesPyannote = settings.diarizationEngine == .fluidAudio && settings.fluidAudioDiarizationModel == .pyannote
         let pyannoteInstalled = status(for: .diarization) == .installed

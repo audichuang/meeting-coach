@@ -276,7 +276,7 @@ struct SpeakerModelAutoInstallTests {
         harness.settings.fluidAudioDiarizationModelsConsented = true
         harness.controller.refreshSpeakerInstallations()
         harness.liveInstalled = false
-        harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
+        await harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
         await harness.runToCompletion()
         #expect(harness.calls.all.isEmpty)
 

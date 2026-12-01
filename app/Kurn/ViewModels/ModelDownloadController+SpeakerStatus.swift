@@ -2,13 +2,6 @@ import Foundation
 import KurnCore
 
 extension ModelDownloadController {
-    func clearDeletedSpeaker(_ group: ModelStore.ModelGroup, settings: AppSettings) {
-        guard let set = ModelSet.speakerSets.first(where: { $0.group == group }) else { return }
-        issues[set] = nil
-        installedSpeakerSizes[set] = nil
-        if group == .diarization || group == .streamingDiarization { settings.speakerModelsAutoInstallOff = true }
-    }
-
     func speakerSize(_ set: ModelSet) -> Int64 {
         set == .streamingDiarization ? streamingDiarizationSizeBytes() : postMeetingBytes(set.group)
     }

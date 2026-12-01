@@ -384,15 +384,19 @@ final class ModelDownloadController {
 
     /// Delete a model entry from disk and turn off any feature that uses it so
     /// the UI reflects the removal and it can be re-downloaded later.
-    func deleteModel(_ model: ModelStore.InstalledModel, settings: AppSettings) {
+    func deleteModel(_ model: ModelStore.InstalledModel, settings: AppSettings) async {
+        if model.group == .diarization || model.group == .streamingDiarization { settings.speakerModelsAutoInstallOff = true }
+        if let downloadingModel, model.contains(downloadingModel) { await cancelAndWaitForTransfer() }
         issues = issues.filter { !model.contains($0.key) }
         ModelStore.delete(model)
-        guard let group = model.group else {
-            pendingModelDeletion = nil
-            refreshInstalledModels()
-            return
-        }
-        clearDeletedSpeaker(group, settings: settings)
+        disableDeletedGroup(model, settings: settings)
+        pendingModelDeletion = nil
+        refreshInstalledModels()
+    }
+
+    private func disableDeletedGroup(_ model: ModelStore.InstalledModel, settings: AppSettings) {
+        guard let group = model.group else { return }
+        installedSpeakerSizes = installedSpeakerSizes.filter { !model.contains($0.key) }
         switch group {
         case .liveTranscription:
             disableDeletedLegacyFluidAudioLive(settings: settings)
@@ -437,7 +441,5 @@ final class ModelDownloadController {
                 settings.whisperCppModel = remaining[0]
             }
         }
-        pendingModelDeletion = nil
-        refreshInstalledModels()
     }
 }

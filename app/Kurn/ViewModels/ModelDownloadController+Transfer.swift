@@ -98,6 +98,12 @@ extension ModelDownloadController {
         await consumer.value
     }
 
+    func cancelAndWaitForTransfer() async {
+        guard let transfer = activeDownloadTask else { return }
+        transfer.cancel()
+        await transfer.value
+    }
+
     func cancelDownload() {
         activeDownloadTask?.cancel()
     }

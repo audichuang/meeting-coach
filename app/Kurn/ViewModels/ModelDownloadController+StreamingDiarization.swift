@@ -26,9 +26,10 @@ extension ModelDownloadController {
         showingStreamingDiarizationDeleteConfirm = true
     }
 
-    func confirmDeleteStreamingDiarization(settings: AppSettings) {
+    func confirmDeleteStreamingDiarization(settings: AppSettings) async {
         showingStreamingDiarizationDeleteConfirm = false
         settings.speakerModelsAutoInstallOff = true
+        if downloadingModel == .streamingDiarization { await cancelAndWaitForTransfer() }
         issues[.streamingDiarization] = nil
         deleteStreamingDiarizationFiles()
         refreshSpeakerInstallations()

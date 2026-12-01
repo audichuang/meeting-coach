@@ -103,7 +103,7 @@ struct ContentView: View {
     }
 
     private var speakerModelTrigger: [String] {
-        ["\(scenePhase == .active)", "\(recordingSession.isActive)", "\(downloads.completedTransfers)",
+        ["\(scenePhase == .active)", "\(recordingSession.isActive)", "\(downloads.completedTransfers)", "\(downloads.hasPendingModelDialog)",
          settings.coachAppleUserID, "\(settings.coachSignInPromptShown)"]
     }
 

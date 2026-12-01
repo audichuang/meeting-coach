@@ -87,14 +87,22 @@ struct ModelDownloadReviewRegressionTests {
 
     @Test func deletingInFlightSetWinsOverConsentAndClearsFailure() async throws {
         try await withFluidAudioDownloadHarness { harness in
-            let controller = harness.controller
+            let (started, signal) = AsyncStream<Void>.makeStream()
+            let (waiting, release) = AsyncStream<Void>.makeStream()
+            let controller = ModelDownloadController(downloader: { _, _, _ in
+                signal.finish()
+                for await _ in waiting {}
+                // Even when cancelled, this downloader returns success.
+            })
             controller.issues[.vad] = .init(kind: .failed)
             let model = try harness.modelEntry(.vad, folders: ["synthetic-absent"])
             controller.pendingVADEngine = .fluidAudio
             controller.confirmVAD(settings: harness.settings)
+            for await _ in started {}
             let transfer = controller.activeDownloadTask
             await controller.deleteModel(model, settings: harness.settings)
             #expect(!controller.isDownloading)
+            release.finish()
             await transfer?.value
             #expect(!harness.settings.fluidAudioVADModelsConsented)
             #expect(controller.issues[.vad] == nil)

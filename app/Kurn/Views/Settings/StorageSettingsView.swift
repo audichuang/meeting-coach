@@ -208,7 +208,7 @@ struct StorageSettingsView: View {
             primaryRole: .destructive,
             primaryAction: {
                 if let model = downloads.pendingModelDeletion {
-                    downloads.deleteModel(model, settings: settings)
+                    Task { await downloads.deleteModel(model, settings: settings) }
                 }
             },
             secondaryTitle: NSLocalizedString("common.cancel", comment: "Cancel")
