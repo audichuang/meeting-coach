@@ -10,8 +10,9 @@ extension ModelDownloadController {
     }
 
     func clearASRIssues(keeping selected: ModelSet?) {
-        issues = issues.filter { set, _ in
+        issues = issues.filter { set, issue in
             switch set {
+            case .onDeviceASR where issue.fromLanguageDetector: return true
             case .whisperCppASR, .fluidAudioASR, .onDeviceASR: return set == selected
             default: return true
             }

@@ -71,10 +71,11 @@ extension ModelDownloadController {
                 onSuccess()
             } catch {
                 let failedVerification = error is SpeakerModelLoadFailure || (ModelSet.speakerSets.contains(set) && downloadProgress?.phase == .verifying)
-                let issue = Task.isCancelled ? ModelDownloadIssue(kind: .interrupted) : .failure(
+                var issue = Task.isCancelled ? ModelDownloadIssue(kind: .interrupted) : .failure(
                     error, verifying: failedVerification,
                     attempts: automatic ? previous?.attempts ?? 0 : 0, now: Date()
                 )
+                issue.fromLanguageDetector = set == .onDeviceASR && pendingLanguageDetectionEngine != nil
                 issues[set] = issue
                 if !automatic && issue.kind != .interrupted {
                     self.error = (error as? AppError) ?? .modelDownloadFailed(error.localizedDescription)

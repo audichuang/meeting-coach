@@ -6,6 +6,8 @@ struct ModelDownloadIssue: Equatable {
     var kind: FailureKind
     var attempts = 0
     var retryAfter: Date?
+    // Parakeet v3 is selectable independently in both the language and ASR pickers.
+    var fromLanguageDetector = false
 
     var status: SpeakerModelStatus {
         switch kind {

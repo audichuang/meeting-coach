@@ -228,7 +228,7 @@ final class ModelDownloadController {
     /// to trigger the same one-time on-device-ASR model download.
     func selectLanguageDetectionEngine(_ engine: LanguageDetectionEngine, settings: AppSettings) {
         guard !isDownloading else { return }
-        if engine.requiredModelSet == nil { issues[.onDeviceASR] = nil }
+        if engine.requiredModelSet == nil, issues[.onDeviceASR]?.fromLanguageDetector == true { issues[.onDeviceASR] = nil }
         if engine.requiredModelSet == .onDeviceASR &&
             (!settings.fluidAudioBatchASRModelsConsented || !isFluidAudioASRInstalled(.parakeetV3)) {
             pendingLanguageDetectionEngine = engine

@@ -74,6 +74,31 @@ struct ModelDownloadReviewRegressionTests {
         #expect(controller.issues[.sherpaOnnxDiarization] == nil && controller.issues[.vad] != nil)
     }
 
+    @Test func languageDetectorFailureSurvivesAnUnrelatedASRSelection() async throws {
+        let controller = ModelDownloadController(downloader: { _, _, _ in throw URLError(.badURL) },
+                                                 isFluidAudioASRInstalled: { _ in false })
+        let settings = try settings()
+        controller.selectLanguageDetectionEngine(.fluidAudioLID, settings: settings)
+        controller.confirmBatchASR(settings: settings)
+        await controller.activeDownloadTask?.value
+        controller.selectTranscriptionEngine(.appleSpeech, settings: settings, transcriptionProviders: [])
+        #expect(controller.issues[.onDeviceASR]?.kind == .failed)
+        controller.selectLanguageDetectionEngine(.byTranscriber, settings: settings)
+        #expect(controller.issues[.onDeviceASR] == nil)
+    }
+
+    @Test func deletingOneVariantKeepsOtherFailuresInTheSameFolderGroup() async throws {
+        try await withFluidAudioDownloadHarness { harness in
+            let controller = harness.controller
+            let entry = try harness.modelEntry(.fluidAudioASR, folders: [FluidAudioASRModel.bark3.folderName])
+            controller.issues = [.fluidAudioASR(.bark3): .init(kind: .failed), .fluidAudioASR(.phonon2): .init(kind: .failed),
+                                 .fluidAudioUnifiedStreaming: .init(kind: .failed)]
+            await controller.deleteModel(entry, settings: harness.settings)
+            #expect(controller.issues[.fluidAudioASR(.bark3)] == nil)
+            #expect(controller.issues[.fluidAudioASR(.phonon2)] != nil && controller.issues[.fluidAudioUnifiedStreaming] != nil)
+        }
+    }
+
     @Test func deletingNemotronLeavesAutomaticSpeakerDownloadsEnabled() async throws {
         try await withFluidAudioDownloadHarness { harness in
             let set = ModelSet.fluidAudioDiarization(.nemotron3)
