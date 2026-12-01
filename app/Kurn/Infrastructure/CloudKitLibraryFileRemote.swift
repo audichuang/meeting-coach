@@ -1,17 +1,7 @@
-//
-//  CloudKitLibraryFileRemote.swift
-//  Kurn
-//
-//  Adapter: `LibraryFileRemote` over the private CloudKit database, one
-//  `LibraryFile` record per file name with the bytes as a `CKAsset` streamed
-//  from disk. Uses the default zone of the same container SwiftData mirrors
-//  into; its records live beside, not inside, the store's own zone. Every
-//  decision about what to send, fetch or delete lives in `LibraryFileSync`.
-//
-
 import CloudKit
 import Foundation
 
+/// One CKAsset per immutable file name in the private database’s default zone.
 struct CloudKitLibraryFileRemote: LibraryFileRemote {
     static let recordType = "LibraryFile"
     static let assetKey = "file"
@@ -22,21 +12,24 @@ struct CloudKitLibraryFileRemote: LibraryFileRemote {
         database = CKContainer(identifier: containerIdentifier).privateCloudDatabase
     }
 
-    func upload(fileName: String, from url: URL) async throws {
-        let record = CKRecord(recordType: Self.recordType, recordID: CKRecord.ID(recordName: fileName))
-        record[Self.assetKey] = CKAsset(fileURL: url)
-        // `.allKeys` overwrites a record another device already uploaded for the same file.
-        let (saved, _) = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .allKeys)
-        if case .failure(let error) = saved[record.recordID] { throw error }
+    private var operations: LibraryCloudOperations {
+        LibraryCloudOperations { database.add($0) }
     }
 
-    func download(fileName: String) async throws -> URL? {
-        do {
-            let record = try await database.record(for: CKRecord.ID(recordName: fileName))
-            return (record[Self.assetKey] as? CKAsset)?.fileURL
-        } catch let error as CKError where error.code == .unknownItem {
-            return nil
-        }
+    func upload(fileName: String, from url: URL, options: LibraryTransferOptions) async throws {
+        let record = CKRecord(recordType: Self.recordType, recordID: CKRecord.ID(recordName: fileName))
+        record[Self.assetKey] = CKAsset(fileURL: url)
+        try await operations.save(record, options: options)
+    }
+
+    func exists(fileName: String, options: LibraryTransferOptions) async throws -> Bool {
+        try await operations.fetch(.init(recordName: fileName), keys: [], options: options) != nil
+    }
+
+    func download(fileName: String, options: LibraryTransferOptions) async throws -> URL? {
+        guard let record = try await operations.fetch(.init(recordName: fileName), keys: [Self.assetKey], options: options) else { return nil }
+        guard let url = (record[Self.assetKey] as? CKAsset)?.fileURL else { throw CKError(.assetFileNotFound) }
+        return url
     }
 
     func delete(fileNames: [String]) async -> Set<String> {

@@ -99,6 +99,7 @@ struct LargeTransferPolicy: Equatable, Sendable {
 
 final class NetworkPathObserver: NetworkPathSnapshotProviding, @unchecked Sendable {
     static let shared = NetworkPathObserver()
+    static let pathAvailable = Notification.Name("NetworkPathObserver.pathAvailable")
 
     private let lock = NSLock()
     private let monitor: NWPathMonitor
@@ -110,6 +111,9 @@ final class NetworkPathObserver: NetworkPathSnapshotProviding, @unchecked Sendab
         monitor.pathUpdateHandler = { [weak self] path in
             self?.lock.withLock {
                 self?.currentSnapshot = Self.snapshot(from: path, isKnown: true)
+            }
+            if path.status == .satisfied {
+                NotificationCenter.default.post(name: Self.pathAvailable, object: nil)
             }
         }
         monitor.start(queue: DispatchQueue(label: "ai.kurn.network-path"))

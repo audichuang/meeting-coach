@@ -98,13 +98,8 @@ final class AppComposition {
         )
         let coachFollowUp = MeetingCoachFollowUp(transcription: transcription, settings: settings)
         let meetingChats = MeetingChatStore(modelContext: context)
-        let fileSync = LibrarySync.enabledAtLaunch ? LibraryFileSync(remote: CloudKitLibraryFileRemote()) : nil
-        let librarySync = LibrarySyncStatus(
-            isEnabled: LibrarySync.enabledAtLaunch,
-            fileSync: fileSync,
-            onImportFinished: { if let fileSync { Task { await fileSync.sync(context: context) } } }
-        )
-        librarySync.start()
+        let librarySync = makeLibrarySync(context: context, settings: settings)
+        let fileSync = librarySync.fileSync
         let meetingLibrary = MeetingLibrary(
             context: context,
             onMeetingsDeleted: { meetingIDs in
@@ -135,6 +130,22 @@ final class AppComposition {
             meetingChats: meetingChats,
             librarySync: librarySync
         )
+    }
+
+    private static func makeLibrarySync(context: ModelContext, settings: AppSettings) -> LibrarySyncStatus {
+        #if DEBUG
+        if let preview = UITestLaunchOptions.fileSyncPreview(context: context) { return preview }
+        #endif
+        let fileSync = LibrarySync.enabledAtLaunch ? LibraryFileSync(
+            remote: CloudKitLibraryFileRemote(), policy: { settings.largeTransferPolicy }
+        ) : nil
+        let librarySync = LibrarySyncStatus(
+            isEnabled: LibrarySync.enabledAtLaunch,
+            fileSync: fileSync,
+            onImportFinished: { if let fileSync { Task { await fileSync.sync(context: context) } } }
+        )
+        librarySync.start()
+        return librarySync
     }
 
     /// The launch recovery sweeps, run once per container so every entry point

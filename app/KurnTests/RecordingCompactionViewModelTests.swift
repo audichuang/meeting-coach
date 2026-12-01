@@ -73,6 +73,18 @@ struct RecordingCompactionViewModelTests {
         #expect(!viewModel.isRunning)
     }
 
+    @Test func preservesOriginalUntilBackupCompletes() {
+        let context = ModelContext(TestModelContainer.make())
+        let recording = Self.recording(Self.meeting("Sample", in: context), in: context)
+        var confirmed: Set<String> = []
+        let model = RecordingCompactionViewModel(modelContext: context) { confirmed }
+        model.refresh(targetBitRate: Self.target)
+        #expect(model.candidateCount == 0)
+        confirmed.insert(recording.fileName)
+        model.refresh(targetBitRate: Self.target)
+        #expect(model.candidateCount == 1)
+    }
+
     @Test func largestMeetingsSumsPerMeetingAndSkipsUnmeasuredFiles() {
         let context = ModelContext(TestModelContainer.make())
         let big = Self.meeting("Big", in: context)

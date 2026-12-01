@@ -24,9 +24,10 @@ import SwiftData
 
 /// The remote half, injected so the reconciliation is testable without iCloud.
 protocol LibraryFileRemote: Sendable {
-    func upload(fileName: String, from url: URL) async throws
+    func upload(fileName: String, from url: URL, options: LibraryTransferOptions) async throws
+    func exists(fileName: String, options: LibraryTransferOptions) async throws -> Bool
     /// A local copy of the remote file, or nil when no device has uploaded it yet.
-    func download(fileName: String) async throws -> URL?
+    func download(fileName: String, options: LibraryTransferOptions) async throws -> URL?
     /// Returns the names that are no longer on the remote (deleted now or already gone).
     func delete(fileNames: [String]) async -> Set<String>
 }
@@ -59,22 +60,38 @@ final class LibraryFileSync {
         let fileName: String
         /// False while a capture is still writing the file: never upload half a recording.
         let isReady: Bool
+        var fileSize: Int64 = 0
     }
 
     static let syncedFilesKey = "librarySync.syncedFiles"
 
-    /// File names being fetched right now, so the UI can show a download
-    /// instead of failing to open a file that is still on its way.
-    private(set) var downloading: Set<String> = []
-
+    private static let uncertainUploadsKey = "librarySync.uncertainUploads"
+    private static let retryDatesKey = "librarySync.retryDates"
+    private(set) var states: [String: LibraryFileState] = [:]
+    @ObservationIgnored private var transfers: [String: Task<Bool, Error>] = [:]
+    @ObservationIgnored private var progressTokens: [String: UUID] = [:]
     @ObservationIgnored private let remote: any LibraryFileRemote
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let policy: () -> LargeTransferPolicy
+    @ObservationIgnored private let path: () -> NetworkPathSnapshot
+    @ObservationIgnored private let checkSpace: (Int64) throws -> Void
+    @ObservationIgnored private let sleep: (TimeInterval) async throws -> Void
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var needsRerun = false
 
-    init(remote: any LibraryFileRemote, defaults: UserDefaults = .standard) {
+    init(
+        remote: any LibraryFileRemote, defaults: UserDefaults = .standard,
+        policy: @escaping () -> LargeTransferPolicy = { .wifiOnly },
+        path: @escaping () -> NetworkPathSnapshot = { NetworkPathObserver.shared.snapshot },
+        checkSpace: @escaping (Int64) throws -> Void = ResourceGuard.requireFreeStorage,
+        sleep: @escaping (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
+    ) {
         self.remote = remote
         self.defaults = defaults
+        self.policy = policy
+        self.path = path
+        self.checkSpace = checkSpace
+        self.sleep = sleep
     }
 
     /// Every file a row in `context` refers to. Throws rather than returning an
@@ -84,9 +101,9 @@ final class LibraryFileSync {
         let recordings = try context.fetch(FetchDescriptor<Recording>())
         let photos = try context.fetch(FetchDescriptor<MeetingPhoto>())
         let attachments = try context.fetch(FetchDescriptor<MeetingAttachment>())
-        return recordings.map { Item(kind: .recording, fileName: $0.fileName, isReady: $0.captureState == .ready) }
+        return recordings.map { Item(kind: .recording, fileName: $0.fileName, isReady: $0.captureState == .ready, fileSize: $0.fileSize) }
             + photos.map { Item(kind: .photo, fileName: $0.fileName, isReady: true) }
-            + attachments.map { Item(kind: .attachment, fileName: $0.fileName, isReady: true) }
+            + attachments.map { Item(kind: .attachment, fileName: $0.fileName, isReady: true, fileSize: $0.fileSize) }
     }
 
     /// Runs one pass over the store; a request while a pass is running queues
@@ -109,7 +126,26 @@ final class LibraryFileSync {
     func reconcile(_ items: [Item]) async {
         let synced = Self.syncedFiles(in: defaults)
         let live = Set(items.map(\.fileName))
-        let gone = synced.subtracting(live)
+        states = states.filter { live.contains($0.key) }
+        let deadlines = retryDates
+        if !Set(deadlines.keys).isSubset(of: live) {
+            retryDates = deadlines.filter { live.contains($0.key) }
+        }
+        let uncertain = uncertainUploads
+        var pending: [Item] = []
+        for item in items where item.isReady {
+            let name = item.fileName
+            guard transfers[name] == nil else { continue }
+            let here = FileManager.default.fileExists(atPath: item.kind.localURL(fileName: name).path)
+            if here && synced.contains(name) {
+                states[name] = .backedUp
+                continue
+            }
+            if case .failed(_, false) = states[name] { continue }
+            states[name] = here ? .waitingToUpload : .notOnThisDevice
+            pending.append(item)
+        }
+        let gone = synced.union(uncertain).subtracting(live)
         if !gone.isEmpty {
             let removed = await remote.delete(fileNames: gone.sorted())
             for name in gone {
@@ -117,54 +153,158 @@ final class LibraryFileSync {
                 try? FileManager.default.removeItem(at: Kind.photo.localURL(fileName: name))
                 try? FileManager.default.removeItem(at: Kind.attachment.localURL(fileName: name))
             }
+            uncertainUploads.subtract(removed)
             Self.save(Self.syncedFiles(in: defaults).subtracting(removed), in: defaults)
         }
-        // Re-read per item: `fetchNow` may have synced one while this pass was busy.
-        for item in items where !Self.syncedFiles(in: defaults).contains(item.fileName) {
+        for item in pending {
+            if states[item.fileName] == .backedUp { continue }
+            _ = try? await transfer(item, userInitiated: false)
+        }
+    }
+
+    func fetchNow(_ item: Item) async throws -> Bool {
+        if FileManager.default.fileExists(atPath: item.kind.localURL(fileName: item.fileName).path) { return true }
+        return try await transfer(item, userInitiated: true)
+    }
+
+    func retry(_ item: Item) async {
+        _ = try? await transfer(item, userInitiated: false)
+    }
+
+    private func transfer(_ item: Item, userInitiated: Bool) async throws -> Bool {
+        let name = item.fileName
+        if let task = transfers[name] { return try await task.value }
+        let task = Task {
+            defer { transfers[name] = nil }
+            return try await runTransfer(item, userInitiated: userInitiated)
+        }
+        transfers[name] = task
+        return try await task.value
+    }
+
+    private func runTransfer(_ item: Item, userInitiated: Bool) async throws -> Bool {
+        let name = item.fileName
+        let local = item.kind.localURL(fileName: name)
+        let upload = FileManager.default.fileExists(atPath: local.path)
+        guard item.isReady else { return false }
+        if upload, Self.syncedFiles(in: defaults).contains(name) {
+            states[name] = .backedUp
+            return true
+        }
+        try await respectRetryDeadline(for: name)
+        var attempt = 0
+        while true {
+            let policy = policy()
             do {
-                if try await transfer(item) { markSynced(item.fileName) }
+                try policy.validate(path())
             } catch {
-                AppLog.persistence.atError.error(
-                    "file sync: \(item.fileName, privacy: .public) failed code=\(error.publicLogCode, privacy: .public)"
-                )
+                states[name] = .waitingForWiFi
+                throw error
+            }
+            let token = UUID()
+            progressTokens[name] = token
+            defer { progressTokens[name] = nil }
+            let options = LibraryTransferOptions(allowsCellular: policy.allowsExpensiveAccess, userInitiated: userInitiated) { fraction in
+                guard self.progressTokens[name] == token else { return }
+                self.states[name] = upload ? .uploading(fraction) : .downloading(fraction)
+            }
+            do {
+                if upload {
+                    states[name] = .uploading(nil)
+                    try await uploadFile(name, local: local, options: options)
+                } else {
+                    states[name] = .downloading(nil)
+                    try checkSpace(Self.downloadHeadroom(fileSize: item.fileSize))
+                    guard let url = try await remote.download(fileName: name, options: options) else {
+                        states[name] = .notOnThisDevice
+                        return false
+                    }
+                    try await Self.install(url, item: item)
+                }
+                markSynced(name)
+                if uncertainUploads.contains(name) { uncertainUploads.remove(name) }
+                states[name] = .backedUp
+                return true
+            } catch {
+                progressTokens[name] = nil
+                let decision = LibraryTransferRetry.decision(for: error, attempt: attempt)
+                if case .retry = decision, policy.blocks(path()) {
+                    states[name] = .waitingForWiFi
+                    throw AppError.networkPolicyRestricted
+                }
+                var retryable = false
+                var failure: Error = ResourceGuard.appErrorIfResourceFailure(error) ?? error
+                switch decision {
+                case let .retry(delay, _):
+                    retryable = true
+                    retryDates[name] = Date().addingTimeInterval(delay)
+                    if attempt < 2 {
+                        states[name] = upload ? .waitingToUpload : .notOnThisDevice
+                        try await sleep(delay)
+                        retryDates[name] = nil
+                        attempt += 1
+                        continue
+                    }
+                case .quota:
+                    failure = AppError.resourceUnavailable(NSLocalizedString("sync.file.quota", comment: "iCloud storage full"))
+                case .stop:
+                    retryable = ResourceGuard.appErrorIfResourceFailure(error) != nil
+                }
+                states[name] = .failed(reason: failure.localizedDescription, retryable: retryable)
+                throw failure
             }
         }
     }
 
-    /// Fetches one file ahead of the next pass, for playback that is waiting
-    /// on it. Returns false when no device has uploaded it yet.
-    func fetchNow(_ item: Item) async throws -> Bool {
-        let local = item.kind.localURL(fileName: item.fileName)
-        while downloading.contains(item.fileName) {
-            try await Task.sleep(for: .milliseconds(300))
-        }
-        if FileManager.default.fileExists(atPath: local.path) { return true }
-        guard try await transfer(item) else { return false }
-        markSynced(item.fileName)
-        return true
+    private func respectRetryDeadline(for name: String) async throws {
+        guard let deadline = retryDates[name] else { return }
+        let delay = deadline.timeIntervalSinceNow
+        if delay > 0 { try await sleep(delay) }
+        retryDates[name] = nil
     }
 
-    /// - Returns: whether the file is now on both sides.
-    private func transfer(_ item: Item) async throws -> Bool {
-        let local = item.kind.localURL(fileName: item.fileName)
-        if FileManager.default.fileExists(atPath: local.path) {
-            guard item.isReady else { return false }
-            try await remote.upload(fileName: item.fileName, from: local)
-            return true
+    private var retryDates: [String: Date] {
+        get { defaults.dictionary(forKey: Self.retryDatesKey) as? [String: Date] ?? [:] }
+        set { defaults.set(newValue, forKey: Self.retryDatesKey) }
+    }
+
+    private var uncertainUploads: Set<String> {
+        get { Set(defaults.stringArray(forKey: Self.uncertainUploadsKey) ?? []) }
+        set { defaults.set(newValue.sorted(), forKey: Self.uncertainUploadsKey) }
+    }
+
+    private func uploadFile(_ name: String, local: URL, options: LibraryTransferOptions) async throws {
+        // Journal before submission: a process death can lose even a successful response.
+        if uncertainUploads.contains(name), try await remote.exists(fileName: name, options: options) { return }
+        uncertainUploads.insert(name)
+        do {
+            try await remote.upload(fileName: name, from: local, options: options)
+        } catch {
+            if case .retry(_, true) = LibraryTransferRetry.decision(for: error, attempt: 0) {
+                throw error
+            }
+            uncertainUploads.remove(name)
+            throw error
         }
-        downloading.insert(item.fileName)
-        defer { downloading.remove(item.fileName) }
-        guard let downloaded = try await remote.download(fileName: item.fileName) else { return false }
+    }
+
+    static func downloadHeadroom(fileSize: Int64) -> Int64 {
+        // The staged CKAsset and the protected local copy coexist. Older rows may lack a size.
+        let bytes = fileSize > 0 ? fileSize : 48 * 1_024 * 1_024
+        let reserve = RecordingStorageMonitor.safetyReserveBytes
+        return min(bytes, (Int64.max - reserve) / 2) * 2 + reserve
+    }
+
+    @concurrent private static func install(_ source: URL, item: Item) async throws {
         let destination = try item.kind.ensureDirectory().appendingPathComponent(item.fileName)
-        // Copy beside the destination and swap in whole, so a player never opens
-        // half a recording; the `.download` suffix keeps orphan recovery off it.
         let partial = destination.appendingPathExtension("download")
-        try? FileManager.default.removeItem(at: partial)
-        try FileManager.default.copyItem(at: downloaded, to: partial)
-        RecordingProtection.apply(to: partial)
-        try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.moveItem(at: partial, to: destination)
-        return true
+        let files = FileManager.default
+        try? files.removeItem(at: partial)
+        defer { try? files.removeItem(at: partial) }
+        try files.copyItem(at: source, to: partial)
+        try RecordingProtection.applyAndVerify(to: partial)
+        // Same-directory rename publishes the whole file in one step.
+        try files.moveItem(at: partial, to: destination)
     }
 
     private func markSynced(_ fileName: String) {
@@ -187,5 +327,7 @@ final class LibraryFileSync {
     /// next pass would delete every synced file locally and in iCloud.
     static func forgetSyncedFiles(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: syncedFilesKey)
+        defaults.removeObject(forKey: uncertainUploadsKey)
+        defaults.removeObject(forKey: retryDatesKey)
     }
 }

@@ -19,7 +19,9 @@ struct RecordingSegmentRow: View {
     let enhancement: PlaybackEnhancementViewModel
     @Binding var pendingRetranscribe: Recording?
     /// The audio is still on its way from iCloud (synced from another device).
-    var isAwaitingAudio = false
+    var transferState: LibraryFileState?
+    let onRetryTransfer: () -> Void
+    private var isAwaitingAudio: Bool { transferState?.isDownloading == true }
     let onTogglePlay: () -> Void
     let onCancelTranscription: () -> Void
     let onStopTranscription: () -> Void
@@ -87,11 +89,19 @@ struct RecordingSegmentRow: View {
                     }
                     .font(Theme.caption)
                     .foregroundStyle(Theme.textTertiary)
-                    if isAwaitingAudio && !isLoaded {
-                        Label(NSLocalizedString("detail.audio_downloading", comment: "Downloading the recording from iCloud"),
-                              systemImage: "icloud.and.arrow.down")
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.textTertiary)
+                    if let message = transferState?.message {
+                        if case .failed = transferState {
+                            Label(message, systemImage: "exclamationmark.icloud")
+                                .font(Theme.caption)
+                                .foregroundStyle(Theme.warning)
+                            Button(NSLocalizedString("player.retry", comment: "Retry"), action: onRetryTransfer)
+                                .font(Theme.captionEmphasized)
+                                .buttonStyle(.borderless)
+                        } else {
+                            Text(message)
+                                .font(Theme.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
                     }
                 }
                 Spacer(minLength: 8)

@@ -42,11 +42,13 @@ final class RecordingCompactionViewModel {
     static let largestMeetingsLimit = 8
 
     private let modelContext: ModelContext
+    private let backedUpFiles: () -> Set<String>?
     private var runTask: Task<Void, Never>?
 
     var isRunning: Bool { progress != nil }
 
-    init(modelContext: ModelContext) {
+    init(modelContext: ModelContext, backedUpFiles: @escaping () -> Set<String>? = { nil }) {
+        self.backedUpFiles = backedUpFiles
         self.modelContext = modelContext
     }
 
@@ -60,10 +62,19 @@ final class RecordingCompactionViewModel {
         guard let recordings = try? modelContext.fetch(FetchDescriptor<Recording>()) else { return }
 
         let compactor = RecordingCompactor(targetBitRate: targetBitRate)
-        let candidates = compactor.candidates(from: recordings.compactMap(Self.candidate(for:)))
+        let candidates = compactor.candidates(from: compactionInputs(recordings))
         candidateCount = candidates.count
         estimatedSavings = compactor.estimatedSavings(for: candidates)
         largestMeetings = Self.largestMeetings(from: recordings, limit: Self.largestMeetingsLimit)
+    }
+
+    private func compactionInputs(_ recordings: [Recording]) -> [RecordingCompactor.Candidate] {
+        // While sync is enabled, preserve the original bytes until their first upload is confirmed.
+        let confirmed = backedUpFiles()
+        return recordings.compactMap { recording in
+            guard confirmed?.contains(recording.fileName) != false else { return nil }
+            return Self.candidate(for: recording)
+        }
     }
 
     /// Only completed transcriptions are eligible: a pending, in-progress or
@@ -132,7 +143,7 @@ final class RecordingCompactionViewModel {
             && recording.transcriptionStatus == .done {
             byFileName[recording.fileName] = recording
         }
-        let candidates = compactor.candidates(from: recordings.compactMap(Self.candidate(for:)))
+        let candidates = compactor.candidates(from: compactionInputs(recordings))
         guard !candidates.isEmpty else {
             completedSavings = 0
             return

@@ -158,7 +158,7 @@ extension MeetingDetailView {
         guard let fileSync = librarySync?.fileSync, !isAudioHere(recording) else { return true }
         fetchingAudioFor = recording.id
         defer { fetchingAudioFor = nil }
-        let fetched = try await fileSync.fetchNow(.init(kind: .recording, fileName: recording.fileName, isReady: true))
+        let fetched = try await fileSync.fetchNow(syncItem(recording))
         if !fetched {
             reportPlaybackFailure(AppError.audioError(NSLocalizedString(
                 "detail.audio_not_uploaded",
@@ -172,11 +172,14 @@ extension MeetingDetailView {
         FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: recording.fileName).path)
     }
 
-    /// Whether the row should show a download instead of a play button.
-    func isAwaitingAudio(_ recording: Recording) -> Bool {
-        fetchingAudioFor == recording.id
-            || librarySync?.fileSync?.downloading.contains(recording.fileName) == true
-            || (librarySync?.fileSync != nil && !isAudioHere(recording))
+    func syncItem(_ recording: Recording) -> LibraryFileSync.Item {
+        .init(kind: .recording, fileName: recording.fileName, isReady: recording.isReadyForConsumption, fileSize: recording.fileSize)
+    }
+
+    func transferState(_ recording: Recording) -> LibraryFileState? {
+        guard let librarySync, librarySync.isEnabled, recording.isReadyForConsumption else { return nil }
+        if let state = librarySync.fileStates[recording.fileName] { return state }
+        return isAudioHere(recording) ? nil : .notOnThisDevice
     }
 
     /// Play the enhanced copy only when the user has asked for it *and* a copy

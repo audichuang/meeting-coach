@@ -564,6 +564,17 @@
 "settings.library_sync_title" = "Sincronizzazione iCloud";
 "settings.library_sync" = "Sincronizza le riunioni tramite iCloud";
 "settings.library_sync_footer" = "Riunioni, trascrizioni, riepiloghi e registrazioni si sincronizzano con gli altri dispositivi con lo stesso ID Apple. Eliminare una riunione la elimina ovunque. Disattivare la sincronizzazione la interrompe soltanto; ciò che è già in iCloud resta lì.";
+"sync.file.waiting" = "In attesa di caricamento";
+"sync.file.wifi" = "In attesa del Wi-Fi";
+"sync.file.missing" = "Non scaricato";
+"sync.file.uploading" = "Caricamento…";
+"sync.file.quota" = "Lo spazio iCloud è esaurito. Libera spazio e riprova.";
+"sync.status.file_failed" = "File con errore di sincronizzazione: %d";
+"sync.status.queued" = "File in attesa di caricamento: %d";
+"sync.status.uploading" = "Caricamento di %d file…";
+"sync.status.wifi" = "File in attesa del Wi-Fi: %d";
+"sync.status.missing" = "File non scaricati: %d";
+"settings.library_sync_wifi" = "Le registrazioni si sincronizzano tramite Wi-Fi, salvo quando abiliti i trasferimenti su rete cellulare.";
 "settings.library_sync_restart" = "Ha effetto alla prossima apertura dell’app.";
 "sync.status.syncing" = "Sincronizzazione con iCloud…";
 "sync.status.downloading" = "Download di %d file da iCloud…";

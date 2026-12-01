@@ -210,16 +210,24 @@ struct KurnApp: App {
                     guard let appEnvironment else { return }
                     handleScenePhaseChange(phase, environment: appEnvironment)
                 }
+                .onChange(of: settings.largeTransferPolicy) { _, _ in
+                    syncLibraryFiles()
+                }
                 // Rows another device recorded arrive here before their files;
                 // fetch them now rather than at the next activation.
                 .onReceive(
                     NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
+                        .merge(with: NotificationCenter.default.publisher(for: NetworkPathObserver.pathAvailable))
                         .receive(on: DispatchQueue.main)
                 ) { _ in
-                    guard let environment = appEnvironment, let fileSync = environment.librarySync.fileSync else { return }
-                    Task { await fileSync.sync(context: environment.modelContainer.mainContext) }
+                    syncLibraryFiles()
                 }
         }
+    }
+
+    private func syncLibraryFiles() {
+        guard let environment = appEnvironment, let fileSync = environment.librarySync.fileSync else { return }
+        Task { await fileSync.sync(context: environment.modelContainer.mainContext) }
     }
 
     @ViewBuilder

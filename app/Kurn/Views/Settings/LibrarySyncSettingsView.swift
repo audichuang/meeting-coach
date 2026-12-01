@@ -28,6 +28,7 @@ struct LibrarySyncSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(NSLocalizedString("settings.library_sync_footer", comment: "What library sync does"))
+                    Text(NSLocalizedString("settings.library_sync_wifi", comment: "Cellular transfer policy"))
                     if settings.librarySyncEnabled != LibrarySync.enabledAtLaunch {
                         Text(NSLocalizedString("settings.library_sync_restart", comment: "Applies after reopening the app"))
                             .foregroundStyle(Theme.warning)

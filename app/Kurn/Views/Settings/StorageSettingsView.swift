@@ -100,7 +100,9 @@ struct StorageSettingsView: View {
         .navigationTitle(NSLocalizedString("settings.storage", comment: "Storage"))
         .task {
             if compaction == nil {
-                compaction = RecordingCompactionViewModel(modelContext: modelContext)
+                compaction = RecordingCompactionViewModel(modelContext: modelContext) {
+                    LibrarySync.enabledAtLaunch ? LibraryFileSync.syncedFiles(in: .standard) : nil
+                }
             }
             compaction?.refresh(targetBitRate: settings.audioQuality.bitRate)
             refreshStorage()

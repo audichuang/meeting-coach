@@ -62,7 +62,9 @@ enum CloudKitSchemaInitializer {
         try Data("schema".utf8).write(to: placeholder)
         let remote = CloudKitLibraryFileRemote()
         let name = "schema-placeholder-\(UUID().uuidString)"
-        try await remote.upload(fileName: name, from: placeholder)
+        try await remote.upload(fileName: name, from: placeholder, options: .init(
+            allowsCellular: false, userInitiated: true, progress: { _ in }
+        ))
         _ = await remote.delete(fileNames: [name])
     }
 }

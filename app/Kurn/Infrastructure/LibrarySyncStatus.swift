@@ -40,7 +40,8 @@ final class LibrarySyncStatus {
         case off
         case noAccount
         case waiting
-        case syncing(downloads: Int)
+        case syncing
+        case files(LibraryFileActivity, Int)
         case synced(Date)
         case failed
     }
@@ -58,19 +59,31 @@ final class LibrarySyncStatus {
         self.onImportFinished = onImportFinished
     }
 
+    #if DEBUG
+    var screenshotStates: [String: LibraryFileState] = [:]
+    #endif
+
+    var fileStates: [String: LibraryFileState] {
+        #if DEBUG
+        if !screenshotStates.isEmpty { return screenshotStates }
+        #endif
+        return fileSync?.states ?? [:]
+    }
+
     var phase: Phase {
         Self.phase(
             isEnabled: isEnabled,
             accountAvailable: accountAvailable,
             activity: activity,
-            downloads: fileSync?.downloading.count ?? 0
+            files: fileStates.values
         )
     }
 
-    static func phase(isEnabled: Bool, accountAvailable: Bool?, activity: LibrarySyncActivity, downloads: Int) -> Phase {
+    static func phase(isEnabled: Bool, accountAvailable: Bool?, activity: LibrarySyncActivity, files: some Sequence<LibraryFileState>) -> Phase {
         guard isEnabled else { return .off }
         if accountAvailable == false { return .noAccount }
-        if !activity.running.isEmpty || downloads > 0 { return .syncing(downloads: downloads) }
+        if let (group, count) = LibraryFileActivity.summary(files) { return .files(group, count) }
+        if !activity.running.isEmpty { return .syncing }
         if activity.lastFailed { return .failed }
         if let lastSuccess = activity.lastSuccess { return .synced(lastSuccess) }
         return .waiting

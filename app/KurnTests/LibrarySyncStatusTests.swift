@@ -14,24 +14,25 @@ struct LibrarySyncStatusTests {
     private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
     @Test func offWhenSyncIsOff() {
-        #expect(LibrarySyncStatus.phase(isEnabled: false, accountAvailable: false, activity: .init(), downloads: 3) == .off)
+        #expect(LibrarySyncStatus.phase(isEnabled: false, accountAvailable: false, activity: .init(), files: [.uploading(nil)]) == .off)
     }
 
     @Test func noAccountOutranksEverythingElse() {
         var activity = LibrarySyncActivity()
         activity.record(id: UUID(), endedAt: nil, succeeded: false)
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: false, activity: activity, downloads: 1) == .noAccount)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: false, activity: activity, files: [.downloading(nil)]) == .noAccount)
     }
 
     @Test func waitingUntilTheFirstEventFinishes() {
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: nil, activity: .init(), downloads: 0) == .waiting)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: nil, activity: .init(), files: []) == .waiting)
     }
 
     @Test func runningEventsAndDownloadsReadAsSyncing() {
         var activity = LibrarySyncActivity()
         activity.record(id: UUID(), endedAt: nil, succeeded: false)
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, downloads: 0) == .syncing(downloads: 0))
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: .init(), downloads: 2) == .syncing(downloads: 2))
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, files: []) == .syncing)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: .init(),
+                                        files: [.downloading(nil), .downloading(nil)]) == .files(.downloading, 2))
     }
 
     @Test func aFinishedEventEndsSyncingAndRecordsWhen() {
@@ -40,16 +41,43 @@ struct LibrarySyncStatusTests {
         activity.record(id: id, endedAt: nil, succeeded: false)
         activity.record(id: id, endedAt: t0, succeeded: true)
         #expect(activity.running.isEmpty)
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, downloads: 0) == .synced(t0))
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, files: []) == .synced(t0))
     }
 
     @Test func aFailureShowsUntilTheNextSuccess() {
         var activity = LibrarySyncActivity()
         activity.record(id: UUID(), endedAt: t0, succeeded: false)
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, downloads: 0) == .failed)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, files: []) == .failed)
         activity.record(id: UUID(), endedAt: t0.addingTimeInterval(60), succeeded: true)
-        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, downloads: 0)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, files: [])
             == .synced(t0.addingTimeInterval(60)))
+    }
+
+    @Test func badgeCountsFilesAndPrioritizesFailuresOverMetadataSuccess() throws {
+        var activity = LibrarySyncActivity()
+        activity.record(id: UUID(), endedAt: t0, succeeded: true)
+        let failed = LibraryFileState.failed(reason: "Synthetic failure", retryable: true)
+        let groups: [(LibraryFileState, LibraryFileActivity)] = [
+            (failed, .failed), (.notOnThisDevice, .notOnThisDevice), (.waitingToUpload, .waitingToUpload),
+            (.uploading(nil), .uploading), (.downloading(0.6), .downloading), (.waitingForWiFi, .waitingForWiFi)
+        ]
+        for (state, group) in groups {
+            let phase = LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity,
+                                                files: [.backedUp, state, state])
+            #expect(phase == .files(group, 2))
+            let content = try #require(LibrarySyncStatus.content(for: phase))
+            #expect(content.text.contains("2"))
+            #expect(content.isBusy == (group == .uploading || group == .downloading))
+            #expect(content.isProblem == (group == .failed))
+            #expect(state.message != nil)
+        }
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity,
+                                        files: [.uploading(0.9), failed]) == .files(.failed, 1))
+        #expect(LibraryFileState.backedUp.message == nil)
+        #expect(failed.message == "Synthetic failure")
+        #expect(LibraryFileState.downloading(nil).isDownloading)
+        #expect(!LibraryFileState.waitingForWiFi.isDownloading)
+        #expect(LibraryFileState.uploading(0.42).message?.contains("42") == true)
     }
 
     @Test func aFinishedImportFetchesFiles() {
