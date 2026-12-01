@@ -12,12 +12,30 @@
 //
 
 import AVFoundation
+import CoreML
 import Foundation
 import KurnCore
 import Testing
 @testable import Kurn
 
 struct SpeechEnhancerTests {
+    @Test func predictionOutputSkipsAcceleratorPadding() throws {
+        let source = MLMultiArray(shape: [2, 3], dataType: .float32, strides: [4, 1])
+        source.withUnsafeMutableBufferPointer(ofType: Float.self) { buffer, strides in
+            for row in 0..<2 {
+                for column in 0..<3 {
+                    buffer[row * strides[0] + column] = Float(row * 3 + column + 1)
+                }
+            }
+            buffer[3] = -99
+        }
+        let destination = try MLMultiArray(shape: source.shape, dataType: .float32)
+
+        try SpeechEnhancer.copyPredictionOutput(source, into: destination)
+
+        #expect((0..<destination.count).map { destination[$0].intValue } == [1, 2, 3, 4, 5, 6])
+    }
+
     @Test func dryWetRatioIsApplied() {
         let dry = [Float](repeating: 1, count: 64)
         let wet = [Float](repeating: -1, count: 64)

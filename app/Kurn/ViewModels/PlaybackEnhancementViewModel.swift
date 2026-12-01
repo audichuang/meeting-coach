@@ -98,7 +98,9 @@ final class PlaybackEnhancementViewModel {
         let fileName = recording.fileName
         progressByID[id] = 0
         failedIDs.remove(id)
-        tasks[id] = Task { [weak self] in
+        // An hour-long render should yield CPU scheduling priority to the live
+        // player and the UI that remain active while the copy is generated.
+        tasks[id] = Task(priority: .utility) { [weak self] in
             let succeeded = await self?.run(recordingID: id, fileName: fileName) ?? false
             self?.tasks[id] = nil
             self?.progressByID.removeValue(forKey: id)

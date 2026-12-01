@@ -32,10 +32,9 @@ import os
 
 struct PlaybackEnhancementRenderer: Sendable {
 
-    /// Bump when the tuning changes. Copies stamped with an older version are
-    /// regenerated rather than served, so a tuning fix reaches recordings the user
-    /// already enhanced.
-    static let currentVersion = 3
+    /// Version 3 could contain distortion from misread GTCRN recurrent state.
+    /// The next request regenerates that copy from the original.
+    static let currentVersion = 4
 
     /// Output rate. Matches `AudioRecorderService.storageSampleRate`, so the copy
     /// keeps the original's full bandwidth.

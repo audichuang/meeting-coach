@@ -233,13 +233,13 @@ extension MeetingDetailView {
     }
 
     func seek(_ recording: Recording, to time: TimeInterval) {
-        guard !enhancement.isEnhancing(recording) else { return }
         if blockPlaybackIfRecording() { return }
         guard fetchingAudioFor == nil else { return }
         playbackFailure = nil
         Task {
             do {
                 if player.loadedFileName != recording.fileName {
+                    guard !enhancement.isEnhancing(recording) else { return }
                     try await ensureAudioIsHere(recording)
                     if blockPlaybackIfRecording() { return }
                     try await player.load(

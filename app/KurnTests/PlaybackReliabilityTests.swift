@@ -98,8 +98,11 @@ struct PlaybackReliabilityTests {
         #expect(PlaybackTransport.toggleAction(loadedHere: true, isPlaying: true, isEnhancing: true) == .pause)
     }
 
-    @Test func startingOrReloadingIsBlockedWhileEnhancing() {
-        #expect(PlaybackTransport.toggleAction(loadedHere: true, isPlaying: false, isEnhancing: true) == .ignore)
+    @Test func resumingTheLoadedOriginalWorksWhileEnhancing() {
+        #expect(PlaybackTransport.toggleAction(loadedHere: true, isPlaying: false, isEnhancing: true) == .resume)
+    }
+
+    @Test func loadingIsBlockedWhileEnhancing() {
         #expect(PlaybackTransport.toggleAction(loadedHere: false, isPlaying: false, isEnhancing: true) == .ignore)
         // Another recording is playing, this one is rendering: still not ours to pause.
         #expect(PlaybackTransport.toggleAction(loadedHere: false, isPlaying: true, isEnhancing: true) == .ignore)

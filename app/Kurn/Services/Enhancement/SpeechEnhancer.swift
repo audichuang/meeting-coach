@@ -131,6 +131,15 @@ actor SpeechEnhancer: SpeechEnhancing {
         return 0
     }
 
+    static func copyPredictionOutput(_ output: MLMultiArray?, into destination: MLMultiArray) throws {
+        guard let output, output.shape == destination.shape else {
+            throw EnhancementInferenceError.invalidOutput
+        }
+        // Accelerated Core ML backends can pad rows. A flat pointer copy reads
+        // padding as recurrent state and corrupts the next inference frame.
+        output.transfer(to: destination)
+    }
+
     private func resolveConfig() -> SpeechEnhancerModelConfig? {
         if !resolved {
             resolved = true
@@ -322,33 +331,21 @@ private struct StreamState {
 
             let provider = try MLDictionaryFeatureProvider(dictionary: inputs)
             let prediction = try model.prediction(from: provider)
-            guard let enhanced = prediction.featureValue(
-                for: config.spectrumOutput
-            )?.multiArrayValue,
-            enhanced.count == config.binCount * 2 else {
-                throw EnhancementInferenceError.invalidOutput
-            }
-
-            let enhancedValues = enhanced.dataPointer.bindMemory(
-                to: Float.self,
-                capacity: config.binCount * 2
+            try SpeechEnhancer.copyPredictionOutput(
+                prediction.featureValue(for: config.spectrumOutput)?.multiArrayValue,
+                into: spectrum
             )
-            for bin in 0..<config.binCount {
-                real[bin] = enhancedValues[bin * 2]
-                imaginary[bin] = enhancedValues[bin * 2 + 1]
+            spectrum.withUnsafeBufferPointer(ofType: Float.self) { values in
+                for bin in 0..<config.binCount {
+                    real[bin] = values[bin * 2]
+                    imaginary[bin] = values[bin * 2 + 1]
+                }
             }
 
-            for index in config.states.indices {
-                let stateConfig = config.states[index]
-                guard let next = prediction.featureValue(
-                    for: stateConfig.output
-                )?.multiArrayValue,
-                next.count == stateConfig.elementCount else {
-                    throw EnhancementInferenceError.invalidOutput
-                }
-                states[index].dataPointer.assumingMemoryBound(to: Float.self).update(
-                    from: next.dataPointer.assumingMemoryBound(to: Float.self),
-                    count: stateConfig.elementCount
+            for (stateConfig, tensor) in zip(config.states, states) {
+                try SpeechEnhancer.copyPredictionOutput(
+                    prediction.featureValue(for: stateConfig.output)?.multiArrayValue,
+                    into: tensor
                 )
             }
         }

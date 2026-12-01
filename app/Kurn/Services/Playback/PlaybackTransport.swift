@@ -31,12 +31,10 @@ enum PlayToggleAction: Equatable {
 }
 
 enum PlaybackTransport {
-    /// Pausing must always work; only starting or reloading is blocked while the
-    /// enhanced copy renders (the player would otherwise open a half-written file).
+    /// An open player still holds the original while the derived copy renders.
     static func toggleAction(loadedHere: Bool, isPlaying: Bool, isEnhancing: Bool) -> PlayToggleAction {
-        if loadedHere && isPlaying { return .pause }
-        if isEnhancing { return .ignore }
-        return loadedHere ? .resume : .load
+        if loadedHere { return isPlaying ? .pause : .resume }
+        return isEnhancing ? .ignore : .load
     }
 
     /// A finished enhancement render may only swap the variant if the recording

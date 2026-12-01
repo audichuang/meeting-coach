@@ -35,7 +35,7 @@ struct RecordingSegmentRow: View {
         let phase = transcription?.phase(for: recording)
         let postTranscriptionPhase = transcription?.postTranscriptionPhase(for: recording)
         let enhancementProgress = enhancement.progress(for: recording)
-        let isEnhancing = enhancementProgress != nil
+        let isEnhancementBlockingLoad = !isLoaded && enhancementProgress != nil
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Button { onTogglePlay() } label: {
@@ -51,7 +51,7 @@ struct RecordingSegmentRow: View {
                             Image(systemName: "waveform.badge.exclamationmark")
                                 .font(Theme.footnote)
                                 .foregroundStyle(Theme.warning)
-                        } else if isEnhancing || (isAwaitingAudio && !isLoaded) {
+                        } else if isEnhancementBlockingLoad || (isAwaitingAudio && !isLoaded) {
                             ProgressView()
                                 .progressViewStyle(.circular)
                                 .controlSize(.small)
@@ -63,7 +63,7 @@ struct RecordingSegmentRow: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .disabled(isEnhancing || !recording.isReadyForConsumption)
+                .disabled(isEnhancementBlockingLoad || !recording.isReadyForConsumption)
                 .accessibilityLabel(
                     recording.isCaptureInProgress
                         ? NSLocalizedString("detail.recording_in_progress", comment: "Recording in progress")
@@ -71,7 +71,7 @@ struct RecordingSegmentRow: View {
                         ? NSLocalizedString("detail.recording_recovery_needed", comment: "Recording needs recovery")
                         : (isAwaitingAudio && !isLoaded)
                         ? NSLocalizedString("detail.audio_downloading", comment: "Downloading the recording from iCloud")
-                        : (isEnhancing
+                        : (isEnhancementBlockingLoad
                             ? NSLocalizedString("detail.enhancing_audio", comment: "Enhancing audio")
                             : ((isLoaded && player.isPlaying)
                                 ? NSLocalizedString("detail.pause_recording", comment: "Pause recording")
