@@ -59,7 +59,7 @@ enum LibraryFileActivity: Int, CaseIterable {
         case .uploading: self = .uploading
         case .waitingToUpload: self = .waitingToUpload
         case .waitingForWiFi: self = .waitingForWiFi
-        case .notOnThisDevice: self = .notOnThisDevice
+        case .notOnThisDevice: return nil
         case .backedUp: return nil
         }
     }

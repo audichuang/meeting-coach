@@ -58,7 +58,7 @@ struct LibrarySyncStatusTests {
         activity.record(id: UUID(), endedAt: t0, succeeded: true)
         let failed = LibraryFileState.failed(reason: "Synthetic failure", retryable: true)
         let groups: [(LibraryFileState, LibraryFileActivity)] = [
-            (failed, .failed), (.notOnThisDevice, .notOnThisDevice), (.waitingToUpload, .waitingToUpload),
+            (failed, .failed), (.waitingToUpload, .waitingToUpload),
             (.uploading(nil), .uploading), (.downloading(0.6), .downloading), (.waitingForWiFi, .waitingForWiFi)
         ]
         for (state, group) in groups {
@@ -78,6 +78,15 @@ struct LibrarySyncStatusTests {
         #expect(LibraryFileState.downloading(nil).isDownloading)
         #expect(!LibraryFileState.waitingForWiFi.isDownloading)
         #expect(LibraryFileState.uploading(0.42).message?.contains("42") == true)
+    }
+
+    @Test func exportFailureOutranksQueueAndMissingSourceDoesNotBlockSynced() {
+        var activity = LibrarySyncActivity()
+        activity.record(id: UUID(), endedAt: t0, succeeded: false)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, files: [.waitingToUpload]) == .failed)
+        activity.record(id: UUID(), endedAt: t0, succeeded: true)
+        #expect(LibrarySyncStatus.phase(isEnabled: true, accountAvailable: true, activity: activity, files: [.notOnThisDevice]) == .synced(t0))
+        #expect(LibrarySyncStatus.content(for: .noAccount)?.isProblem == false)
     }
 
     @Test func aFinishedImportFetchesFiles() {

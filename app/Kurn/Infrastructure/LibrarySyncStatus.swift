@@ -82,9 +82,11 @@ final class LibrarySyncStatus {
     static func phase(isEnabled: Bool, accountAvailable: Bool?, activity: LibrarySyncActivity, files: some Sequence<LibraryFileState>) -> Phase {
         guard isEnabled else { return .off }
         if accountAvailable == false { return .noAccount }
-        if let (group, count) = LibraryFileActivity.summary(files) { return .files(group, count) }
-        if !activity.running.isEmpty { return .syncing }
+        let summary = LibraryFileActivity.summary(files)
+        if let (group, count) = summary, group == .failed { return .files(group, count) }
         if activity.lastFailed { return .failed }
+        if let (group, count) = summary { return .files(group, count) }
+        if !activity.running.isEmpty { return .syncing }
         if let lastSuccess = activity.lastSuccess { return .synced(lastSuccess) }
         return .waiting
     }

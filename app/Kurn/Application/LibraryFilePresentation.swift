@@ -39,7 +39,7 @@ extension LibrarySyncStatus {
         case .off:
             return nil
         case .noAccount:
-            return Content(symbol: "icloud.slash", text: NSLocalizedString("sync.status.no_account", comment: "Not signed in to iCloud"), isProblem: true)
+            return Content(symbol: "icloud.slash", text: NSLocalizedString("sync.status.no_account", comment: "Not signed in to iCloud"))
         case .waiting:
             return Content(symbol: "icloud", text: NSLocalizedString("sync.status.waiting", comment: "Connecting to iCloud"), isBusy: true)
         case let .files(activity, count):
