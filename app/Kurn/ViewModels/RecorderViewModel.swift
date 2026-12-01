@@ -81,6 +81,8 @@ final class RecorderViewModel {
     private var micChoiceContinuation: CheckedContinuation<String?, Never>?
     private var finishAfterErrorDismissal = false
     private let lockScreenController = LockScreenRecordingController()
+    /// Test seam: the Live Activity controller itself is not observable without ActivityKit.
+    private let alertLiveActivityOverride: (@MainActor () -> Void)?
     /// Invoked once a recording is actually persisted (not on the "ignored"
     /// no-result/too-short paths, and not on a save failure) — lets the caller
     /// bump the local usage counter without threading `AppSettings` through
@@ -101,6 +103,7 @@ final class RecorderViewModel {
         lifecycleSaver: any RecordingLifecycleSaving = ModelContextRecordingLifecycleSaver(),
         notificationCoordinator: RecordingNotificationCoordinator = RecordingNotificationCoordinator(),
         isInBackground: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
+        alertLiveActivity: (@MainActor () -> Void)? = nil,
         photoWriter: @escaping (Data, UUID) throws -> String = { try PhotoFileStore.write($0, recordingID: $1) },
         photoDeleter: @escaping (String) -> Void = PhotoFileStore.delete,
         onRecordingSaved: @escaping () -> Void = {}
@@ -123,6 +126,7 @@ final class RecorderViewModel {
         self.lifecycleSaver = lifecycleSaver
         self.notificationCoordinator = notificationCoordinator
         self.isInBackground = isInBackground
+        self.alertLiveActivityOverride = alertLiveActivity
         self.photoWriter = photoWriter
         self.photoDeleter = photoDeleter
         self.alwaysUseBuiltInMic = options.alwaysUseBuiltInMic
@@ -622,13 +626,18 @@ final class RecorderViewModel {
 
     func handleSceneDidEnterBackground() {
         paperNotes.flushForBackground()
+        // Re-run the decision: a pause that began in the foreground may now need the Live Activity alert.
+        if hasInvoluntaryPause { interruptionBegan() }
     }
 
     private func interruptionBegan() {
         notificationCoordinator.interruptionBegan(
             isEnabledInSettings: notifyOnRecordingInterruption,
             isInBackground: isInBackground()
-        ) { [weak self] in self?.lockScreenController.alertInterruption() }
+        ) { [weak self] in
+            guard let self else { return }
+            if let override = self.alertLiveActivityOverride { override() } else { self.lockScreenController.alertInterruption() }
+        }
     }
 
     private func finishExternalRecordingState() {

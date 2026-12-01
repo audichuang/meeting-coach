@@ -284,6 +284,52 @@ struct RecordingNotificationAndFreshnessTests {
         #expect(!viewModel.hasInvoluntaryPause)
     }
 
+    @Test func enteringBackgroundDuringAnInvoluntaryPauseRerunsTheInterruptionDecision() async throws {
+        for authorized in [false, true] {
+            let container = TestModelContainer.make()
+            let context = container.mainContext
+            let meeting = Meeting(title: "Synthetic")
+            context.insert(meeting)
+            try context.save()
+
+            let spy = SpyNotificationDelivery(status: authorized ? .authorized : .denied)
+            let recorder = AudioRecorderService(
+                engine: FakeAudioCaptureEngine(),
+                sink: FakeAudioSinkWriting(),
+                stallInterval: 3_600,
+                microphonePermission: { true }
+            )
+            var inBackground = false
+            var alerts = 0
+            let viewModel = RecorderViewModel(
+                meeting: meeting,
+                modelContext: context,
+                defaultMode: .onDevice,
+                options: RecorderOptions(alwaysUseBuiltInMic: true, notifyOnRecordingInterruption: true),
+                recorder: recorder,
+                fileFinalizer: StubRecordingFileFinalizer(result: FinalizedRecordingFile(duration: 4, fileSize: 2_048)),
+                lifecycleSaver: ScriptedRecordingLifecycleSaver(),
+                notificationCoordinator: RecordingNotificationCoordinator(delivery: spy),
+                isInBackground: { inBackground },
+                alertLiveActivity: { alerts += 1 }
+            )
+            defer { viewModel.cancel() }
+            await viewModel.startRecording()
+
+            recorder.handleCaptureEvent(.interruptionBegan)
+            for _ in 0..<100 { await Task.yield() }
+            // Foreground: authorized posts the notification, otherwise nothing alerts.
+            #expect(spy.snapshotPosted.count == (authorized ? 1 : 0) && alerts == 0, "authorized=\(authorized)")
+
+            inBackground = true
+            viewModel.handleSceneDidEnterBackground()
+            for _ in 0..<100 { await Task.yield() }
+            // Authorized: posted again under the same identifier (replaces it). Denied: Live Activity alert path ran.
+            #expect(spy.snapshotPosted.count == (authorized ? 2 : 0) && alerts == (authorized ? 0 : 1), "authorized=\(authorized)")
+            #expect(Set(spy.snapshotPosted.map(\.identifier)).count <= 1)
+        }
+    }
+
     @Test func viewModelNotifiesWhenResumingAUserPauseFails() async throws {
         let container = TestModelContainer.make()
         let context = container.mainContext
