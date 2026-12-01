@@ -6,7 +6,7 @@ extension ModelDownloadController {
         guard let set = ModelSet.speakerSets.first(where: { $0.group == group }) else { return }
         issues[set] = nil
         verifiedSpeakerSizes[set] = nil
-        settings.speakerModelsAutoInstallOff = true
+        if group == .diarization || group == .streamingDiarization { settings.speakerModelsAutoInstallOff = true }
     }
 
     func speakerSize(_ set: ModelSet) -> Int64 {
