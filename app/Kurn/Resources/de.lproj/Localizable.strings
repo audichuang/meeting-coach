@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "Aufnahmen komprimieren?";
 "settings.compact.message" = "Dabei werden %d bereits transkribierte Aufnahme(n) in der aktuellen Audioqualität neu codiert und etwa %@ freigegeben. Das lässt sich nicht rückgängig machen. Transkripte, Zusammenfassungen, Sprecher und die Suche bleiben unberührt.";
 "settings.compact.running" = "Aufnahmen werden komprimiert…";
+"settings.compact.current_recording" = "Aufnahme %1$lld / %2$lld";
 "settings.compact.done" = "Aufnahmen komprimiert";
 "settings.compact.result" = "%@ freigegeben.";
 "settings.compact_footer" = "Neu codiert werden nur Aufnahmen, die bereits transkribiert und größer als die aktuelle Qualitätsstufe sind. Was schon klein genug ist, bleibt unverändert.";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "Fehlgeschlagen";
 "player.enhancement.swap_failed" = "Umschalten der Sprachverbesserung fehlgeschlagen. Das bisherige Audio läuft weiter.";
 "player.prepare_failed" = "Diese Audiodatei konnte nicht für die Wiedergabe vorbereitet werden.";
+"player.play_failed" = "Die Wiedergabe konnte nicht gestartet werden.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Die Sprachverbesserung wird gespeichert und gilt auch für die nächsten Aufnahmen.";
 

@@ -240,17 +240,22 @@ final class AudioPlayerService: NSObject {
         }
     }
 
-    func play() {
-        guard !isRecordingActive(), let player else { return }
+    @discardableResult
+    func play() -> Bool {
+        guard !isRecordingActive(), let player else { return false }
         // Re-claims the Lock Screen controls after `yieldToOtherAudio()` handed
         // them to read-aloud; a no-op while this player already holds them.
         nowPlaying.activate(handlers: makeHandlers())
         // AVAudioPlayer refuses some routes and sessions; showing "playing" then would freeze the UI on a silent player.
-        guard player.play() else { return }
+        guard player.play() else {
+            pause()
+            return false
+        }
         player.rate = playbackRate
         isPlaying = true
         startTimer()
         publishNowPlaying()
+        return true
     }
 
     /// Set the playback speed, applying it live if a player is loaded.
@@ -345,7 +350,7 @@ final class AudioPlayerService: NSObject {
 
     private func makeHandlers() -> NowPlayingController.Handlers {
         NowPlayingController.Handlers(
-            play: { [weak self] in self?.play() },
+            play: { [weak self] in _ = self?.play() },
             pause: { [weak self] in self?.pause() },
             toggle: { [weak self] in self?.togglePlayPause() },
             skip: { [weak self] interval in self?.skip(by: interval) },

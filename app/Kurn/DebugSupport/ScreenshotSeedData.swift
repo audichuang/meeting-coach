@@ -41,6 +41,7 @@ enum ScreenshotSeedData {
         if ProcessInfo.processInfo.environment["KURN_DEBUG_SEED_LONG_TRANSCRIPT"] == "1" {
             seedLongTranscript(into: context)
         }
+        UITestLaunchOptions.seedAudioPreviews(context: context)
         try? context.save()
     }
 

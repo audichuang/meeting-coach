@@ -123,9 +123,18 @@ struct PlaybackReliabilityTests {
         let player = makePlayer(playSucceeds: false)
         try await player.load(fileName: "a.m4a")
 
-        player.play()
-
+        #expect(!player.play())
         #expect(!player.isPlaying)
+        player.stop()
+        #expect(!player.play(), "an unloaded service cannot begin playback")
+    }
+
+    @Test func successfulPlayReportsSuccess() async throws {
+        let player = makePlayer()
+        try await player.load(fileName: "a.m4a")
+
+        #expect(player.play())
+        #expect(player.isPlaying)
         player.stop()
     }
 

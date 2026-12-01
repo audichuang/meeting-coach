@@ -117,6 +117,7 @@ final class TranscriptionCoordinator {
     /// it to retry just the correction stage without repeating the rest of
     /// the pipeline.
     let transcriptionService: TranscriptionService
+    private let prepareAudio: @MainActor (Recording) async throws -> Void
     /// Not `private` — `TranscriptionCoordinator+AITitle.swift` needs it.
     let aiTitleCoordinator: AITitleCoordinator
     /// App-wide settings, injected at construction by `AppComposition` so
@@ -144,6 +145,7 @@ final class TranscriptionCoordinator {
         reviewPrompt: ReviewPromptCoordinator? = nil,
         aiTitleCoordinator: AITitleCoordinator = AITitleCoordinator(),
         transcriptionService: TranscriptionService = TranscriptionService(),
+        prepareAudio: @escaping @MainActor (Recording) async throws -> Void = { _ in },
         onCoachTranscriptCommitted: (@MainActor (Meeting, Recording) -> Void)? = nil
     ) {
         self.modelContext = modelContext
@@ -153,6 +155,7 @@ final class TranscriptionCoordinator {
         self.reviewPrompt = reviewPrompt
         self.aiTitleCoordinator = aiTitleCoordinator
         self.transcriptionService = transcriptionService
+        self.prepareAudio = prepareAudio
         self.onCoachTranscriptCommitted = onCoachTranscriptCommitted
     }
 
@@ -231,6 +234,7 @@ final class TranscriptionCoordinator {
             AppLog.transcription.atInfo.info("VM: start ignored, already in flight id=\(recordingID, privacy: .public)")
             return nil
         }
+        clearTranscriptionError(for: recording)
         let task = Task { [weak self] in
             await self?.transcribe(recording, language: language, config: config)
             self?.transcriptionTasks[recordingID] = nil
@@ -316,32 +320,7 @@ final class TranscriptionCoordinator {
         recording.transcriptionMode = effectiveConfig.transcription.storageMode
         persist()
 
-        // Only the Apple Speech engine uses `SFSpeechRecognizer`; the FluidAudio
-        // and Whisper engines don't, so don't gate them on (or block them by a
-        // denial of) the Speech authorization.
-        let usesAppleSpeech = effectiveConfig.transcription == .appleSpeech
-        if usesAppleSpeech {
-            let authorized = await ensureSpeechAuthorization()
-            guard authorized else {
-                AppLog.transcription.atError.error("VM: speech permission denied id=\(recordingID, privacy: .public)")
-                recording.transcriptionStatus = .failed
-                persist()
-                // H9 PR 22: recording-scoped like the two failure paths
-                // below (PR 21) — this is also a per-attempt failure tied
-                // to one recording, not a `persist()`-shaped generic one.
-                errorsByRecording[recordingID] = .permissionDenied(
-                    NSLocalizedString("error.speech_permission", comment: "Speech permission")
-                )
-                ReliabilityLog.record(ReliabilityEvent(
-                    operationID: runID, operation: "transcription", outcome: .failed,
-                    elapsedSeconds: Date().timeIntervalSince(startedAt), code: AppError.permissionDenied("").logCode
-                ))
-                return
-            }
-        }
-
         // Capture primitives before suspending.
-        let fileURL = recording.fileURL
         let fileName = recording.fileName
         diarizationWarnings[recordingID] = nil
 
@@ -414,8 +393,15 @@ final class TranscriptionCoordinator {
         }
 
         do {
+            try Task.checkCancellation()
+            try await prepareAudio(recording)
+            try Task.checkCancellation()
+            // Only Apple Speech needs speech authorization; do not prompt until audio is available.
+            if effectiveConfig.transcription == .appleSpeech, !(await ensureSpeechAuthorization()) {
+                throw AppError.permissionDenied(NSLocalizedString("error.speech_permission", comment: "Speech permission"))
+            }
             let output = try await transcriptionService.transcribe(
-                fileURL: fileURL,
+                fileURL: recording.fileURL,
                 fileName: fileName,
                 language: effectiveLanguage,
                 config: effectiveConfig,

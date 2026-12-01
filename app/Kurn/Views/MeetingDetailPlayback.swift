@@ -10,7 +10,7 @@
 import KurnCore
 import SwiftUI
 
-/// A recording whose audio could not be loaded, kept for the mini player's
+/// A recording whose audio could not be loaded or played, kept for the mini player's
 /// retry instead of a one-off alert.
 struct PlaybackFailure: Equatable {
     let recordingID: UUID

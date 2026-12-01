@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "Compact recordings?";
 "settings.compact.message" = "This re-encodes %d transcribed recording(s) at your current audio quality, freeing about %@. It cannot be undone. Transcripts, summaries, speakers and search are not affected.";
 "settings.compact.running" = "Compacting recordings…";
+"settings.compact.current_recording" = "Recording %1$lld / %2$lld";
 "settings.compact.done" = "Recordings Compacted";
 "settings.compact.result" = "Freed %@.";
 "settings.compact_footer" = "Only recordings that are already transcribed and larger than the current quality setting are re-encoded. Anything already small enough is left alone.";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "Failed";
 "player.enhancement.swap_failed" = "Couldn't switch voice enhancement. Still playing the previous audio.";
 "player.prepare_failed" = "This audio couldn't be prepared for playback.";
+"player.play_failed" = "Playback could not start.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "Voice Enhancement is remembered and applies to recordings you play next.";
 

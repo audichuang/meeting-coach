@@ -82,12 +82,23 @@ final class AppComposition {
         let wiki = WikiCoordinator(modelContext: context, appSettings: settings)
         let reviewPrompt = ReviewPromptCoordinator()
         let summaries = SummaryViewModel(modelContext: context, appSettings: settings, reviewPrompt: reviewPrompt)
+        let librarySync = makeLibrarySync(context: context, settings: settings)
+        let fileSync = librarySync.fileSync
+        let fetchAudio: @MainActor (Recording) async throws -> Void = {
+            try await RecordingAudioFetch.ensureLocal($0, fileSync: fileSync)
+        }
+        #if DEBUG
+        let prepareAudio = UITestLaunchOptions.transcriptionAudioPreview ?? fetchAudio
+        #else
+        let prepareAudio = fetchAudio
+        #endif
         let transcription = TranscriptionCoordinator(
             modelContext: context,
             appSettings: settings,
             semanticIndexCoordinator: semanticIndex,
             wikiCoordinator: wiki,
             reviewPrompt: reviewPrompt,
+            prepareAudio: prepareAudio,
             onCoachTranscriptCommitted: { meeting, recording in
                 MeetingCoachFollowUp.finishAfterTranscript(
                     meeting: meeting,
@@ -98,8 +109,6 @@ final class AppComposition {
         )
         let coachFollowUp = MeetingCoachFollowUp(transcription: transcription, settings: settings)
         let meetingChats = MeetingChatStore(modelContext: context)
-        let librarySync = makeLibrarySync(context: context, settings: settings)
-        let fileSync = librarySync.fileSync
         let meetingLibrary = MeetingLibrary(
             context: context,
             onMeetingsDeleted: { meetingIDs in

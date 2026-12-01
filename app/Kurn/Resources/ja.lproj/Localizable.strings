@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "録音を圧縮しますか？";
 "settings.compact.message" = "文字起こし済みの録音%d件を現在の音質で再エンコードし、約%@を確保します。この操作は取り消せません。文字起こし、要約、話者、検索には影響しません。";
 "settings.compact.running" = "録音を圧縮中…";
+"settings.compact.current_recording" = "録音 %1$lld / %2$lld 件目";
 "settings.compact.done" = "録音を圧縮しました";
 "settings.compact.result" = "%@を確保しました。";
 "settings.compact_footer" = "すでに文字起こし済みで、現在の音質設定より大きい録音だけが再エンコードされます。すでに十分小さいものはそのままです。";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "失敗";
 "player.enhancement.swap_failed" = "音声強調の切り替えに失敗しました。元の音声を再生中です。";
 "player.prepare_failed" = "この音声を再生用に準備できませんでした。";
+"player.play_failed" = "再生を開始できませんでした。";
 "player.enhancement.original" = "オリジナル";
 "player.enhancement.footnote" = "音声強調の設定は記憶され、次に再生する録音にも適用されます。";
 

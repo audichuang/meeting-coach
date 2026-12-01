@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "Compacter les enregistrements ?";
 "settings.compact.message" = "Cette action réencode %d enregistrement(s) déjà transcrit(s) à la qualité audio actuelle et libère environ %@. Elle est irréversible. Les transcriptions, résumés, intervenants et la recherche ne sont pas affectés.";
 "settings.compact.running" = "Compactage des enregistrements…";
+"settings.compact.current_recording" = "Enregistrement %1$lld / %2$lld";
 "settings.compact.done" = "Enregistrements compactés";
 "settings.compact.result" = "%@ libérés.";
 "settings.compact_footer" = "Seuls les enregistrements déjà transcrits et plus volumineux que la qualité actuelle sont réencodés. Ce qui est déjà assez petit reste tel quel.";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "Échec";
 "player.enhancement.swap_failed" = "Impossible de changer l’amélioration vocale. La lecture continue avec l’audio précédent.";
 "player.prepare_failed" = "Impossible de préparer cet audio pour la lecture.";
+"player.play_failed" = "Impossible de démarrer la lecture.";
 "player.enhancement.original" = "Originale";
 "player.enhancement.footnote" = "L’amélioration de la voix est mémorisée et s’applique aux prochains enregistrements.";
 

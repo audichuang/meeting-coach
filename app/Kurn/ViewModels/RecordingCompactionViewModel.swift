@@ -31,8 +31,22 @@ final class RecordingCompactionViewModel {
     private(set) var estimatedSavings: Int64 = 0
     /// Largest meetings by total audio size, longest bar first.
     private(set) var largestMeetings: [MeetingUsage] = []
-    /// 0...1 across the whole run, or nil when nothing is running.
-    private(set) var progress: Double?
+    /// The file being processed, not a percentage of audio encoded.
+    struct FileProgress: Equatable {
+        let current: Int
+        let total: Int
+    }
+    private(set) var progress: FileProgress?
+
+    var progressLabel: String {
+        guard let progress else {
+            return NSLocalizedString("settings.compact.running", comment: "Compacting recordings")
+        }
+        return String(
+            format: NSLocalizedString("settings.compact.current_recording", comment: "Current recording and total"),
+            progress.current, progress.total
+        )
+    }
     /// Bytes reclaimed by the run that just finished, for the result dialog.
     var completedSavings: Int64?
     var error: AppError?
@@ -44,11 +58,19 @@ final class RecordingCompactionViewModel {
     private let modelContext: ModelContext
     private let fileSync: LibraryFileSync?
     private var runTask: Task<Void, Never>?
+    private let compactFile: @MainActor (RecordingCompactor, String) async throws -> Int64
 
-    var isRunning: Bool { progress != nil }
+    var isRunning: Bool { runTask != nil }
 
-    init(modelContext: ModelContext, fileSync: LibraryFileSync? = nil) {
+    init(
+        modelContext: ModelContext,
+        fileSync: LibraryFileSync? = nil,
+        compactFile: @escaping @MainActor (RecordingCompactor, String) async throws -> Int64 = {
+            try await $0.compact(fileName: $1)
+        }
+    ) {
         self.fileSync = fileSync
+        self.compactFile = compactFile
         self.modelContext = modelContext
     }
 
@@ -112,19 +134,20 @@ final class RecordingCompactionViewModel {
 
     /// Re-encode every candidate, updating progress as it goes. Safe to call
     /// again after it finishes; a second call while running is ignored.
-    func start(targetBitRate: Int) {
-        guard runTask == nil else { return }
+    @discardableResult
+    func start(targetBitRate: Int) -> Task<Void, Never>? {
+        guard runTask == nil else { return nil }
         // Don't compete with a live recording for disk and CPU — and never touch
         // files while the recorder owns one.
-        guard !RecordingCommandRouter.shared.hasActiveSession else { return }
+        guard !RecordingCommandRouter.shared.hasActiveSession else { return nil }
 
-        progress = 0
         completedSavings = nil
         runTask = Task { [weak self] in
             await self?.run(targetBitRate: targetBitRate)
             self?.runTask = nil
             self?.progress = nil
         }
+        return runTask
     }
 
     func cancel() {
@@ -154,10 +177,11 @@ final class RecordingCompactionViewModel {
             // Recheck at execution: another file may have spent minutes in the encoder.
             guard fileSync?.beginCompaction(candidate.fileName) != false else { continue }
             defer { fileSync?.endCompaction(candidate.fileName) }
+            progress = FileProgress(current: index + 1, total: candidates.count)
             do {
                 // Nonisolated `async`, so the decode/encode runs off the main
                 // actor; only the bookkeeping below is back on it.
-                saved += try await compactor.compact(fileName: candidate.fileName)
+                saved += try await compactFile(compactor, candidate.fileName)
             } catch is CancellationError {
                 break
             } catch let failure as AppError {
@@ -172,7 +196,6 @@ final class RecordingCompactionViewModel {
                 break
             }
             byFileName[candidate.fileName]?.refreshFileSize()
-            progress = Double(index + 1) / Double(candidates.count)
         }
 
         if let failure = modelContext.saveOrError() { error = failure }

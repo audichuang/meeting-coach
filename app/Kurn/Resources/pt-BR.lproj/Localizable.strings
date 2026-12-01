@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "Compactar gravações?";
 "settings.compact.message" = "Isto recodifica %d gravação(ões) já transcrita(s) na qualidade de áudio atual, liberando cerca de %@. Não é possível desfazer. Transcrições, resumos, falantes e busca não são afetados.";
 "settings.compact.running" = "Compactando gravações…";
+"settings.compact.current_recording" = "Gravação %1$lld / %2$lld";
 "settings.compact.done" = "Gravações Compactadas";
 "settings.compact.result" = "Liberado %@.";
 "settings.compact_footer" = "Apenas gravações já transcritas e maiores que a qualidade atual são recodificadas. O que já está pequeno o suficiente é mantido.";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "Falhou";
 "player.enhancement.swap_failed" = "Não foi possível alternar o aprimoramento de voz. Continua tocando o áudio anterior.";
 "player.prepare_failed" = "Não foi possível preparar este áudio para reprodução.";
+"player.play_failed" = "Não foi possível iniciar a reprodução.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "O realce de voz é lembrado e vale para as próximas gravações.";
 

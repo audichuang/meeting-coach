@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "压缩录音？";
 "settings.compact.message" = "此操作会按当前音频质量重新编码 %d 个已转录的录音，可释放约 %@。操作无法撤销。转录、摘要、说话人和搜索均不受影响。";
 "settings.compact.running" = "正在压缩录音…";
+"settings.compact.current_recording" = "第 %1$lld / %2$lld 个录音";
 "settings.compact.done" = "录音已压缩";
 "settings.compact.result" = "已释放 %@。";
 "settings.compact_footer" = "只有已完成转录且大于当前质量设置的录音才会被重新编码。已经足够小的录音保持不变。";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "失败";
 "player.enhancement.swap_failed" = "语音增强切换失败，仍在播放原声";
 "player.prepare_failed" = "无法准备这段音频进行播放";
+"player.play_failed" = "无法开始播放。";
 "player.enhancement.original" = "原声";
 "player.enhancement.footnote" = "语音增强的开关会被记住，之后播放的录音也会使用。";
 

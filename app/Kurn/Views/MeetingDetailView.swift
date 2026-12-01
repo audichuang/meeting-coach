@@ -70,7 +70,7 @@ struct MeetingDetailView: View {
         }
     }
 
-    @State var player = AudioPlayerService()
+    @State var player: AudioPlayerService
     /// Optional passthroughs, so a preview or test host without the
     /// environment objects renders instead of trapping.
     var transcription: TranscriptionCoordinator? { sharedTranscription }
@@ -169,6 +169,11 @@ struct MeetingDetailView: View {
 
     init(meeting: Meeting) {
         self.meeting = meeting
+        #if DEBUG
+        _player = State(initialValue: UITestLaunchOptions.playbackPreview() ?? AudioPlayerService())
+        #else
+        _player = State(initialValue: AudioPlayerService())
+        #endif
         let meetingID = meeting.id
         _queriedRecordings = Query(
             filter: #Predicate<Recording> { $0.meeting?.id == meetingID },

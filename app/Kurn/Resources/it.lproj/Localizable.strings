@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "Compattare le registrazioni?";
 "settings.compact.message" = "Questa operazione ricodifica %d registrazione/i già trascritta/e alla qualità audio attuale, liberando circa %@. Non è annullabile. Trascrizioni, riepiloghi, interlocutori e ricerca non vengono modificati.";
 "settings.compact.running" = "Compattazione registrazioni…";
+"settings.compact.current_recording" = "Registrazione %1$lld / %2$lld";
 "settings.compact.done" = "Registrazioni Compattate";
 "settings.compact.result" = "Liberati %@.";
 "settings.compact_footer" = "Vengono ricodificate solo le registrazioni già trascritte e più grandi della qualità attuale. Ciò che è già abbastanza piccolo resta invariato.";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "Non riuscito";
 "player.enhancement.swap_failed" = "Impossibile cambiare il miglioramento vocale. Continua la riproduzione dell’audio precedente.";
 "player.prepare_failed" = "Impossibile preparare questo audio per la riproduzione.";
+"player.play_failed" = "Impossibile avviare la riproduzione.";
 "player.enhancement.original" = "Originale";
 "player.enhancement.footnote" = "Il miglioramento voce viene ricordato e vale anche per le prossime registrazioni.";
 

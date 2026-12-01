@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "¿Compactar grabaciones?";
 "settings.compact.message" = "Esto recodifica %d grabación(es) ya transcrita(s) con la calidad de audio actual y libera unos %@. No se puede deshacer. Las transcripciones, los resúmenes, los hablantes y la búsqueda no se ven afectados.";
 "settings.compact.running" = "Compactando grabaciones…";
+"settings.compact.current_recording" = "Grabación %1$lld / %2$lld";
 "settings.compact.done" = "Grabaciones Compactadas";
 "settings.compact.result" = "Se liberaron %@.";
 "settings.compact_footer" = "Solo se recodifican las grabaciones ya transcritas y más grandes que la calidad actual. Lo que ya es lo bastante pequeño se deja igual.";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "Error";
 "player.enhancement.swap_failed" = "No se pudo cambiar la mejora de voz. Sigue sonando el audio anterior.";
 "player.prepare_failed" = "No se pudo preparar este audio para la reproducción.";
+"player.play_failed" = "No se pudo iniciar la reproducción.";
 "player.enhancement.original" = "Original";
 "player.enhancement.footnote" = "La mejora de voz se recuerda y se aplica a las grabaciones que reproduzcas después.";
 

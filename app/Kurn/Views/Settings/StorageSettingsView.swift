@@ -100,6 +100,11 @@ struct StorageSettingsView: View {
         .accessibilityIdentifier("settings.storage.form")
         .navigationTitle(NSLocalizedString("settings.storage", comment: "Storage"))
         .task {
+            #if DEBUG
+            if compaction == nil {
+                compaction = UITestLaunchOptions.compactionPreview(context: modelContext, targetBitRate: settings.audioQuality.bitRate)
+            }
+            #endif
             if compaction == nil {
                 compaction = RecordingCompactionViewModel(modelContext: modelContext, fileSync: librarySync?.fileSync)
             }

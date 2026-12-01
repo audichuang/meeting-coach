@@ -19,17 +19,16 @@ extension StorageSettingsView {
         if let compaction, compaction.candidateCount > 0 || compaction.isRunning {
             Section {
                 if compaction.isRunning {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: compaction.progress ?? 0)
-                        HStack {
-                            Text(NSLocalizedString("settings.compact.running", comment: "Compacting recordings"))
-                                .foregroundStyle(Theme.textSecondary)
-                            Spacer()
-                            Button(NSLocalizedString("common.cancel", comment: "Cancel")) {
-                                compaction.cancel()
-                            }
-                            .buttonStyle(.borderless)
+                    HStack {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text(compaction.progressLabel)
+                            .foregroundStyle(Theme.textSecondary)
+                        Spacer()
+                        Button(NSLocalizedString("common.cancel", comment: "Cancel")) {
+                            compaction.cancel()
                         }
+                        .buttonStyle(.borderless)
                     }
                 } else {
                     Button {

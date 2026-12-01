@@ -151,7 +151,17 @@ struct HealthRecoveryView: View {
     func retryTranscription(_ recording: Recording) {
         guard let transcription, let meeting = recording.meeting else { return }
         transcription.resetAutomaticResumeBudget(for: recording)
-        transcription.startTranscription(recording, language: meeting.language, config: settings.pipelineConfiguration)
+        guard let task = transcription.startTranscription(
+            recording, language: meeting.language, config: settings.pipelineConfiguration
+        ) else { return }
+        Task {
+            await task.value
+            if let failure = transcription.transcriptionError(for: recording) {
+                actionError = failure
+                transcription.clearTranscriptionError(for: recording)
+            }
+            await refresh()
+        }
     }
 
     func retryCorrection(_ recording: Recording) {

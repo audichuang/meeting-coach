@@ -125,7 +125,7 @@ extension MeetingDetailView {
             return
         case .resume:
             if blockPlaybackIfRecording() { return }
-            player.play()
+            playLoadedRecording(recording)
             return
         case .load:
             break
@@ -135,7 +135,7 @@ extension MeetingDetailView {
         playbackFailure = nil
         Task {
             do {
-                guard try await ensureAudioIsHere(recording) else { return }
+                try await ensureAudioIsHere(recording)
                 if blockPlaybackIfRecording() { return }
                 try await player.load(
                     fileName: recording.fileName,
@@ -144,31 +144,32 @@ extension MeetingDetailView {
                     subtitle: recording.recordedAt.formatted(date: .abbreviated, time: .shortened),
                     enhanced: shouldUseEnhanced(recording)
                 )
-                player.play()
+                playLoadedRecording(recording)
             } catch {
                 reportPlaybackFailure(error, for: recording)
             }
         }
     }
 
-    /// A recording synced from another device arrives before its audio. Fetch
-    /// it first (the row and transcript show it downloading) instead of letting
-    /// the player fail on a file that is not here yet.
-    /// - Returns: false when the audio isn't in iCloud yet; the user was told.
-    func ensureAudioIsHere(_ recording: Recording) async throws -> Bool {
-        guard let fileSync = librarySync?.fileSync, !isAudioHere(recording) else { return true }
+    /// Keep the playback loading notice visible while the shared audio fetch runs.
+    func ensureAudioIsHere(_ recording: Recording) async throws {
+        guard let fileSync = librarySync?.fileSync, !isAudioHere(recording) else { return }
         fetchingAudioFor = recording.id
         defer { fetchingAudioFor = nil }
-        let fetched = try await fileSync.fetchNow(syncItem(recording))
-        if !fetched {
-            let state = fileSync.states[recording.fileName]
-            let message = state == .notOnThisDevice ? nil : state?.message
-            reportPlaybackFailure(AppError.audioError(message ?? NSLocalizedString(
-                "detail.audio_not_uploaded",
-                comment: "The recording is still being uploaded from the device that made it"
+        try await RecordingAudioFetch.ensureLocal(recording, fileSync: fileSync)
+    }
+
+    private func playLoadedRecording(_ recording: Recording) {
+        playbackFailure = nil
+        guard player.play() else {
+            // The loaded-player bar would hide the failure notice. Unload the
+            // refused player so retry reloads it and preserves the saved position.
+            player.stop()
+            reportPlaybackFailure(AppError.audioError(NSLocalizedString(
+                "player.play_failed", comment: "Playback could not start"
             )), for: recording)
+            return
         }
-        return fetched
     }
 
     func isAudioHere(_ recording: Recording) -> Bool {
@@ -176,7 +177,7 @@ extension MeetingDetailView {
     }
 
     func syncItem(_ recording: Recording) -> LibraryFileSync.Item {
-        .init(kind: .recording, fileName: recording.fileName, isReady: recording.isReadyForConsumption)
+        RecordingAudioFetch.item(for: recording)
     }
 
     func transferState(_ recording: Recording) -> LibraryFileState? {
@@ -239,7 +240,7 @@ extension MeetingDetailView {
         Task {
             do {
                 if player.loadedFileName != recording.fileName {
-                    guard try await ensureAudioIsHere(recording) else { return }
+                    try await ensureAudioIsHere(recording)
                     if blockPlaybackIfRecording() { return }
                     try await player.load(
                         fileName: recording.fileName,
@@ -250,7 +251,7 @@ extension MeetingDetailView {
                     )
                 }
                 player.seek(to: time)
-                player.play()
+                playLoadedRecording(recording)
             } catch {
                 reportPlaybackFailure(error, for: recording)
             }
@@ -259,27 +260,15 @@ extension MeetingDetailView {
 
     func startTranscription(_ recording: Recording) {
         guard recording.isReadyForConsumption else { return }
-        Task {
-            // A recording synced from another device may not have its audio here yet.
-            do {
-                guard try await ensureAudioIsHere(recording) else { return }
-            } catch {
-                reportPlaybackFailure(error, for: recording)
-                return
-            }
-            // A deliberate user action gets a fresh automatic-resume budget,
-            // regardless of how many unattended attempts already failed (H4).
-            transcription?.resetAutomaticResumeBudget(for: recording)
-            // Routed through the coordinator's task registry so the run can be
-            // cancelled (by the user or when the background grace window expires),
-            // and coach recordings automatically receive the coach configuration
-            // and post-commit recap.
-            transcription?.startTranscription(
-                recording,
-                language: meeting.language,
-                config: settings.pipelineConfiguration
-            )
-        }
+        // A deliberate user action gets a fresh automatic-resume budget,
+        // regardless of how many unattended attempts already failed (H4).
+        transcription?.resetAutomaticResumeBudget(for: recording)
+        // The coordinator fetches synced audio and owns the cancellable run.
+        transcription?.startTranscription(
+            recording,
+            language: meeting.language,
+            config: settings.pipelineConfiguration
+        )
     }
 
     func retryCaptureRecovery(_ recording: Recording) {

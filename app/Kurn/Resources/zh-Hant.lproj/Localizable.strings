@@ -711,6 +711,7 @@
 "settings.compact.confirm" = "壓縮錄音？";
 "settings.compact.message" = "此操作會按目前音訊品質重新編碼 %d 個已轉寫的錄音，可釋放約 %@。操作無法復原。轉寫、摘要、講者和搜尋均不受影響。";
 "settings.compact.running" = "正在壓縮錄音…";
+"settings.compact.current_recording" = "第 %1$lld / %2$lld 個錄音";
 "settings.compact.done" = "錄音已壓縮";
 "settings.compact.result" = "已釋放 %@。";
 "settings.compact_footer" = "只有已完成轉寫且大於目前品質設定的錄音才會被重新編碼。已經足夠小的錄音保持不變。";
@@ -1266,6 +1267,7 @@
 "player.enhancement.failed" = "失敗";
 "player.enhancement.swap_failed" = "語音增強切換失敗，仍在播放原聲";
 "player.prepare_failed" = "無法準備這段音訊進行播放";
+"player.play_failed" = "無法開始播放。";
 "player.enhancement.original" = "原聲";
 "player.enhancement.footnote" = "語音增強的開關會記住，之後播放的錄音也會套用。";
 
