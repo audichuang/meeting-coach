@@ -73,6 +73,20 @@ struct RecordingCompactionViewModelTests {
         #expect(!viewModel.isRunning)
     }
 
+    @Test func onlyUploadsAtRiskAreExcludedFromCompaction() {
+        let context = ModelContext(TestModelContainer.make())
+        let recording = Self.recording(Self.meeting("Sample", in: context), in: context)
+        let defaults = UserDefaults(suiteName: "Compaction-\(UUID())")!
+        let sync = LibraryFileSync(remote: FakeLibraryFileRemote(), defaults: defaults)
+        let model = RecordingCompactionViewModel(modelContext: context, fileSync: sync)
+        model.refresh(targetBitRate: Self.target)
+        #expect(model.candidateCount == 1)
+        // Reopen with an unconfirmed write from a previous process.
+        defaults.set([recording.fileName], forKey: "librarySync.uncertainUploads")
+        model.refresh(targetBitRate: Self.target)
+        #expect(model.candidateCount == 0)
+    }
+
     @Test func largestMeetingsSumsPerMeetingAndSkipsUnmeasuredFiles() {
         let context = ModelContext(TestModelContainer.make())
         let big = Self.meeting("Big", in: context)

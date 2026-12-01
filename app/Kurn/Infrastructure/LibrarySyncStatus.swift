@@ -40,7 +40,8 @@ final class LibrarySyncStatus {
         case off
         case noAccount
         case waiting
-        case syncing(downloads: Int)
+        case syncing
+        case files(LibraryFileActivity, Int)
         case synced(Date)
         case failed
     }
@@ -49,13 +50,24 @@ final class LibrarySyncStatus {
     let fileSync: LibraryFileSync?
     private(set) var accountAvailable: Bool?
     private(set) var activity = LibrarySyncActivity()
-    @ObservationIgnored private let onImportFinished: @MainActor () -> Void
+    @ObservationIgnored private let onSyncRequested: @MainActor () -> Void
     @ObservationIgnored var observers: [NSObjectProtocol] = []
 
-    init(isEnabled: Bool, fileSync: LibraryFileSync?, onImportFinished: @escaping @MainActor () -> Void = {}) {
+    init(isEnabled: Bool, fileSync: LibraryFileSync?, onSyncRequested: @escaping @MainActor () -> Void = {}) {
         self.isEnabled = isEnabled
         self.fileSync = fileSync
-        self.onImportFinished = onImportFinished
+        self.onSyncRequested = onSyncRequested
+    }
+
+    #if DEBUG
+    var screenshotStates: [String: LibraryFileState] = [:]
+    #endif
+
+    var fileStates: [String: LibraryFileState] {
+        #if DEBUG
+        if !screenshotStates.isEmpty { return screenshotStates }
+        #endif
+        return fileSync?.states ?? [:]
     }
 
     var phase: Phase {
@@ -63,15 +75,18 @@ final class LibrarySyncStatus {
             isEnabled: isEnabled,
             accountAvailable: accountAvailable,
             activity: activity,
-            downloads: fileSync?.downloading.count ?? 0
+            files: fileStates.values
         )
     }
 
-    static func phase(isEnabled: Bool, accountAvailable: Bool?, activity: LibrarySyncActivity, downloads: Int) -> Phase {
+    static func phase(isEnabled: Bool, accountAvailable: Bool?, activity: LibrarySyncActivity, files: some Sequence<LibraryFileState>) -> Phase {
         guard isEnabled else { return .off }
         if accountAvailable == false { return .noAccount }
-        if !activity.running.isEmpty || downloads > 0 { return .syncing(downloads: downloads) }
+        let summary = LibraryFileActivity.summary(files)
+        if let (group, count) = summary, group == .failed { return .files(group, count) }
         if activity.lastFailed { return .failed }
+        if let (group, count) = summary { return .files(group, count) }
+        if !activity.running.isEmpty { return .syncing }
         if let lastSuccess = activity.lastSuccess { return .synced(lastSuccess) }
         return .waiting
     }
@@ -79,10 +94,16 @@ final class LibrarySyncStatus {
     func record(id: UUID, isImport: Bool, endedAt: Date?, succeeded: Bool) {
         activity.record(id: id, endedAt: endedAt, succeeded: succeeded)
         // Rows from another device have landed; their files can follow now.
-        if isImport, endedAt != nil, succeeded { onImportFinished() }
+        if isImport, endedAt != nil, succeeded { onSyncRequested() }
     }
 
-    func setAccountAvailable(_ available: Bool) {
+    func accountChanged() {
+        fileSync?.accountChanged()
+        onSyncRequested()
+    }
+
+    func setAccountAvailable(_ available: Bool?) {
         accountAvailable = available
+        fileSync?.accountAvailable = available
     }
 }

@@ -42,11 +42,13 @@ final class RecordingCompactionViewModel {
     static let largestMeetingsLimit = 8
 
     private let modelContext: ModelContext
+    private let fileSync: LibraryFileSync?
     private var runTask: Task<Void, Never>?
 
     var isRunning: Bool { progress != nil }
 
-    init(modelContext: ModelContext) {
+    init(modelContext: ModelContext, fileSync: LibraryFileSync? = nil) {
+        self.fileSync = fileSync
         self.modelContext = modelContext
     }
 
@@ -60,10 +62,18 @@ final class RecordingCompactionViewModel {
         guard let recordings = try? modelContext.fetch(FetchDescriptor<Recording>()) else { return }
 
         let compactor = RecordingCompactor(targetBitRate: targetBitRate)
-        let candidates = compactor.candidates(from: recordings.compactMap(Self.candidate(for:)))
+        let candidates = compactor.candidates(from: compactionInputs(recordings))
         candidateCount = candidates.count
         estimatedSavings = compactor.estimatedSavings(for: candidates)
         largestMeetings = Self.largestMeetings(from: recordings, limit: Self.largestMeetingsLimit)
+    }
+
+    private func compactionInputs(_ recordings: [Recording]) -> [RecordingCompactor.Candidate] {
+        let protected = fileSync?.protectedUploads ?? []
+        return recordings.compactMap { recording in
+            guard !protected.contains(recording.fileName) else { return nil }
+            return Self.candidate(for: recording)
+        }
     }
 
     /// Only completed transcriptions are eligible: a pending, in-progress or
@@ -132,7 +142,7 @@ final class RecordingCompactionViewModel {
             && recording.transcriptionStatus == .done {
             byFileName[recording.fileName] = recording
         }
-        let candidates = compactor.candidates(from: recordings.compactMap(Self.candidate(for:)))
+        let candidates = compactor.candidates(from: compactionInputs(recordings))
         guard !candidates.isEmpty else {
             completedSavings = 0
             return
@@ -141,6 +151,9 @@ final class RecordingCompactionViewModel {
         var saved: Int64 = 0
         for (index, candidate) in candidates.enumerated() {
             if Task.isCancelled { break }
+            // Recheck at execution: another file may have spent minutes in the encoder.
+            guard fileSync?.beginCompaction(candidate.fileName) != false else { continue }
+            defer { fileSync?.endCompaction(candidate.fileName) }
             do {
                 // Nonisolated `async`, so the decode/encode runs off the main
                 // actor; only the bookkeeping below is back on it.

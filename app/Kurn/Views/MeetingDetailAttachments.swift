@@ -29,7 +29,7 @@ extension MeetingDetailView {
             identifier: "detail.attachments.add",
             action: { attachments.requestImport() }
         )
-        .id(MaterialsSummary.MaterialKind.documents)
+        .id(MaterialsSummary.Kind.documents)
         .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
         ForEach(meeting.sortedAttachments) { attachment in
             Button { attachments.preview(attachment) } label: {

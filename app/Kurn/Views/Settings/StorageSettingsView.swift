@@ -17,6 +17,7 @@ import SwiftData
 import SwiftUI
 
 struct StorageSettingsView: View {
+    @Environment(LibrarySyncStatus.self) private var librarySync: LibrarySyncStatus?
     @Environment(AppSettings.self) private var settings
     @Environment(ModelDownloadController.self) private var downloads
     @Environment(PlaybackEnhancementViewModel.self) private var enhancement
@@ -100,7 +101,7 @@ struct StorageSettingsView: View {
         .navigationTitle(NSLocalizedString("settings.storage", comment: "Storage"))
         .task {
             if compaction == nil {
-                compaction = RecordingCompactionViewModel(modelContext: modelContext)
+                compaction = RecordingCompactionViewModel(modelContext: modelContext, fileSync: librarySync?.fileSync)
             }
             compaction?.refresh(targetBitRate: settings.audioQuality.bitRate)
             refreshStorage()
@@ -108,6 +109,9 @@ struct StorageSettingsView: View {
             enhancedAudioBytes = await loadEnhancedAudioBytes()
             quarantineItems = await loadQuarantineItems()
             downloads.refreshInstalledModels()
+        }
+        .onChange(of: librarySync?.fileSync?.protectedUploads) { _, _ in
+            compaction?.refresh(targetBitRate: settings.audioQuality.bitRate)
         }
         .errorAlert($quarantineError)
         .sheet(item: $quarantineShareItem) { item in

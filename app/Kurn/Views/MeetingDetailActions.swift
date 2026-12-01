@@ -159,9 +159,11 @@ extension MeetingDetailView {
         guard let fileSync = librarySync?.fileSync, !isAudioHere(recording) else { return true }
         fetchingAudioFor = recording.id
         defer { fetchingAudioFor = nil }
-        let fetched = try await fileSync.fetchNow(.init(kind: .recording, fileName: recording.fileName, isReady: true))
+        let fetched = try await fileSync.fetchNow(syncItem(recording))
         if !fetched {
-            reportPlaybackFailure(AppError.audioError(NSLocalizedString(
+            let state = fileSync.states[recording.fileName]
+            let message = state == .notOnThisDevice ? nil : state?.message
+            reportPlaybackFailure(AppError.audioError(message ?? NSLocalizedString(
                 "detail.audio_not_uploaded",
                 comment: "The recording is still being uploaded from the device that made it"
             )), for: recording)
@@ -173,11 +175,16 @@ extension MeetingDetailView {
         FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: recording.fileName).path)
     }
 
-    /// Whether the row should show a download instead of a play button.
-    func isAwaitingAudio(_ recording: Recording) -> Bool {
-        fetchingAudioFor == recording.id
-            || librarySync?.fileSync?.downloading.contains(recording.fileName) == true
-            || (librarySync?.fileSync != nil && !isAudioHere(recording))
+    func syncItem(_ recording: Recording) -> LibraryFileSync.Item {
+        .init(kind: .recording, fileName: recording.fileName, isReady: recording.isReadyForConsumption)
+    }
+
+    func transferState(_ recording: Recording) -> LibraryFileState? {
+        guard let librarySync, librarySync.isEnabled, recording.isReadyForConsumption else { return nil }
+        let state = librarySync.fileStates[recording.fileName]
+        if librarySync.accountAvailable == false, state != .backedUp { return .waitingForAccount }
+        if let state { return state }
+        return isAudioHere(recording) ? nil : .notOnThisDevice
     }
 
     /// Play the enhanced copy only when the user has asked for it *and* a copy

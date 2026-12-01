@@ -11,31 +11,6 @@
 import KurnCore
 import SwiftUI
 
-/// How many of each kind of material a meeting has; only non-zero kinds are shown.
-struct MaterialsSummary: Equatable {
-    enum MaterialKind: String, CaseIterable, Hashable {
-        case highlights, photos, paperNotes, documents
-    }
-
-    var highlights = 0
-    var photos = 0
-    var paperNotes = 0
-    var documents = 0
-
-    func count(_ kind: MaterialKind) -> Int {
-        switch kind {
-        case .highlights: return highlights
-        case .photos: return photos
-        case .paperNotes: return paperNotes
-        case .documents: return documents
-        }
-    }
-
-    var entries: [(kind: MaterialKind, count: Int)] {
-        MaterialKind.allCases.compactMap { kind in count(kind) > 0 ? (kind, count(kind)) : nil }
-    }
-}
-
 /// Short avatar text for speakers: the first letter when it is unique among
 /// the speakers shown, otherwise the first letter plus the label's trailing
 /// number (or its position) so "Speaker 1" and "Speaker 2" read differently.
@@ -127,7 +102,7 @@ extension MeetingDetailView {
         }
     }
 
-    private func materialsTitle(_ kind: MaterialsSummary.MaterialKind) -> String {
+    private func materialsTitle(_ kind: MaterialsSummary.Kind) -> String {
         switch kind {
         case .highlights: return NSLocalizedString("materials.highlights", comment: "Highlights")
         case .photos: return NSLocalizedString("detail.photos", comment: "Photos")
@@ -160,7 +135,7 @@ extension MeetingDetailView {
         let items = highlightItems
         if !items.isEmpty {
             DetailSectionHeader(title: materialsTitle(.highlights), count: items.count)
-                .id(MaterialsSummary.MaterialKind.highlights)
+                .id(MaterialsSummary.Kind.highlights)
                 .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
             ForEach(items) { item in
                 Button { seek(item.recording, to: item.timestamp) } label: {
