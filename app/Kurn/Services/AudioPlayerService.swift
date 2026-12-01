@@ -18,6 +18,20 @@ import KurnCore
 import Foundation
 import Observation
 
+/// The slice of `AVAudioPlayer` the service drives. A seam so tests never build a real
+/// player, which hangs the CI simulator.
+protocol AudioPlaybackPlayer: AnyObject {
+    var delegate: (any AVAudioPlayerDelegate)? { get set }
+    var currentTime: TimeInterval { get set }
+    var duration: TimeInterval { get }
+    var rate: Float { get set }
+    @discardableResult func play() -> Bool
+    func pause()
+    func stop()
+}
+
+extension AVAudioPlayer: AudioPlaybackPlayer {}
+
 @MainActor
 @Observable
 final class AudioPlayerService: NSObject {
@@ -39,12 +53,14 @@ final class AudioPlayerService: NSObject {
     /// How far the skip controls move, in both the app and the Lock Screen.
     static var skipInterval: TimeInterval { NowPlayingController.skipInterval }
 
-    private var player: AVAudioPlayer?
+    private var player: (any AudioPlaybackPlayer)?
     private var timer: Timer?
     private let nowPlaying = NowPlayingController()
     private let isRecordingActive: @MainActor () -> Bool
-    /// Seam over `AVAudioSession.setActive` so tests can observe and stall it.
+    /// Seam over the audio session (category and `setActive`) so tests can observe and stall it.
     private let setSessionActive: @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void
+    /// Seam over building and priming the player for a file at a rate.
+    private let makePlayer: @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer
     private var nowPlayingTitle: String?
     private var nowPlayingSubtitle: String?
     /// Whether playback was interrupted mid-play, so `.shouldResume` knows there
@@ -59,12 +75,20 @@ final class AudioPlayerService: NSObject {
 
     init(
         isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession },
-        setSessionActive: @escaping @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void = {
-            try await AudioSessionActivation.setActive($0, options: $1)
+        setSessionActive: @escaping @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void = { active, options in
+            // `.spokenAudio` is what tells the system this is speech rather than
+            // music: it ducks other audio correctly, and CarPlay and AirPods
+            // apply their speech-tuned behaviour to it.
+            if active { try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio) }
+            try await AudioSessionActivation.setActive(active, options: options)
+        },
+        makePlayer: @escaping @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer = {
+            try await AudioPlayerService.preparedPlayer(contentsOf: $0, rate: $1)
         }
     ) {
         self.isRecordingActive = isRecordingActive
         self.setSessionActive = setSessionActive
+        self.makePlayer = makePlayer
         super.init()
         registerNotifications()
     }
@@ -115,10 +139,6 @@ final class AudioPlayerService: NSObject {
             ? AudioFileStore.enhancedURL(fileName: fileName)
             : AudioFileStore.resolveURL(fileName: fileName)
         do {
-            // `.spokenAudio` is what tells the system this is speech rather than
-            // music: it ducks other audio correctly, and CarPlay and AirPods
-            // apply their speech-tuned behaviour to it.
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try await setSessionActive(true, [])
             sessionActivatedByPlayer = true
             try checkCurrent(generation)
@@ -126,7 +146,7 @@ final class AudioPlayerService: NSObject {
             // `AVAudioSession` internally (the same synchronous, blocking check
             // `AudioSessionActivation` exists for above), so building the player
             // is offloaded the same way.
-            let player = try await Self.preparedPlayer(contentsOf: url, rate: playbackRate)
+            let player = try await makePlayer(url, playbackRate)
             try checkCurrent(generation)
             player.delegate = self
             // On a swap, carry over what the listener intends *now* (they may have
@@ -180,7 +200,7 @@ final class AudioPlayerService: NSObject {
     /// cooperative thread pool for the duration of the call — see
     /// `AudioSessionActivation` for why the construction/priming can't just be
     /// synchronous here.
-    private nonisolated static func preparedPlayer(contentsOf url: URL, rate: Float) async throws -> AVAudioPlayer {
+    nonisolated static func preparedPlayer(contentsOf url: URL, rate: Float) async throws -> AVAudioPlayer {
         let player = try AVAudioPlayer(contentsOf: url)
         player.enableRate = true
         player.rate = rate

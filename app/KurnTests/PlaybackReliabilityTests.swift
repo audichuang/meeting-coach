@@ -8,6 +8,7 @@
 //  post-meeting speaker-model row ignoring unrelated downloads.
 //
 
+import AVFoundation
 import Foundation
 import KurnCore
 import Testing
@@ -21,9 +22,16 @@ private actor SessionProbe {
 
     init(holdingNextActivation: Bool = false) { holdNext = holdingNextActivation }
 
-    var isHolding: Bool { gate != nil }
+    private var holdWaiter: CheckedContinuation<Void, Never>?
+
     func holdNextActivation() { holdNext = true }
     func release() { gate?.resume(); gate = nil }
+
+    /// Returns once an activation is parked on the hold.
+    func waitUntilHolding() async {
+        if gate != nil { return }
+        await withCheckedContinuation { holdWaiter = $0 }
+    }
 
     struct Refused: Error {}
     private var failAfterHold = false
@@ -33,11 +41,28 @@ private actor SessionProbe {
         calls.append(active)
         if active, holdNext {
             holdNext = false
-            await withCheckedContinuation { gate = $0 }
+            await withCheckedContinuation {
+                gate = $0
+                holdWaiter?.resume()
+                holdWaiter = nil
+            }
             if failAfterHold { failAfterHold = false; throw Refused() }
         }
     }
 }
+
+/// Stands in for `AVAudioPlayer`, which hangs the CI simulator.
+private final class FakePlayer: AudioPlaybackPlayer {
+    weak var delegate: (any AVAudioPlayerDelegate)?
+    var currentTime: TimeInterval = 0
+    let duration: TimeInterval = 1
+    var rate: Float = 1
+    func play() -> Bool { true }
+    func pause() {}
+    func stop() {}
+}
+
+private struct MissingFile: Error {}
 
 @MainActor
 @Suite("Playback reliability")
@@ -45,27 +70,20 @@ struct PlaybackReliabilityTests {
 
     // MARK: Fixtures
 
-    /// One second of 8 kHz mono silence, written where `AudioFileStore` resolves it.
-    private func makeRecording(enhanced: Bool = false) throws -> String {
-        let fileName = "kurn-test-\(UUID().uuidString).wav"
-        let samples = 8000
-        var data = Data()
-        func le<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { data.append(contentsOf: $0) } }
-        data.append(contentsOf: Array("RIFF".utf8)); le(UInt32(36 + samples * 2))
-        data.append(contentsOf: Array("WAVEfmt ".utf8)); le(UInt32(16)); le(UInt16(1)); le(UInt16(1))
-        le(UInt32(8000)); le(UInt32(16000)); le(UInt16(2)); le(UInt16(16))
-        data.append(contentsOf: Array("data".utf8)); le(UInt32(samples * 2))
-        data.append(Data(count: samples * 2))
-        try data.write(to: AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(fileName))
-        if enhanced {
-            try data.write(to: AudioFileStore.ensureEnhancedDirectory().appendingPathComponent(fileName))
-        }
-        return fileName
-    }
-
-    private func remove(_ fileName: String) {
-        AudioFileStore.delete(fileName: fileName)
-        try? FileManager.default.removeItem(at: AudioFileStore.enhancedURL(fileName: fileName))
+    /// A player whose session and file loading are fakes; `missing` is a URL that fails to open.
+    private func makePlayer(
+        probe: SessionProbe = SessionProbe(),
+        isRecordingActive: @escaping @MainActor () -> Bool = { false },
+        missing: URL? = nil
+    ) -> AudioPlayerService {
+        AudioPlayerService(
+            isRecordingActive: isRecordingActive,
+            setSessionActive: { active, _ in try await probe.call(active) },
+            makePlayer: { url, _ in
+                if url == missing { throw MissingFile() }
+                return FakePlayer()
+            }
+        )
     }
 
     // MARK: 1. Pause during enhancement
@@ -96,40 +114,30 @@ struct PlaybackReliabilityTests {
     }
 
     @Test func reloadForARecordingThatIsNotLoadedDoesNothing() async throws {
-        let a = try makeRecording(enhanced: true)
-        let b = try makeRecording(enhanced: true)
-        defer { remove(a); remove(b) }
-        let player = AudioPlayerService(isRecordingActive: { false })
-        try await player.load(fileName: b)
+        let player = makePlayer()
+        try await player.load(fileName: "b.m4a")
 
-        try await player.reload(enhanced: true, ifLoaded: a)
+        try await player.reload(enhanced: true, ifLoaded: "a.m4a")
 
-        #expect(player.loadedFileName == b)
+        #expect(player.loadedFileName == "b.m4a")
         #expect(!player.isPlayingEnhanced)
         player.stop()
     }
 
     @Test func variantSwapNeverPublishesNothingLoaded() async throws {
-        let name = try makeRecording(enhanced: true)
-        defer { remove(name) }
-        let player = AudioPlayerService(isRecordingActive: { false })
-        try await player.load(fileName: name, title: "T")
+        let probe = SessionProbe()
+        let player = makePlayer(probe: probe)
+        try await player.load(fileName: "a.m4a", title: "T")
 
-        var finished = false
-        let swap = Task { @MainActor in
-            defer { finished = true }
-            try await player.reload(enhanced: true, ifLoaded: name)
-        }
-        var samples = 0
-        while !finished {
-            #expect(player.loadedFileName == name)
-            samples += 1
-            await Task.yield()
-        }
+        await probe.holdNextActivation()
+        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: "a.m4a") }
+        await probe.waitUntilHolding()
+        #expect(player.loadedFileName == "a.m4a", "mid-swap the old recording stays loaded")
+        await probe.release()
         try await swap.value
-        #expect(player.loadedFileName == name)
+
+        #expect(player.loadedFileName == "a.m4a")
         #expect(player.isPlayingEnhanced)
-        #expect(samples > 0)
         player.stop()
     }
 
@@ -140,9 +148,8 @@ struct PlaybackReliabilityTests {
 
     /// The enhanced copy is missing, so the swap fails; the original keeps playing.
     @Test func failedVariantSwapKeepsTheOldPlayer() async throws {
-        let name = try makeRecording()
-        defer { remove(name) }
-        let player = AudioPlayerService(isRecordingActive: { false })
+        let name = "a.m4a"
+        let player = makePlayer(missing: AudioFileStore.enhancedURL(fileName: name))
         try await player.load(fileName: name, title: "T")
         player.play()
 
@@ -157,13 +164,13 @@ struct PlaybackReliabilityTests {
     // MARK: 3. Stale load after stop
 
     @Test func stopDuringLoadInstallsNothing() async throws {
-        let name = try makeRecording()
-        defer { remove(name) }
-        let player = AudioPlayerService(isRecordingActive: { false })
+        let probe = SessionProbe(holdingNextActivation: true)
+        let player = makePlayer(probe: probe)
 
-        let load = Task { @MainActor in try await player.load(fileName: name) }
-        await Task.yield()
+        let load = Task { @MainActor in try await player.load(fileName: "a.m4a") }
+        await probe.waitUntilHolding()
         player.stop()
+        await probe.release()
 
         do {
             try await load.value
@@ -177,17 +184,16 @@ struct PlaybackReliabilityTests {
     }
 
     @Test func newerLoadSupersedesAnOlderOne() async throws {
-        let a = try makeRecording()
-        let b = try makeRecording()
-        defer { remove(a); remove(b) }
-        let player = AudioPlayerService(isRecordingActive: { false })
+        let probe = SessionProbe(holdingNextActivation: true)
+        let player = makePlayer(probe: probe)
 
-        let first = Task { @MainActor in try await player.load(fileName: a) }
-        await Task.yield()
-        try await player.load(fileName: b)
+        let first = Task { @MainActor in try await player.load(fileName: "a.m4a") }
+        await probe.waitUntilHolding()
+        try await player.load(fileName: "b.m4a")
+        await probe.release()
 
         #expect((try? await first.value) == nil)
-        #expect(player.loadedFileName == b)
+        #expect(player.loadedFileName == "b.m4a")
         player.stop()
     }
 
@@ -202,33 +208,23 @@ struct PlaybackReliabilityTests {
 
     // MARK: 4b. Session ownership across overlapping loads, swaps and recording
 
-    private func waitUntil(_ what: String, _ condition: @MainActor () async -> Bool) async {
-        for _ in 0..<500 {
-            if await condition() { return }
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        Issue.record("timed out waiting for \(what)")
-    }
-
     @Test func supersededLoadWakingAfterNewerLoadFinishedKeepsTheSession() async throws {
-        let a = try makeRecording()
-        let b = try makeRecording()
-        defer { remove(a); remove(b) }
         let probe = SessionProbe(holdingNextActivation: true)
-        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
+        let player = makePlayer(probe: probe)
 
-        let first = Task { @MainActor in try await player.load(fileName: a) }
-        await waitUntil("A to reach setActive") { await probe.isHolding }
-        try await player.load(fileName: b)
+        let first = Task { @MainActor in try await player.load(fileName: "a.m4a") }
+        await probe.waitUntilHolding()
+        try await player.load(fileName: "b.m4a")
         await probe.release()
         do {
             try await first.value
             Issue.record("the superseded load must not complete")
         } catch is CancellationError {
         }
+        // A wrong hand-back would be a fire-and-forget task; give it the chance to run.
         try? await Task.sleep(for: .milliseconds(50))
 
-        #expect(player.loadedFileName == b)
+        #expect(player.loadedFileName == "b.m4a")
         #expect(await probe.calls == [true, true], "A waking late must not deactivate the session B holds")
         player.stop()
     }
@@ -236,19 +232,16 @@ struct PlaybackReliabilityTests {
     /// A swap that fails only after a newer load took over must read as cancelled, so the
     /// caller neither flips the saved preference nor flags a failure for the newer request.
     @Test func staleSwapFailureSurfacesAsCancellation() async throws {
-        let name = try makeRecording(enhanced: true)
-        let other = try makeRecording()
-        defer { remove(name); remove(other) }
         let probe = SessionProbe()
-        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
-        try await player.load(fileName: name)
+        let player = makePlayer(probe: probe)
+        try await player.load(fileName: "a.m4a")
 
         await probe.holdNextActivation()
         await probe.failHeldActivationOnRelease()
-        let swapA = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: name) }
-        await waitUntil("swap A to reach setActive") { await probe.isHolding }
+        let swapA = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: "a.m4a") }
+        await probe.waitUntilHolding()
         // A newer request (another recording) takes over while A is still in flight.
-        try await player.load(fileName: other)
+        try await player.load(fileName: "b.m4a")
         await probe.release()
 
         do {
@@ -262,17 +255,15 @@ struct PlaybackReliabilityTests {
     }
 
     @Test func variantSwapKeepsControlsWorkingAndHonoursPauseAndSeekMadeDuringIt() async throws {
-        let name = try makeRecording(enhanced: true)
-        defer { remove(name) }
         let probe = SessionProbe()
-        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
-        try await player.load(fileName: name)
+        let player = makePlayer(probe: probe)
+        try await player.load(fileName: "a.m4a")
         player.play()
         #expect(player.isPlaying)
 
         await probe.holdNextActivation()
-        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: name) }
-        await waitUntil("the swap to start") { await probe.isHolding }
+        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: "a.m4a") }
+        await probe.waitUntilHolding()
         player.seek(to: 0.5)
         #expect(abs(player.currentTime - 0.5) < 0.01, "seek during a swap must not be dropped")
         player.pause()
@@ -287,15 +278,13 @@ struct PlaybackReliabilityTests {
     }
 
     @Test func playTappedDuringVariantSwapStartsTheNewPlayer() async throws {
-        let name = try makeRecording(enhanced: true)
-        defer { remove(name) }
         let probe = SessionProbe()
-        let player = AudioPlayerService(isRecordingActive: { false }, setSessionActive: { active, _ in try await probe.call(active) })
-        try await player.load(fileName: name)
+        let player = makePlayer(probe: probe)
+        try await player.load(fileName: "a.m4a")
 
         await probe.holdNextActivation()
-        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: name) }
-        await waitUntil("the swap to start") { await probe.isHolding }
+        let swap = Task { @MainActor in try await player.reload(enhanced: true, ifLoaded: "a.m4a") }
+        await probe.waitUntilHolding()
         player.play()
         await probe.release()
         try await swap.value
@@ -306,12 +295,10 @@ struct PlaybackReliabilityTests {
     }
 
     @Test func recordingTakingTheSessionClearsPlayerOwnership() async throws {
-        let name = try makeRecording()
-        defer { remove(name) }
         let probe = SessionProbe()
         var recording = false
-        let player = AudioPlayerService(isRecordingActive: { recording }, setSessionActive: { active, _ in try await probe.call(active) })
-        try await player.load(fileName: name)
+        let player = makePlayer(probe: probe, isRecordingActive: { recording })
+        try await player.load(fileName: "a.m4a")
 
         recording = true
         player.stop()
