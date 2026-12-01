@@ -564,6 +564,10 @@
 "settings.library_sync_title" = "iCloud-Synchronisierung";
 "settings.library_sync" = "Meetings über iCloud synchronisieren";
 "settings.library_sync_footer" = "Meetings, Transkripte, Zusammenfassungen und Aufnahmen werden mit Ihren anderen Geräten mit derselben Apple-ID synchronisiert. Ein gelöschtes Meeting wird überall gelöscht. Beim Ausschalten wird nur die Synchronisierung beendet; Daten in iCloud bleiben erhalten.";
+"sync.file.network" = "Warten auf Netzwerkverbindung";
+"sync.file.account" = "Warten auf Zugriff auf iCloud";
+"sync.file.deferred" = "Warten auf neuen Synchronisierungsversuch";
+"sync.file.retry_exhausted" = "Die Datei konnte nach mehreren Versuchen nicht synchronisiert werden. Tippe auf „Erneut versuchen“.";
 "sync.file.waiting" = "Wartet auf Upload";
 "sync.file.wifi" = "Wartet auf WLAN";
 "sync.file.missing" = "Nicht geladen";

@@ -11,19 +11,23 @@ struct LibraryCloudOperations: Sendable {
         operation.perRecordProgressBlock = { _, fraction in
             Task { @MainActor in options.progress(fraction) }
         }
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            // The Swift result-block overlay translates CKError.partialFailure into success.
-            // Use the original operation completion to retain the parent's CKErrorRetryAfterKey.
-            operation.modifyRecordsCompletionBlock = { saved, _, error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else if saved?.contains(where: { $0.recordID == record.recordID }) == true {
-                    continuation.resume(returning: ())
-                } else {
-                    continuation.resume(throwing: CKError(.internalError))
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                // The Swift result-block overlay translates CKError.partialFailure into success.
+                // Use the original operation completion to retain the parent's CKErrorRetryAfterKey.
+                operation.modifyRecordsCompletionBlock = { saved, _, error in
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else if saved?.contains(where: { $0.recordID == record.recordID }) == true {
+                        continuation.resume(returning: ())
+                    } else {
+                        continuation.resume(throwing: CKError(.internalError))
+                    }
                 }
+                submit(operation)
             }
-            submit(operation)
+        } onCancel: {
+            operation.cancel()
         }
     }
 
@@ -34,24 +38,28 @@ struct LibraryCloudOperations: Sendable {
         operation.perRecordProgressBlock = { _, fraction in
             Task { @MainActor in options.progress(fraction) }
         }
-        return try await withCheckedThrowingContinuation { continuation in
-            // As on save, keep the aggregate error intact for the retry decision.
-            operation.fetchRecordsCompletionBlock = { records, error in
-                if let error {
-                    let cloud = error as? CKError
-                    let item = cloud?.partialErrorsByItemID?[id] as? CKError
-                    if cloud?.code == .unknownItem || item?.code == .unknownItem {
-                        continuation.resume(returning: nil)
+        return try await withTaskCancellationHandler {
+            return try await withCheckedThrowingContinuation { continuation in
+                // As on save, keep the aggregate error intact for the retry decision.
+                operation.fetchRecordsCompletionBlock = { records, error in
+                    if let error {
+                        let cloud = error as? CKError
+                        let item = cloud?.partialErrorsByItemID?[id] as? CKError
+                        if cloud?.code == .unknownItem || item?.code == .unknownItem {
+                            continuation.resume(returning: nil)
+                        } else {
+                            continuation.resume(throwing: error)
+                        }
+                    } else if let record = records?[id] {
+                        continuation.resume(returning: record)
                     } else {
-                        continuation.resume(throwing: error)
+                        continuation.resume(throwing: CKError(.internalError))
                     }
-                } else if let record = records?[id] {
-                    continuation.resume(returning: record)
-                } else {
-                    continuation.resume(throwing: CKError(.internalError))
                 }
+                submit(operation)
             }
-            submit(operation)
+        } onCancel: {
+            operation.cancel()
         }
     }
 

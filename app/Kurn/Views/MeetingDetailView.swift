@@ -419,6 +419,9 @@ struct MeetingDetailView: View {
         }
     }
 
+}
+
+extension MeetingDetailView {
     // MARK: - Recordings tab (List, so swipe-to-delete works)
 
     private var recordingsList: some View {
@@ -442,7 +445,7 @@ struct MeetingDetailView: View {
                         enhancement: enhancement,
                         pendingRetranscribe: $pendingRetranscribe,
                         transferState: transferState(recording),
-                        onRetryTransfer: { Task { await librarySync?.fileSync?.retry(syncItem(recording)) } },
+                        onRetryTransfer: { Task { await librarySync?.fileSync?.retry(syncItem(recording), context: modelContext) } },
                         onTogglePlay: { togglePlay(recording) },
                         onCancelTranscription: { cancelTranscription(recording) },
                         onStopTranscription: { stopTranscription(recording) },

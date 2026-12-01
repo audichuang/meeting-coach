@@ -50,13 +50,13 @@ final class LibrarySyncStatus {
     let fileSync: LibraryFileSync?
     private(set) var accountAvailable: Bool?
     private(set) var activity = LibrarySyncActivity()
-    @ObservationIgnored private let onImportFinished: @MainActor () -> Void
+    @ObservationIgnored private let onSyncRequested: @MainActor () -> Void
     @ObservationIgnored var observers: [NSObjectProtocol] = []
 
-    init(isEnabled: Bool, fileSync: LibraryFileSync?, onImportFinished: @escaping @MainActor () -> Void = {}) {
+    init(isEnabled: Bool, fileSync: LibraryFileSync?, onSyncRequested: @escaping @MainActor () -> Void = {}) {
         self.isEnabled = isEnabled
         self.fileSync = fileSync
-        self.onImportFinished = onImportFinished
+        self.onSyncRequested = onSyncRequested
     }
 
     #if DEBUG
@@ -94,10 +94,16 @@ final class LibrarySyncStatus {
     func record(id: UUID, isImport: Bool, endedAt: Date?, succeeded: Bool) {
         activity.record(id: id, endedAt: endedAt, succeeded: succeeded)
         // Rows from another device have landed; their files can follow now.
-        if isImport, endedAt != nil, succeeded { onImportFinished() }
+        if isImport, endedAt != nil, succeeded { onSyncRequested() }
     }
 
-    func setAccountAvailable(_ available: Bool) {
+    func accountChanged() {
+        fileSync?.accountChanged()
+        onSyncRequested()
+    }
+
+    func setAccountAvailable(_ available: Bool?) {
         accountAvailable = available
+        fileSync?.accountAvailable = available
     }
 }

@@ -11,6 +11,7 @@ struct NetworkPathSnapshot: Equatable, Sendable {
     var isExpensive: Bool
     var isConstrained: Bool
     var isKnown = true
+    var isConnected = true
 }
 
 protocol NetworkPathSnapshotProviding: Sendable {
@@ -99,7 +100,7 @@ struct LargeTransferPolicy: Equatable, Sendable {
 
 final class NetworkPathObserver: NetworkPathSnapshotProviding, @unchecked Sendable {
     static let shared = NetworkPathObserver()
-    static let pathAvailable = Notification.Name("NetworkPathObserver.pathAvailable")
+    static let pathChanged = Notification.Name("NetworkPathObserver.pathChanged")
 
     private let lock = NSLock()
     private let monitor: NWPathMonitor
@@ -112,9 +113,7 @@ final class NetworkPathObserver: NetworkPathSnapshotProviding, @unchecked Sendab
             self?.lock.withLock {
                 self?.currentSnapshot = Self.snapshot(from: path, isKnown: true)
             }
-            if path.status == .satisfied {
-                NotificationCenter.default.post(name: Self.pathAvailable, object: nil)
-            }
+            NotificationCenter.default.post(name: Self.pathChanged, object: nil)
         }
         monitor.start(queue: DispatchQueue(label: "ai.kurn.network-path"))
     }
@@ -127,7 +126,7 @@ final class NetworkPathObserver: NetworkPathSnapshotProviding, @unchecked Sendab
         NetworkPathSnapshot(
             isExpensive: path.isExpensive,
             isConstrained: path.isConstrained,
-            isKnown: isKnown
+            isKnown: isKnown, isConnected: path.status == .satisfied
         )
     }
 }

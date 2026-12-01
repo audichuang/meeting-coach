@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct LibraryFilePreviewTests {
-    @Test(arguments: ["queued", "wifi", "upload-start", "upload", "missing", "download-start", "download", "quota", "space", "backed-up"])
+    @Test(arguments: ["network", "account", "retry-later", "queued", "wifi", "upload-start", "upload", "missing", "download-start", "download", "quota", "space", "backed-up"])
     func recordingAndBadgeRenderWithoutCloudKit(_ mode: String) throws {
         let context = ModelContext(TestModelContainer.make())
         let meeting = Meeting(title: "Sample")

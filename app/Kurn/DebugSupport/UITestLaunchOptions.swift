@@ -27,6 +27,9 @@ enum UITestLaunchOptions {
         case "download": state = .downloading(0.42)
         case "download-start": state = .downloading(nil)
         case "missing": state = .notOnThisDevice
+        case "network": state = .waitingForNetwork
+        case "account": state = .waitingForAccount
+        case "retry-later": state = .waitingToRetry
         case "wifi": state = .waitingForWiFi
         case "quota": state = .failed(reason: NSLocalizedString("sync.file.quota", comment: ""), retryable: false)
         case "space": state = .failed(reason: NSLocalizedString("error.resource_disk_full", comment: ""), retryable: true)

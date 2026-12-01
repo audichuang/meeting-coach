@@ -142,7 +142,7 @@ final class AppComposition {
         let librarySync = LibrarySyncStatus(
             isEnabled: LibrarySync.enabledAtLaunch,
             fileSync: fileSync,
-            onImportFinished: { if let fileSync { Task { await fileSync.sync(context: context) } } }
+            onSyncRequested: { if let fileSync { Task { await fileSync.sync(context: context) } } }
         )
         librarySync.start()
         return librarySync

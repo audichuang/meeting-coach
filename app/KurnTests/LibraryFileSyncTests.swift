@@ -12,15 +12,17 @@ import Testing
 @testable import Kurn
 
 @MainActor
-private final class FakeLibraryFileRemote: LibraryFileRemote {
+final class FakeLibraryFileRemote: LibraryFileRemote {
     private(set) var stored: [String: Data] = [:]
     private(set) var deleted: [String] = []
 
     func seed(_ fileName: String, _ data: Data) { stored[fileName] = data }
 
+    var downloadErrors: [Error] = []
     var uploadErrors: [Error] = []
     var commitBeforeError = false
     var calls: [String] = []
+    var beforeUpload: () async -> Void = {}
     var beforeDownload: () async -> Void = {}
     var observe: (LibraryTransferOptions) -> Void = { _ in }
 
@@ -31,6 +33,7 @@ private final class FakeLibraryFileRemote: LibraryFileRemote {
 
     func upload(fileName: String, from url: URL, options: LibraryTransferOptions) async throws {
         calls.append("upload")
+        await beforeUpload()
         observe(options)
         if !uploadErrors.isEmpty {
             if commitBeforeError { stored[fileName] = try Data(contentsOf: url) }
@@ -43,6 +46,7 @@ private final class FakeLibraryFileRemote: LibraryFileRemote {
         calls.append("download")
         await beforeDownload()
         observe(options)
+        if !downloadErrors.isEmpty { throw downloadErrors.removeFirst() }
         guard let data = stored[fileName] else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try data.write(to: url)
@@ -66,10 +70,10 @@ struct LibraryFileSyncTests {
     private func makeSync(
         _ remote: FakeLibraryFileRemote,
         checkSpace: @escaping (Int64) throws -> Void = { _ in },
-        sleep: @escaping (TimeInterval) async throws -> Void = { _ in }
+        now: @escaping () -> Date = Date.init
     ) -> LibraryFileSync {
         LibraryFileSync(remote: remote, defaults: defaults, path: { .init(isExpensive: false, isConstrained: false) },
-                        checkSpace: checkSpace, sleep: sleep)
+                        checkSpace: checkSpace, now: now)
     }
 
     private func writeRecording(_ fileName: String, _ bytes: String) throws -> URL {
@@ -152,8 +156,8 @@ struct LibraryFileSyncTests {
             let remote = FakeLibraryFileRemote()
             remote.uploadErrors = [URLError(.timedOut)]
             remote.commitBeforeError = committed
-            var waits: [Double] = []
-            let sync = makeSync(remote, sleep: { waits.append($0) })
+            var instant = Date()
+            let sync = makeSync(remote, now: { instant })
             remote.observe = { options in
                 #expect(!options.userInitiated)
                 #expect(sync.states[name] == .uploading(nil))
@@ -161,7 +165,9 @@ struct LibraryFileSyncTests {
                 #expect(sync.states[name] == .uploading(0.4))
             }
             await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
-            #expect(waits == [1])
+            #expect(remote.calls == ["upload"])
+            instant.addTimeInterval(30)
+            await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
             #expect(remote.calls == (committed ? ["upload", "exists"] : ["upload", "exists", "upload"]))
             #expect(sync.states[name] == .backedUp)
         }
@@ -173,15 +179,13 @@ struct LibraryFileSyncTests {
         defer { AudioFileStore.delete(fileName: name) }
         let remote = FakeLibraryFileRemote()
         remote.uploadErrors = Array(repeating: CKError(.networkFailure), count: 3)
-        var waits: [Double] = []
-        let sync = makeSync(remote, sleep: { waits.append($0) })
+        let sync = makeSync(remote)
         let item = LibraryFileSync.Item(kind: .recording, fileName: name, isReady: true)
         await sync.reconcile([item])
-        guard case .failed(_, true) = sync.states[name] else { Issue.record("Expected a retryable failure"); return }
-        #expect(waits == [1, 2])
-        #expect(remote.calls == ["upload", "exists", "upload", "exists", "upload"])
+        #expect(sync.states[name] == .waitingForNetwork)
+        #expect(remote.calls == ["upload"])
         remote.seed(name, Data("saved".utf8))
-        await makeSync(remote, sleep: { _ in }).reconcile([item])
+        await makeSync(remote).reconcile([item])
         #expect(remote.calls.last == "exists")
         #expect(LibraryFileSync.syncedFiles(in: defaults) == [name])
     }
@@ -277,10 +281,10 @@ struct LibraryFileSyncTests {
         let name = UUID().uuidString + ".m4a"
         let remote = FakeLibraryFileRemote()
         let sync = makeSync(remote, checkSpace: { required in
-            #expect(required == RecordingStorageMonitor.safetyReserveBytes + 2 * 43_000_000)
+            #expect(required == RecordingStorageMonitor.safetyReserveBytes)
             throw AppError.resourceUnavailable("Space")
         })
-        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true, fileSize: 43_000_000)])
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
         #expect(sync.states[name] == .failed(reason: AppError.resourceUnavailable("Space").localizedDescription, retryable: true))
         #expect(remote.calls.isEmpty)
     }

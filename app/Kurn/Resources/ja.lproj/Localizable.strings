@@ -564,6 +564,10 @@
 "settings.library_sync_title" = "iCloud同期";
 "settings.library_sync" = "iCloudで会議を同期";
 "settings.library_sync_footer" = "会議、文字起こし、要約、録音が同じApple IDでサインインしている他のデバイスと同期されます。会議を削除するとすべてのデバイスから削除されます。同期をオフにしても同期が止まるだけで、iCloud上のデータは残ります。";
+"sync.file.network" = "ネットワーク接続待ち";
+"sync.file.account" = "iCloud アカウントの準備待ち";
+"sync.file.deferred" = "同期の再試行待ち";
+"sync.file.retry_exhausted" = "複数回試みましたが、ファイルを同期できませんでした。「再試行」をタップしてください。";
 "sync.file.waiting" = "アップロード待ち";
 "sync.file.wifi" = "Wi-Fi 接続待ち";
 "sync.file.missing" = "未ダウンロード";

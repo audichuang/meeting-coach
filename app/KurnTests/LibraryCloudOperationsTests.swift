@@ -54,7 +54,7 @@ struct LibraryCloudOperationsTests {
                 #expect(code == .unknownItem && result == nil)
             } catch let error as CKError {
                 #expect(code == .networkFailure)
-                #expect(LibraryTransferRetry.decision(for: error, attempt: 0) == .retry(after: 1, verifyUpload: true))
+                #expect(LibraryTransferOutcome.classify(error, uploadSent: false) == .waitingForNetwork)
             }
         }
     }
@@ -71,7 +71,7 @@ struct LibraryCloudOperationsTests {
             try await operations.save(record, options: .init(allowsCellular: false, userInitiated: false) { _ in })
             Issue.record("Expected quota error")
         } catch {
-            #expect(LibraryTransferRetry.decision(for: error, attempt: 0) == .quota)
+            #expect(LibraryTransferOutcome.classify(error, uploadSent: true) == .failed(.quota))
         }
     }
 
@@ -80,7 +80,7 @@ struct LibraryCloudOperationsTests {
             guard let fetch = operation as? CKFetchRecordsOperation else { Issue.record("Expected fetch"); return }
             let busy = CKError(.zoneBusy)
             let parent = CKError(.partialFailure, userInfo: [
-                CKErrorRetryAfterKey: 13, CKPartialErrorsByItemIDKey: [id: busy]
+                CKErrorRetryAfterKey: 130, CKPartialErrorsByItemIDKey: [id: busy]
             ])
             fetch.fetchRecordsCompletionBlock?(nil, parent)
         }
@@ -88,24 +88,8 @@ struct LibraryCloudOperationsTests {
             _ = try await operations.fetch(id, keys: [], options: .init(allowsCellular: false, userInitiated: false) { _ in })
             Issue.record("Expected rate limit")
         } catch {
-            #expect(LibraryTransferRetry.decision(for: error, attempt: 0) == .retry(after: 13, verifyUpload: false))
+            #expect(LibraryTransferOutcome.delay(attempt: 1, error: error) == 130)
         }
     }
 
-    @Test func retryAfterAndPartialFailures() {
-        typealias Retry = LibraryTransferRetry
-        for code in [CKError.Code.serviceUnavailable, .requestRateLimited, .zoneBusy, .networkFailure, .networkUnavailable] {
-            let error = CKError(code, userInfo: [CKErrorRetryAfterKey: 19])
-            #expect(Retry.decision(for: error, attempt: 1) == .retry(after: 19, verifyUpload: [.networkFailure, .networkUnavailable].contains(code)))
-        }
-        func partial(_ errors: [CKError]) -> CKError {
-            let items = Dictionary(uniqueKeysWithValues: errors.enumerated().map { (String($0.offset), $0.element) })
-            return CKError(.partialFailure, userInfo: [CKPartialErrorsByItemIDKey: items])
-        }
-        let busy = CKError(.zoneBusy, userInfo: [CKErrorRetryAfterKey: 21])
-        #expect(Retry.decision(for: partial([busy, CKError(.networkFailure)]), attempt: 1) == .retry(after: 21, verifyUpload: true))
-        #expect(Retry.decision(for: partial([busy, CKError(.quotaExceeded)]), attempt: 0) == .quota)
-        #expect(Retry.decision(for: partial([busy, CKError(.permissionFailure)]), attempt: 0) == .stop)
-        #expect(Retry.decision(for: CKError(.networkFailure), attempt: 20) == .retry(after: 30, verifyUpload: true))
-    }
 }

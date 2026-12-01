@@ -564,6 +564,10 @@
 "settings.library_sync_title" = "Sincronizzazione iCloud";
 "settings.library_sync" = "Sincronizza le riunioni tramite iCloud";
 "settings.library_sync_footer" = "Riunioni, trascrizioni, riepiloghi e registrazioni si sincronizzano con gli altri dispositivi con lo stesso ID Apple. Eliminare una riunione la elimina ovunque. Disattivare la sincronizzazione la interrompe soltanto; ciò che è già in iCloud resta lì.";
+"sync.file.network" = "In attesa della rete";
+"sync.file.account" = "In attesa dell’accesso all’account iCloud";
+"sync.file.deferred" = "In attesa di un nuovo tentativo";
+"sync.file.retry_exhausted" = "Dopo diversi tentativi il file non è stato sincronizzato. Tocca Riprova.";
 "sync.file.waiting" = "In attesa di caricamento";
 "sync.file.wifi" = "In attesa del Wi-Fi";
 "sync.file.missing" = "Non scaricato";

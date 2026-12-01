@@ -42,13 +42,13 @@ final class RecordingCompactionViewModel {
     static let largestMeetingsLimit = 8
 
     private let modelContext: ModelContext
-    private let backedUpFiles: () -> Set<String>?
+    private let fileSync: LibraryFileSync?
     private var runTask: Task<Void, Never>?
 
     var isRunning: Bool { progress != nil }
 
-    init(modelContext: ModelContext, backedUpFiles: @escaping () -> Set<String>? = { nil }) {
-        self.backedUpFiles = backedUpFiles
+    init(modelContext: ModelContext, fileSync: LibraryFileSync? = nil) {
+        self.fileSync = fileSync
         self.modelContext = modelContext
     }
 
@@ -69,10 +69,9 @@ final class RecordingCompactionViewModel {
     }
 
     private func compactionInputs(_ recordings: [Recording]) -> [RecordingCompactor.Candidate] {
-        // While sync is enabled, preserve the original bytes until their first upload is confirmed.
-        let confirmed = backedUpFiles()
+        let protected = fileSync?.protectedUploads ?? []
         return recordings.compactMap { recording in
-            guard confirmed?.contains(recording.fileName) != false else { return nil }
+            guard !protected.contains(recording.fileName) else { return nil }
             return Self.candidate(for: recording)
         }
     }
@@ -152,6 +151,9 @@ final class RecordingCompactionViewModel {
         var saved: Int64 = 0
         for (index, candidate) in candidates.enumerated() {
             if Task.isCancelled { break }
+            // Recheck at execution: another file may have spent minutes in the encoder.
+            guard fileSync?.beginCompaction(candidate.fileName) != false else { continue }
+            defer { fileSync?.endCompaction(candidate.fileName) }
             do {
                 // Nonisolated `async`, so the decode/encode runs off the main
                 // actor; only the bookkeeping below is back on it.

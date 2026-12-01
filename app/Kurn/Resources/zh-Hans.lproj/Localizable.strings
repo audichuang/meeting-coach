@@ -564,6 +564,10 @@
 "settings.library_sync_title" = "iCloud 同步";
 "settings.library_sync" = "通过 iCloud 同步会议";
 "settings.library_sync_footer" = "会议、转写、摘要和录音会同步到登录同一个 Apple ID 的其他设备。删除会议时，所有设备都会一起删除。关闭同步只会停止同步，iCloud 上已有的数据会保留。";
+"sync.file.network" = "等待网络连接";
+"sync.file.account" = "等待 iCloud 账户就绪";
+"sync.file.deferred" = "等待重新同步";
+"sync.file.retry_exhausted" = "多次尝试后仍无法同步文件。请点按“重试”。";
 "sync.file.waiting" = "等待上传";
 "sync.file.wifi" = "等待 Wi-Fi";
 "sync.file.missing" = "尚未下载";

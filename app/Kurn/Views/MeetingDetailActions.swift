@@ -160,7 +160,9 @@ extension MeetingDetailView {
         defer { fetchingAudioFor = nil }
         let fetched = try await fileSync.fetchNow(syncItem(recording))
         if !fetched {
-            reportPlaybackFailure(AppError.audioError(NSLocalizedString(
+            let state = fileSync.states[recording.fileName]
+            let message = state == .notOnThisDevice ? nil : state?.message
+            reportPlaybackFailure(AppError.audioError(message ?? NSLocalizedString(
                 "detail.audio_not_uploaded",
                 comment: "The recording is still being uploaded from the device that made it"
             )), for: recording)
@@ -173,12 +175,14 @@ extension MeetingDetailView {
     }
 
     func syncItem(_ recording: Recording) -> LibraryFileSync.Item {
-        .init(kind: .recording, fileName: recording.fileName, isReady: recording.isReadyForConsumption, fileSize: recording.fileSize)
+        .init(kind: .recording, fileName: recording.fileName, isReady: recording.isReadyForConsumption)
     }
 
     func transferState(_ recording: Recording) -> LibraryFileState? {
         guard let librarySync, librarySync.isEnabled, recording.isReadyForConsumption else { return nil }
-        if let state = librarySync.fileStates[recording.fileName] { return state }
+        let state = librarySync.fileStates[recording.fileName]
+        if librarySync.accountAvailable == false, state != .backedUp { return .waitingForAccount }
+        if let state { return state }
         return isAudioHere(recording) ? nil : .notOnThisDevice
     }
 

@@ -12,6 +12,9 @@ extension LibraryFileState {
         case .waitingToUpload: return NSLocalizedString("sync.file.waiting", comment: "Queued upload")
         case .waitingForWiFi: return NSLocalizedString("sync.file.wifi", comment: "Network policy")
         case .notOnThisDevice: return NSLocalizedString("sync.file.missing", comment: "Audio absent")
+        case .waitingForNetwork: return NSLocalizedString("sync.file.network", comment: "Waiting for a connection")
+        case .waitingForAccount: return NSLocalizedString("sync.file.account", comment: "Waiting for iCloud account")
+        case .waitingToRetry: return NSLocalizedString("sync.file.deferred", comment: "Scheduled retry")
         case .failed(let reason, _): return reason
         case .uploading(let fraction):
             return Self.progress(NSLocalizedString("sync.file.uploading", comment: "Uploading"), fraction)
@@ -64,7 +67,9 @@ private extension LibraryFileActivity {
         case .uploading: text = NSLocalizedString("sync.status.uploading", comment: "Uploading files")
         case .downloading: text = NSLocalizedString("sync.status.downloading", comment: "Downloading files")
         case .waitingForWiFi: text = NSLocalizedString("sync.status.wifi", comment: "Waiting for Wi-Fi")
-        case .notOnThisDevice: text = NSLocalizedString("sync.status.missing", comment: "Missing files")
+        case .waitingForNetwork: text = NSLocalizedString("sync.file.network", comment: "Waiting for a connection")
+        case .waitingForAccount: text = NSLocalizedString("sync.file.account", comment: "Waiting for iCloud account")
+        case .waitingToRetry: text = NSLocalizedString("sync.file.deferred", comment: "Scheduled retry")
         }
         return .init(symbol: self == .failed ? "exclamationmark.icloud" : "icloud",
                      text: String(format: text, count), isBusy: self == .uploading || self == .downloading,

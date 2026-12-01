@@ -89,9 +89,20 @@ struct LibrarySyncStatusTests {
         #expect(LibrarySyncStatus.content(for: .noAccount)?.isProblem == false)
     }
 
+    @Test func changedAccountRequestsAnotherFilePass() {
+        var passes = 0
+        let status = LibrarySyncStatus(isEnabled: true, fileSync: nil, onSyncRequested: { passes += 1 })
+        status.setAccountAvailable(false)
+        #expect(status.phase == .noAccount)
+        status.setAccountAvailable(true)
+        status.accountChanged()
+        #expect(passes == 1)
+        #expect(status.phase == .waiting)
+    }
+
     @Test func aFinishedImportFetchesFiles() {
         var imports = 0
-        let status = LibrarySyncStatus(isEnabled: true, fileSync: nil, onImportFinished: { imports += 1 })
+        let status = LibrarySyncStatus(isEnabled: true, fileSync: nil, onSyncRequested: { imports += 1 })
         let id = UUID()
         status.record(id: id, isImport: true, endedAt: nil, succeeded: false)
         status.record(id: id, isImport: true, endedAt: t0, succeeded: true)

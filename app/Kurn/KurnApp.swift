@@ -211,15 +211,19 @@ struct KurnApp: App {
                     handleScenePhaseChange(phase, environment: appEnvironment)
                 }
                 .onChange(of: settings.largeTransferPolicy) { _, _ in
+                    appEnvironment?.librarySync.fileSync?.networkChanged()
                     syncLibraryFiles()
                 }
                 // Rows another device recorded arrive here before their files;
                 // fetch them now rather than at the next activation.
                 .onReceive(
                     NotificationCenter.default.publisher(for: .NSPersistentStoreRemoteChange)
-                        .merge(with: NotificationCenter.default.publisher(for: NetworkPathObserver.pathAvailable))
                         .receive(on: DispatchQueue.main)
                 ) { _ in
+                    syncLibraryFiles()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NetworkPathObserver.pathChanged).receive(on: DispatchQueue.main)) { _ in
+                    appEnvironment?.librarySync.fileSync?.networkChanged()
                     syncLibraryFiles()
                 }
         }
@@ -273,6 +277,7 @@ struct KurnApp: App {
     /// store-dependent coordinators from `environment` instead of bare
     /// top-level properties.
     private func handleScenePhaseChange(_ phase: ScenePhase, environment: AppEnvironment) {
+        environment.librarySync.fileSync?.setActive(phase == .active)
         // Lock the recordings gate whenever the app leaves the foreground so
         // the next time it comes back the user has to authenticate again.
         // Only `.background` triggers this: `.inactive` also fires for
@@ -337,7 +342,10 @@ struct KurnApp: App {
             Task(priority: .utility) { await environment.wiki.backfill() }
             // Recordings, photos and attachments behind synced rows (iCloud sync only).
             if let fileSync = environment.librarySync.fileSync {
-                Task { await fileSync.sync(context: environment.modelContainer.mainContext) }
+                Task {
+                    await environment.librarySync.refreshAccount()
+                    await fileSync.sync(context: environment.modelContainer.mainContext)
+                }
             }
         }
         // Pre-warm the FluidAudio ASR model while the app is in the

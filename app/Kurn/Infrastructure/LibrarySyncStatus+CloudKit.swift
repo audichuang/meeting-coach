@@ -2,9 +2,7 @@
 //  LibrarySyncStatus+CloudKit.swift
 //  Kurn
 //
-//  Adapter: feeds `LibrarySyncStatus` from CloudKit's own notifications and
-//  account check, which need an iCloud account no test runner has. The phase
-//  they produce is decided (and tested) in `LibrarySyncStatus`.
+//  CloudKit notification and account adapter for LibrarySyncStatus.
 //
 
 import CloudKit
@@ -12,7 +10,6 @@ import CoreData
 import Foundation
 
 extension LibrarySyncStatus {
-    /// Starts listening; a no-op when sync is off.
     func start() {
         guard isEnabled, observers.isEmpty else { return }
         let center = NotificationCenter.default
@@ -26,13 +23,16 @@ extension LibrarySyncStatus {
             Task { @MainActor in self?.record(id: id, isImport: isImport, endedAt: ended, succeeded: ok) }
         })
         observers.append(center.addObserver(forName: .CKAccountChanged, object: nil, queue: nil) { [weak self] _ in
-            Task { @MainActor in await self?.refreshAccount() }
+            Task { @MainActor in
+                await self?.refreshAccount()
+                self?.accountChanged()
+            }
         })
         Task { await refreshAccount() }
     }
 
     func refreshAccount() async {
         let status = try? await CKContainer(identifier: LibrarySync.containerIdentifier).accountStatus()
-        setAccountAvailable(status == .available)
+        setAccountAvailable(status == nil || status == .couldNotDetermine ? nil : status == .available)
     }
 }
