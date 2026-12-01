@@ -131,10 +131,9 @@ final class PlaybackEnhancementViewModel {
                 Task { @MainActor [weak self] in
                     guard let self, self.tasks[recordingID] != nil else { return }
                     let clamped = min(1, max(0, progress))
-                    self.progressByID[recordingID] = max(
-                        self.progressByID[recordingID] ?? 0,
-                        clamped
-                    )
+                    let percent = (clamped * 100).rounded() / 100
+                    guard percent > (self.progressByID[recordingID] ?? 0) else { return }
+                    self.progressByID[recordingID] = percent
                 }
             }
             // Re-fetch rather than holding the model across the suspension.

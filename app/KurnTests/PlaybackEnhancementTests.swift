@@ -210,9 +210,7 @@ struct PlaybackEnhancementTests {
         #expect(!reportedReady)
 
         viewModel.cancel(recording)
-        for _ in 0..<20 where viewModel.isEnhancing(recording) {
-            await Task.yield()
-        }
+        await Self.waitForRenderToFinish(viewModel, recording: recording)
         #expect(!viewModel.isEnhancing(recording))
         #expect(viewModel.progress(for: recording) == nil)
     }
@@ -227,9 +225,8 @@ struct PlaybackEnhancementTests {
         let viewModel = PlaybackEnhancementViewModel(modelContext: context, renderer: FailingEnhancementRenderer())
 
         viewModel.ensureEnhancedAudio(for: recording)
-        for _ in 0..<50 where viewModel.isEnhancing(recording) {
-            await Task.yield()
-        }
+        await Self.waitForRenderToFinish(viewModel, recording: recording)
+        #expect(!viewModel.isEnhancing(recording))
         #expect(viewModel.hasFailed(recording))
         #expect(viewModel.error != nil)
 
@@ -239,6 +236,15 @@ struct PlaybackEnhancementTests {
     }
 
     // MARK: - Helpers
+
+    @MainActor
+    private static func waitForRenderToFinish(_ viewModel: PlaybackEnhancementViewModel, recording: Recording) async {
+        // A yield from the test can immediately resume ahead of a utility-priority render task.
+        let deadline = ContinuousClock.now + .seconds(3)
+        while viewModel.isEnhancing(recording), ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
 
     /// Put a file where an enhanced copy would live, without running the
     /// renderer. The lifecycle tests are about which directory a file sits in and

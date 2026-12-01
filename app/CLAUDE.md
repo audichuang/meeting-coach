@@ -848,10 +848,10 @@ making a far-table voice audible — it removes the noise *around* a quiet talke
 without making the talker louder, which is the compressor's and the loudness
 normalization's job.
 
-The model is 16 kHz, so the pass is **decode → enhance → resample → mix**, file
-backed at every step (Float32 `.caf` in the temp directory) so memory stays
-bounded by one 4096-frame block rather than the whole meeting. Four things about
-it are load bearing:
+The 16 kHz decoder feeds GTCRN directly. Waiting for a complete decoded copy
+delayed inference and wrote an avoidable 64 KB per second of source audio.
+Resampling and mixing still use Float32 `.caf` intermediates so memory stays
+bounded by audio blocks rather than recording length. Four things are load bearing:
 
 - **The dry/wet sum** (`PlaybackTuning.wetMix`, 0.85) is not a hedge against the
   model. It restores the 8–12 kHz band a 16 kHz model cannot represent, which is

@@ -63,8 +63,8 @@ struct OfflineAudioRenderer {
     /// `onBuffer`. Returns the number of frames actually rendered, which can be
     /// short of the estimate when the source's sample table runs out early.
     ///
-    /// The buffer passed to `onBuffer` is reused between iterations — copy out of
-    /// it rather than retaining it.
+    /// The loop waits for `onBuffer` before reusing the buffer. Copy out of it
+    /// rather than retaining it after the callback returns.
     ///
     /// Runs in the *caller's* isolation domain (`isolation: … = #isolation`), not
     /// on the generic executor. That is deliberate: `onBuffer` captures
@@ -79,7 +79,7 @@ struct OfflineAudioRenderer {
         url: URL,
         isolation: isolated (any Actor)? = #isolation,
         onProgress: ((Double) -> Void)? = nil,
-        onBuffer: (AVAudioPCMBuffer) throws -> Void
+        onBuffer: (AVAudioPCMBuffer) async throws -> Void
     ) async throws -> AVAudioFramePosition {
         let inputFile = try AVAudioFile(forReading: url)
         let inputFormat = inputFile.processingFormat
@@ -138,7 +138,7 @@ struct OfflineAudioRenderer {
             switch status {
             case .success:
                 do {
-                    try onBuffer(renderBuffer)
+                    try await onBuffer(renderBuffer)
                 } catch {
                     try ResourceGuard.rethrowIfResourceFailure(error)
                     throw error

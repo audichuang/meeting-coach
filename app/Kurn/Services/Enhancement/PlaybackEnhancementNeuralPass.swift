@@ -2,9 +2,8 @@
 //  PlaybackEnhancementNeuralPass.swift
 //  Kurn
 //
-//  File-backed neural decode/enhance/resample/mix pass. Every intermediate is
-//  Float32 PCM, so the source AAC is decoded exactly once through
-//  OfflineAudioRenderer and memory remains bounded by one small audio block.
+//  Decode directly into the neural stream so inference can begin without
+//  materializing a 16 kHz PCM copy of the entire source.
 //
 
 import AudioToolbox
@@ -20,46 +19,32 @@ extension PlaybackEnhancementRenderer {
     ) async throws -> URL? {
         onProgress?(0)
         try Task.checkCancellation()
-        guard let streamID = await enhancer.beginStream(),
-              let latencyFrames = await enhancer.latencyFrames(
-                at: Self.outputSampleRate
-              ) else {
+        guard let latencyFrames = await enhancer.latencyFrames(at: Self.outputSampleRate),
+              let streamID = await enhancer.beginStream() else {
             onProgress?(1)
             return nil
         }
 
-        let decodedURL = Self.neuralTempURL(label: "decode16")
         let wet16URL = Self.neuralTempURL(label: "wet16")
         let wet24URL = Self.neuralTempURL(label: "wet24")
         let mixedURL = Self.neuralTempURL(label: "mix24")
         var keepMixed = false
         defer {
-            try? FileManager.default.removeItem(at: decodedURL)
             try? FileManager.default.removeItem(at: wet16URL)
             try? FileManager.default.removeItem(at: wet24URL)
             if !keepMixed { try? FileManager.default.removeItem(at: mixedURL) }
         }
 
         do {
-            try await Self.decodePCM(
+            try await Self.decodeAndEnhancePCM(
                 sourceURL,
-                to: decodedURL,
-                sampleRate: 16_000,
-                stage: NeuralStage(
-                    failure: failure,
-                    logLabel: "enhance.neural.decode",
-                    onProgress: { onProgress?(0.10 * $0) }
-                )
-            )
-            try await Self.enhancePCM(
-                decodedURL,
                 to: wet16URL,
                 enhancer: enhancer,
                 streamID: streamID,
                 stage: NeuralStage(
                     failure: failure,
                     logLabel: "enhance.neural.inference",
-                    onProgress: { onProgress?(0.10 + 0.65 * $0) }
+                    onProgress: { onProgress?(0.75 * $0) }
                 )
             )
             try await Self.decodePCM(
@@ -72,6 +57,8 @@ extension PlaybackEnhancementRenderer {
                     onProgress: { onProgress?(0.75 + 0.05 * $0) }
                 )
             )
+            // Release wet16 before the 24 kHz mix grows to full length.
+            try? FileManager.default.removeItem(at: wet16URL)
             try await mixPCM(
                 dryURL: sourceURL,
                 wetURL: wet24URL,
@@ -119,54 +106,47 @@ extension PlaybackEnhancementRenderer {
         outputFile = nil
     }
 
-    private static func enhancePCM(
+    private static func decodeAndEnhancePCM(
         _ inputURL: URL,
         to outputURL: URL,
         enhancer: any SpeechEnhancing,
         streamID: UUID,
         stage: NeuralStage
     ) async throws {
-        let inputFile = try AVAudioFile(forReading: inputURL)
-        var outputFile: AVAudioFile? = try makePCMFile(at: outputURL, sampleRate: 16_000)
-        let blockFrames: AVAudioFrameCount = 4_096
-        guard let buffer = AVAudioPCMBuffer(
-            pcmFormat: inputFile.processingFormat,
-            frameCapacity: blockFrames
-        ) else {
+        guard let format = OfflineAudioRenderer.monoFormat(sampleRate: 16_000) else {
+            throw stage.failure
+        }
+        let outputFile = try makePCMFile(at: outputURL, sampleRate: format.sampleRate)
+        let renderer = OfflineAudioRenderer(
+            outputFormat: format,
+            failure: stage.failure,
+            logLabel: stage.logLabel
+        )
+
+        guard let outputBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: renderer.maxFrames) else {
             throw stage.failure
         }
 
-        let started = Date()
-        var lastReportedPercent = -1
-        while inputFile.framePosition < inputFile.length {
+        // Retain one block so the last model call flushes its overlap even
+        // when the decoder ends earlier than its sample-table estimate.
+        var pending: [Float] = []
+        try await renderer.render(url: inputURL, onProgress: stage.onProgress) { buffer in
             try Task.checkCancellation()
-            try inputFile.read(into: buffer, frameCount: blockFrames)
-            guard let channel = buffer.floatChannelData, buffer.frameLength > 0 else { break }
-            let samples = Array(
-                UnsafeBufferPointer(start: channel[0], count: Int(buffer.frameLength))
-            )
-            let isFinal = inputFile.framePosition >= inputFile.length
-            guard let enhanced = await enhancer.enhance(
-                samples: samples,
-                streamID: streamID,
-                isFinal: isFinal
-            ) else {
-                throw NeuralPassError.inferenceFailed
+            guard let channel = buffer.floatChannelData, buffer.frameLength > 0 else { return }
+            let next = Array(UnsafeBufferPointer(start: channel[0], count: Int(buffer.frameLength)))
+            if !pending.isEmpty {
+                guard let enhanced = await enhancer.enhance(
+                    samples: pending, streamID: streamID, isFinal: false
+                ) else { throw NeuralPassError.inferenceFailed }
+                try write(enhanced, to: outputFile, using: outputBuffer, failure: stage.failure)
             }
-            try write(enhanced, to: outputFile, failure: stage.failure)
-
-            let fraction = Double(inputFile.framePosition) / Double(max(1, inputFile.length))
-            let percent = min(100, max(0, Int(fraction * 100)))
-            guard percent > lastReportedPercent else { continue }
-            lastReportedPercent = percent
-            stage.onProgress?(Double(percent) / 100)
-            if percent == 1 || percent == 100 || percent / 10 > (percent - 1) / 10 {
-                let elapsed = Date().timeIntervalSince(started)
-                let remaining = percent > 0 ? elapsed * Double(100 - percent) / Double(percent) : 0
-                AppLog.recorder.atInfo.info("enhance.neural.inference: \(percent, privacy: .public)% elapsed=\(String(format: "%.1f", elapsed), privacy: .public)s eta≈\(String(format: "%.1f", remaining), privacy: .public)s")
-            }
+            pending = next
         }
-        outputFile = nil
+        try Task.checkCancellation()
+        guard !pending.isEmpty,
+              let tail = await enhancer.enhance(samples: pending, streamID: streamID, isFinal: true)
+        else { throw NeuralPassError.inferenceFailed }
+        try write(tail, to: outputFile, using: outputBuffer, failure: stage.failure)
     }
 
     private func mixPCM(
@@ -268,23 +248,23 @@ extension PlaybackEnhancementRenderer {
 
     private static func write(
         _ samples: [Float],
-        to outputFile: AVAudioFile?,
+        to outputFile: AVAudioFile,
+        using buffer: AVAudioPCMBuffer,
         failure: AppError
     ) throws {
         guard !samples.isEmpty else { return }
-        guard let format = OfflineAudioRenderer.monoFormat(sampleRate: 16_000),
-              let buffer = AVAudioPCMBuffer(
-                pcmFormat: format,
-                frameCapacity: AVAudioFrameCount(samples.count)
-              ),
-              let channel = buffer.floatChannelData else {
-            throw failure
+        guard let channel = buffer.floatChannelData?[0] else { throw failure }
+        let capacity = Int(buffer.frameCapacity)
+        try samples.withUnsafeBufferPointer { source in
+            // A final model block can also contain the prior block's overlap.
+            // Split it if needed instead of allocating a larger output buffer.
+            for start in stride(from: 0, to: source.count, by: capacity) {
+                let count = min(capacity, source.count - start)
+                channel.update(from: source.baseAddress!.advanced(by: start), count: count)
+                buffer.frameLength = AVAudioFrameCount(count)
+                try outputFile.write(from: buffer)
+            }
         }
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { samplesPointer in
-            channel[0].update(from: samplesPointer.baseAddress!, count: samples.count)
-        }
-        try outputFile?.write(from: buffer)
     }
 
     private static func neuralTempURL(label: String) -> URL {

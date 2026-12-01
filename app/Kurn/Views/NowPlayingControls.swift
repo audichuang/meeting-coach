@@ -53,12 +53,7 @@ struct NowPlayingControls: View {
             HStack(spacing: 8) {
                 rateMenu(player)
                 Spacer(minLength: 0)
-                EnhancementToggle(
-                    isEnhanced: player.isPlayingEnhanced,
-                    progress: context.enhancement.progress(for: context.recording),
-                    hasFailed: context.enhancement.hasFailed(context.recording),
-                    action: context.onToggleEnhancement
-                )
+                EnhancementToggle(context: context)
                 Spacer(minLength: 0)
                 AudioRoutePicker()
                     .frame(width: 44, height: 44)
@@ -248,10 +243,13 @@ private struct MarkerTrack: View, Equatable {
 
 /// The labelled voice-enhancement switch: 原聲 / 處理中 x% / 增強 / 失敗.
 private struct EnhancementToggle: View {
-    let isEnhanced: Bool
-    let progress: Double?
-    let hasFailed: Bool
-    let action: () -> Void
+    let context: NowPlayingContext
+
+    // Observe progress at the button so a render tick does not rebuild the
+    // scrubber, marker track or audio-route control.
+    private var isEnhanced: Bool { context.player.isPlayingEnhanced }
+    private var progress: Double? { context.enhancement.progress(for: context.recording) }
+    private var hasFailed: Bool { context.enhancement.hasFailed(context.recording) }
 
     private var state: String {
         if let progress {
@@ -266,7 +264,7 @@ private struct EnhancementToggle: View {
     }
 
     var body: some View {
-        Button(action: action) {
+        Button(action: context.onToggleEnhancement) {
             HStack(spacing: 8) {
                 ZStack {
                     if let progress {
