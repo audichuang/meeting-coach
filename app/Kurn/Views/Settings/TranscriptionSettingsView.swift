@@ -253,7 +253,30 @@ struct TranscriptionSettingsView: View {
 
     private var advancedSection: some View {
         Section {
-            DisclosureGroup(isExpanded: $advancedExpanded) {
+            // A DisclosureGroup identifier is inherited by its expanded rows;
+            // keep the tappable header separate from the controls it reveals.
+            Button {
+                advancedExpanded.toggle()
+            } label: {
+                HStack {
+                    Text(NSLocalizedString("settings.group.advanced", comment: "Advanced settings"))
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(advancedExpanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(NSLocalizedString(
+                advancedExpanded ? "detail.coach_cost.expanded" : "detail.coach_cost.collapsed",
+                comment: "Whether the advanced settings are shown"
+            ))
+            .accessibilityIdentifier("settings.transcription.advanced")
+
+            if advancedExpanded {
                 if TranscriptionLanguageSupport.primaryGroupingLanguage(for: settings.defaultLanguage) == .chinese
                     || settings.transcriptionEngine == .fluidAudioParakeet {
                     if settings.defaultLanguage == .autoDetect && settings.transcriptionEngine != .fluidAudioParakeet {
@@ -266,9 +289,6 @@ struct TranscriptionSettingsView: View {
                 }
                 pipelineControls
                 FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner, location: .advanced)
-            } label: {
-                Text(NSLocalizedString("settings.group.advanced", comment: "Advanced settings"))
-                    .accessibilityIdentifier("settings.transcription.advanced")
             }
 
             // Keep progress and cancellation reachable even with the controls collapsed.

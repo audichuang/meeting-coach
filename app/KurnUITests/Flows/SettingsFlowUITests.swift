@@ -129,11 +129,15 @@ final class SettingsFlowUITests: FlowUITestCase {
     }
 
     private func openAdvancedTranscriptionSettings() {
-        let advanced = anyElement("settings.transcription.advanced")
+        let identifier = "settings.transcription.advanced"
+        let matches = app.descendants(matching: .any).matching(identifier: identifier)
+        let advanced = anyElement(identifier)
         let preprocessing = anyElement("settings.transcription.preprocessing")
         XCTAssertTrue(scrollUntilExists(advanced), "Advanced settings disclosure is missing")
+        XCTAssertEqual(matches.count, 1, "Only the disclosure control should carry the advanced settings identifier")
         scrollIntoSafeArea(advanced)
         XCTAssertTrue(tap(advanced, until: preprocessing), "Advanced settings did not expand")
+        XCTAssertEqual(matches.count, 1, "Expanded settings must not inherit the disclosure identifier")
     }
 
     // MARK: - Speaker labels
