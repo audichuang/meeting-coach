@@ -47,6 +47,7 @@ struct RecordingNotificationAndFreshnessTests {
         private var status: RecordingNotificationAuthorization
         private var grantOnRequest: Bool
         private var authorizationGate: CheckedContinuation<Void, Never>?
+        private var heldWaiter: CheckedContinuation<Void, Never>?
         private var holdAuthorizationStatus = false
         private var requestCount = 0
         private var posted: [Posted] = []
@@ -61,6 +62,18 @@ struct RecordingNotificationAndFreshnessTests {
 
         func holdNextStatusCheck() { lock.withLock { holdAuthorizationStatus = true } }
 
+        /// Returns once a status check is parked on the hold.
+        func waitUntilHeld() async {
+            await withCheckedContinuation { continuation in
+                let held = lock.withLock {
+                    if authorizationGate != nil { return true }
+                    heldWaiter = continuation
+                    return false
+                }
+                if held { continuation.resume() }
+            }
+        }
+
         func releaseStatusCheck() {
             let gate = lock.withLock {
                 holdAuthorizationStatus = false
@@ -74,13 +87,15 @@ struct RecordingNotificationAndFreshnessTests {
             let shouldHold = lock.withLock { holdAuthorizationStatus }
             if shouldHold {
                 await withCheckedContinuation { continuation in
-                    let alreadyReleased = lock.withLock {
+                    let (alreadyReleased, waiter) = lock.withLock {
                         if holdAuthorizationStatus {
                             authorizationGate = continuation
-                            return false
+                            defer { heldWaiter = nil }
+                            return (false, heldWaiter)
                         }
-                        return true
+                        return (true, nil)
                     }
+                    waiter?.resume()
                     if alreadyReleased { continuation.resume() }
                 }
             }
@@ -108,244 +123,108 @@ struct RecordingNotificationAndFreshnessTests {
         var snapshotRequests: Int { lock.withLock { requestCount } }
     }
 
-    // MARK: - Notification policy
+    // MARK: - Interruption alert
 
-    @Test func notificationPolicyPostsOnceForInvoluntaryBackgroundPauseAndRemovesOnResumeOrStop() {
-        var policy = RecordingNotificationPolicy()
-
-        #expect(policy.evaluate(
-            .init(state: .paused, pauseReason: .userToggle, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        ) == .none)
-
-        #expect(policy.evaluate(
-            .init(state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: false, isEnabledInSettings: true),
-            authorization: .authorized
-        ) == .none)
-
-        #expect(policy.evaluate(
-            .init(state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: false),
-            authorization: .authorized
-        ) == .none)
-
-        #expect(policy.evaluate(
-            .init(state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .denied
-        ) == .none)
-
-        #expect(policy.evaluate(
-            .init(state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .notDetermined
-        ) == .none)
-
-        let posted = policy.evaluate(
-            .init(state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        )
-        guard case .post(let content) = posted else {
-            Issue.record("expected notification to be posted")
-            return
-        }
-        #expect(content.identifier == RecordingNotificationPolicy.notificationIdentifier)
-        #expect(!content.body.isEmpty)
-
-        // Repeated evaluation while still paused does not duplicate.
-        #expect(policy.evaluate(
-            .init(state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: .autoResumeFailed, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        ) == .none)
-
-        // Resuming removes the notification.
-        #expect(policy.evaluate(
-            .init(state: .recording, pauseReason: nil, lastResumeOutcome: .autoResumed, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        ) == .remove)
-
-        // Route lost posts again; stopping removes it.
-        guard case .post = policy.evaluate(
-            .init(state: .paused, pauseReason: .routeChanged, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        ) else {
-            Issue.record("expected route-lost notification")
-            return
-        }
-        #expect(policy.evaluate(
-            .init(state: .idle, pauseReason: nil, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        ) == .remove)
-    }
-
-    @Test(arguments: [
-        AudioRecorderPauseReason.audioInterruption,
-        .routeChanged,
-        .captureStalled,
-        .sinkFailure,
-        .engineRecoveryFailed,
-        .engineRestartFailed
-    ])
-    func everyInvoluntaryPauseReasonNotifiesInBackground(reason: AudioRecorderPauseReason) {
-        var policy = RecordingNotificationPolicy()
-        let action = policy.evaluate(
-            .init(state: .paused, pauseReason: reason, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        )
-        guard case .post = action else {
-            Issue.record("expected notification for \(reason.rawValue)")
-            return
-        }
-    }
-
-    // One decision picks exactly one channel: the local notification, or the Live Activity banner.
-    private func liveActivityAlerts(
-        status: RecordingNotificationAuthorization,
+    /// Drives one transition into an interruption and reports what each channel did.
+    private func interrupt(
+        _ coordinator: RecordingNotificationCoordinator,
         enabled: Bool = true,
         inBackground: Bool = true,
-        state: AudioRecorderState = .paused,
-        reason: AudioRecorderPauseReason? = .audioInterruption
-    ) async -> (alerts: Int, posts: Int) {
-        let spy = SpyNotificationDelivery(status: status)
-        let coordinator = RecordingNotificationCoordinator(delivery: spy)
-        var alerts = 0
-        await coordinator.syncNow(
-            .init(state: state, pauseReason: reason, lastResumeOutcome: nil, isInBackground: inBackground, isEnabledInSettings: enabled),
-            alertLiveActivity: { alerts += 1 }
-        )
-        return (alerts, spy.snapshotPosted.count)
+        alerts: @escaping @MainActor () -> Void
+    ) async {
+        await coordinator.interruptionBegan(isEnabledInSettings: enabled, isInBackground: inBackground, alertLiveActivity: alerts).value
     }
 
-    @Test func interruptionSettingOffSilencesBothChannels() async {
+    @Test func settingOffSilencesBothChannels() async {
         for status in [RecordingNotificationAuthorization.authorized, .denied, .notDetermined] {
-            let r = await liveActivityAlerts(status: status, enabled: false)
-            #expect(r.alerts == 0 && r.posts == 0, "\(status)")
+            let spy = SpyNotificationDelivery(status: status)
+            let coordinator = RecordingNotificationCoordinator(delivery: spy)
+            var alerts = 0
+            await interrupt(coordinator, enabled: false) { alerts += 1 }
+            #expect(alerts == 0 && spy.snapshotPosted.isEmpty, "\(status)")
         }
     }
 
-    @Test func authorizedUsesOnlyTheLocalNotification() async {
-        let r = await liveActivityAlerts(status: .authorized)
-        #expect(r.alerts == 0 && r.posts == 1)
+    @Test func authorizedPostsOnlyTheLocalNotificationWithoutTheMeetingTitle() async {
+        for inBackground in [true, false] {
+            let spy = SpyNotificationDelivery(status: .authorized)
+            let coordinator = RecordingNotificationCoordinator(delivery: spy)
+            var alerts = 0
+            await interrupt(coordinator, inBackground: inBackground) { alerts += 1 }
+            #expect(alerts == 0)
+            #expect(spy.snapshotPosted.map(\.identifier) == [RecordingNotificationCoordinator.notificationIdentifier])
+            #expect(spy.snapshotPosted.allSatisfy { !$0.body.isEmpty })
+        }
     }
 
-    @Test func notAuthorizedFallsBackToOnlyTheLiveActivityAlert() async {
+    @Test func notAuthorizedFallsBackToTheLiveActivityOnlyInBackground() async {
         for status in [RecordingNotificationAuthorization.denied, .notDetermined] {
-            let r = await liveActivityAlerts(status: status)
-            #expect(r.alerts == 1 && r.posts == 0, "\(status)")
+            for inBackground in [true, false] {
+                let spy = SpyNotificationDelivery(status: status)
+                let coordinator = RecordingNotificationCoordinator(delivery: spy)
+                var alerts = 0
+                await interrupt(coordinator, inBackground: inBackground) { alerts += 1 }
+                #expect(alerts == (inBackground ? 1 : 0), "\(status) background=\(inBackground)")
+                #expect(spy.snapshotPosted.isEmpty)
+            }
         }
     }
 
-    @Test func foregroundAndVoluntaryPausesNeverAlert() async {
-        for status in [RecordingNotificationAuthorization.authorized, .denied] {
-            let fg = await liveActivityAlerts(status: status, inBackground: false)
-            #expect(fg.alerts == 0 && fg.posts == 0)
-            let user = await liveActivityAlerts(status: status, reason: .userToggle)
-            #expect(user.alerts == 0 && user.posts == 0)
-            let rec = await liveActivityAlerts(status: status, state: .recording, reason: nil)
-            #expect(rec.alerts == 0 && rec.posts == 0)
-        }
+    @Test func resumeRemovesTheNotificationAndAnUninterruptedTransitionRemovesNothing() async {
+        let spy = SpyNotificationDelivery(status: .authorized)
+        let coordinator = RecordingNotificationCoordinator(delivery: spy)
+        #expect(coordinator.interruptionEnded() == nil)
+        await interrupt(coordinator) {}
+        await coordinator.interruptionEnded()?.value
+        #expect(spy.snapshotRemoved == [RecordingNotificationCoordinator.notificationIdentifier])
     }
 
-    private static let pausedInBackground = RecordingNotificationSnapshot(
-        state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true
-    )
-
-    @Test func rapidSecondInterruptionStillAlertsWhenResumeSnapshotWasSuperseded() async {
+    @Test func twoRapidInterruptionsAlertTwiceEvenWhenTheFirstCheckIsStillPending() async {
         let spy = SpyNotificationDelivery(status: .denied)
+        spy.holdNextStatusCheck()
         let coordinator = RecordingNotificationCoordinator(delivery: spy)
         var alerts = 0
-        let alert: @MainActor () -> Void = { alerts += 1 }
-        let paused = Self.pausedInBackground
-        var recording = paused
-        recording.state = .recording
-        recording.pauseReason = nil
-
-        await coordinator.syncNow(paused, alertLiveActivity: alert)
-        #expect(alerts == 1)
-
-        // Resume and the next interruption land before the resume task ever runs.
-        coordinator.sync(recording, alertLiveActivity: alert)
-        coordinator.sync(paused, alertLiveActivity: alert)
-        for _ in 0..<50 { await Task.yield() }
-
+        // The first interruption's authorization check is still pending when recording
+        // resumes and a second interruption begins.
+        let first = coordinator.interruptionBegan(isEnabledInSettings: true, isInBackground: true) { alerts += 1 }
+        await spy.waitUntilHeld()
+        let resumed = coordinator.interruptionEnded()
+        let second = coordinator.interruptionBegan(isEnabledInSettings: true, isInBackground: true) { alerts += 1 }
+        spy.releaseStatusCheck()
+        await first.value
+        await resumed?.value
+        await second.value
         #expect(alerts == 2)
     }
 
-    @Test func authorizationChangingMidPauseNeverAlertsOnBothChannels() async {
+    @Test func authorizationChangingMidPauseDoesNotBlockTheNextInterruptionsAlert() async {
         let spy = SpyNotificationDelivery(status: .denied)
         let coordinator = RecordingNotificationCoordinator(delivery: spy)
         var alerts = 0
-        let alert: @MainActor () -> Void = { alerts += 1 }
-
-        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
+        await interrupt(coordinator) { alerts += 1 }
         spy.setStatus(.authorized)
-        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
-        #expect(alerts == 1 && spy.snapshotPosted.isEmpty)
+        await coordinator.interruptionEnded()?.value
+        await interrupt(coordinator) { alerts += 1 }
+        #expect(alerts == 1 && spy.snapshotPosted.count == 1)
 
-        // Next interruption: posted by notification, then authorization revoked mid-pause.
-        var recording = Self.pausedInBackground
-        recording.state = .recording
-        recording.pauseReason = nil
-        await coordinator.syncNow(recording, alertLiveActivity: alert)
-        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
         spy.setStatus(.denied)
-        await coordinator.syncNow(Self.pausedInBackground, alertLiveActivity: alert)
-        #expect(spy.snapshotPosted.count == 1 && alerts == 1)
+        await coordinator.interruptionEnded()?.value
+        await interrupt(coordinator) { alerts += 1 }
+        #expect(alerts == 2 && spy.snapshotPosted.count == 1)
     }
 
-    @Test func liveActivityAlertFiresOncePerInterruption() {
-        var policy = RecordingNotificationPolicy()
-        let paused = RecordingNotificationSnapshot(
-            state: .paused, pauseReason: .audioInterruption, lastResumeOutcome: nil, isInBackground: true, isEnabledInSettings: true
-        )
-        let first = policy.shouldAlertLiveActivity(paused, authorization: .denied)
-        let repeated = policy.shouldAlertLiveActivity(paused, authorization: .denied)
-        var recording = paused
-        recording.state = .recording
-        let whileRecording = policy.shouldAlertLiveActivity(recording, authorization: .denied)
-        let next = policy.shouldAlertLiveActivity(paused, authorization: .denied)
-        #expect(first && !repeated && !whileRecording && next)
-    }
-
-    @Test func failedResumeAfterUserPauseNotifiesInBackgroundAndReturningToForegroundRemovesIt() {
-        var policy = RecordingNotificationPolicy()
-        guard case .post = policy.evaluate(
-            .init(state: .paused, pauseReason: .userToggle, lastResumeOutcome: .failed, isInBackground: true, isEnabledInSettings: true),
-            authorization: .authorized
-        ) else {
-            Issue.record("expected notification when resume fails in background")
-            return
-        }
-
-        let onForeground = policy.evaluate(
-            .init(state: .paused, pauseReason: .userToggle, lastResumeOutcome: .failed, isInBackground: false, isEnabledInSettings: true),
-            authorization: .authorized
-        )
-        #expect(onForeground == .remove)
-    }
-
-    @Test func coordinatorDropsStaleBackgroundNotificationIfRecordingResumedWhileCheckingAuth() async {
+    @Test func noAlertWhenRecordingResumedWhileCheckingAuthorization() async {
         let spy = SpyNotificationDelivery(status: .authorized)
         spy.holdNextStatusCheck()
         let coordinator = RecordingNotificationCoordinator(delivery: spy)
-
-        coordinator.sync(.init(
-            state: .paused,
-            pauseReason: .audioInterruption,
-            lastResumeOutcome: nil,
-            isInBackground: true,
-            isEnabledInSettings: true
-        ))
-        await Task.yield()
-
-        await coordinator.syncNow(.init(
-            state: .recording,
-            pauseReason: nil,
-            lastResumeOutcome: .autoResumed,
-            isInBackground: true,
-            isEnabledInSettings: true
-        ))
+        var alerts = 0
+        let began = coordinator.interruptionBegan(isEnabledInSettings: true, isInBackground: true) { alerts += 1 }
+        await spy.waitUntilHeld()
+        let resumed = coordinator.interruptionEnded()
         spy.releaseStatusCheck()
-        for _ in 0..<20 { await Task.yield() }
-
-        #expect(spy.snapshotPosted.isEmpty)
+        await began.value
+        await resumed?.value
+        #expect(spy.snapshotPosted.isEmpty && alerts == 0)
     }
 
     @Test func viewModelRequestsNotificationPermissionAfterCaptureStartsAndNotifiesWithoutMeetingTitle() async throws {
@@ -399,7 +278,7 @@ struct RecordingNotificationAndFreshnessTests {
         for _ in 0..<100 where spy.snapshotRemoved.isEmpty {
             await Task.yield()
         }
-        #expect(spy.snapshotRemoved == [RecordingNotificationPolicy.notificationIdentifier])
+        #expect(spy.snapshotRemoved == [RecordingNotificationCoordinator.notificationIdentifier])
         #expect(!viewModel.hasInvoluntaryPause)
     }
 

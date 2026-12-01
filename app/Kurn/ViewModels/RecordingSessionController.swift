@@ -136,16 +136,13 @@ final class RecordingSessionController {
         isExpanded = true
     }
 
-    /// Flushes any unsaved handwritten notes and updates interruption
-    /// notification state when the app moves to the background.
+    /// Flushes any unsaved handwritten notes when the app moves to the background.
     func handleSceneDidEnterBackground() {
         viewModel?.handleSceneDidEnterBackground()
     }
 
-    /// Clears delivered background-interruption alerts and surfaces an
-    /// involuntarily paused session when the user returns to the app.
+    /// Surfaces an involuntarily paused session when the user returns to the app.
     func handleSceneDidBecomeActive() {
-        viewModel?.handleSceneDidBecomeActive()
         surfaceIfNeeded()
     }
 

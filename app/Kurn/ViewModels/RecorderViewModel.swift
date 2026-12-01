@@ -143,10 +143,14 @@ final class RecorderViewModel {
                 highlightCount: self.recorder.highlights.count
             )
             self.pushWatchState(state: state, elapsed: elapsed)
-            self.syncInterruptionNotification()
+            if state == .paused {
+                if self.recorder.pauseReason?.isInvoluntary == true { self.interruptionBegan() }
+            } else {
+                self.notificationCoordinator.interruptionEnded()
+            }
         }
-        self.recorder.onResumeAttempted = { [weak self] _ in
-            self?.syncInterruptionNotification()
+        self.recorder.onResumeAttempted = { [weak self] outcome in
+            if outcome.didFail { self?.interruptionBegan() }
         }
         self.recorder.onFreshnessRenewed = { [weak self] staleDate in
             guard let self else { return }
@@ -618,28 +622,20 @@ final class RecorderViewModel {
 
     func handleSceneDidEnterBackground() {
         paperNotes.flushForBackground()
-        syncInterruptionNotification(isInBackground: true)
     }
 
-    func handleSceneDidBecomeActive() {
-        syncInterruptionNotification(isInBackground: false)
-    }
-
-    private func syncInterruptionNotification(isInBackground backgroundOverride: Bool? = nil) {
-        notificationCoordinator.sync(RecordingNotificationSnapshot(
-            state: recorder.state,
-            pauseReason: recorder.pauseReason,
-            lastResumeOutcome: recorder.lastResumeOutcome,
-            isInBackground: backgroundOverride ?? isInBackground(),
-            isEnabledInSettings: notifyOnRecordingInterruption
-        )) { [weak self] in self?.lockScreenController.alertInterruption() }
+    private func interruptionBegan() {
+        notificationCoordinator.interruptionBegan(
+            isEnabledInSettings: notifyOnRecordingInterruption,
+            isInBackground: isInBackground()
+        ) { [weak self] in self?.lockScreenController.alertInterruption() }
     }
 
     private func finishExternalRecordingState() {
         lockScreenController.end()
         RecordingCommandRouter.shared.unregister()
         PhoneSessionController.shared.notifyEnded()
-        syncInterruptionNotification(isInBackground: false)
+        notificationCoordinator.interruptionEnded()
     }
 
     func dismissError() {

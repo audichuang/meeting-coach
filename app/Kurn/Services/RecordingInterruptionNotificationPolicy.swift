@@ -2,8 +2,8 @@
 //  RecordingInterruptionNotificationPolicy.swift
 //  Kurn
 //
-//  Pure decision logic and coordinator for the plain local notification posted
-//  when a recording pauses involuntarily in the background. `UNUserNotificationCenter`
+//  Coordinator for the plain local notification (or, without notification permission,
+//  the Live Activity banner) when a recording pauses involuntarily. `UNUserNotificationCenter`
 //  itself lives in the thin `UserNotificationRecordingDelivery` adapter so every
 //  decision here is unit-tested without system prompts.
 //
@@ -14,108 +14,6 @@ enum RecordingNotificationAuthorization: Equatable, Sendable {
     case notDetermined
     case denied
     case authorized
-}
-
-struct RecordingNotificationContent: Equatable, Sendable {
-    let identifier: String
-    let body: String
-}
-
-enum RecordingNotificationAction: Equatable, Sendable {
-    case none
-    case post(RecordingNotificationContent)
-    case remove
-}
-
-/// Snapshot of recorder & app state evaluated by `RecordingNotificationPolicy`.
-struct RecordingNotificationSnapshot: Equatable, Sendable {
-    var state: AudioRecorderState
-    var pauseReason: AudioRecorderPauseReason?
-    var lastResumeOutcome: AudioRecorderResumeOutcome?
-    var isInBackground: Bool
-    var isEnabledInSettings: Bool
-}
-
-/// Decides when to post or remove the single local notification for an
-/// involuntary background recording pause.
-struct RecordingNotificationPolicy: Sendable {
-    static let notificationIdentifier = "recording.interrupted"
-
-    private(set) var hasActiveNotification = false
-
-    private enum AlertChannel { case liveActivity, notification }
-
-    /// Identity of the current interruption; bumped on each transition into an interruption.
-    private var interruptionID = 0
-    private var wasInterrupted = false
-    /// The one alert (if any) already given for `interruptionID`, shared by both channels.
-    private var alert: (interruption: Int, channel: AlertChannel)?
-
-    private static func isInterruption(_ snapshot: RecordingNotificationSnapshot) -> Bool {
-        guard snapshot.state == .paused else { return false }
-        if snapshot.lastResumeOutcome?.didFail == true { return true }
-        return snapshot.pauseReason?.isInvoluntary == true
-    }
-
-    /// Must run synchronously when the recorder state changes (not after an async hop) so a
-    /// snapshot that is later superseded still counts toward interruption identity. Idempotent.
-    mutating func observe(_ snapshot: RecordingNotificationSnapshot) {
-        let interrupted = Self.isInterruption(snapshot)
-        if interrupted && !wasInterrupted { interruptionID += 1 }
-        wasInterrupted = interrupted
-    }
-
-    /// The single choice between the two channels: the Live Activity banner is only the
-    /// fallback when the local notification cannot be delivered, once per interruption.
-    mutating func shouldAlertLiveActivity(
-        _ snapshot: RecordingNotificationSnapshot,
-        authorization: RecordingNotificationAuthorization
-    ) -> Bool {
-        observe(snapshot)
-        guard Self.isInterruption(snapshot), snapshot.isEnabledInSettings, snapshot.isInBackground,
-              authorization != .authorized, alert?.interruption != interruptionID else { return false }
-        alert = (interruptionID, .liveActivity)
-        return true
-    }
-
-    mutating func evaluate(
-        _ snapshot: RecordingNotificationSnapshot,
-        authorization: RecordingNotificationAuthorization
-    ) -> RecordingNotificationAction {
-        observe(snapshot)
-        switch snapshot.state {
-        case .idle, .recording:
-            guard hasActiveNotification else { return .none }
-            hasActiveNotification = false
-            return .remove
-
-        case .paused:
-            guard Self.isInterruption(snapshot) else { return .none }
-
-            guard snapshot.isInBackground else {
-                guard hasActiveNotification else { return .none }
-                hasActiveNotification = false
-                return .remove
-            }
-
-            guard snapshot.isEnabledInSettings, authorization == .authorized else {
-                return .none
-            }
-            guard !hasActiveNotification else { return .none }
-            // The other channel already alerted for this interruption.
-            if let alert, alert.interruption == interruptionID, alert.channel != .notification { return .none }
-
-            hasActiveNotification = true
-            alert = (interruptionID, .notification)
-            return .post(RecordingNotificationContent(
-                identifier: Self.notificationIdentifier,
-                body: NSLocalizedString(
-                    "recorder.notification.interrupted",
-                    comment: "Local notification when recording pauses involuntarily in the background"
-                )
-            ))
-        }
-    }
 }
 
 /// Thin boundary over `UNUserNotificationCenter` so tests drive the coordinator
@@ -129,10 +27,13 @@ protocol RecordingNotificationDelivering: Sendable {
 
 @MainActor
 final class RecordingNotificationCoordinator {
-    private var policy = RecordingNotificationPolicy()
+    static let notificationIdentifier = "recording.interrupted"
+
     private let delivery: any RecordingNotificationDelivering
     private var hasRequestedPermission = false
-    private var syncGeneration = 0
+    /// Between an interruption beginning and recording resuming or stopping; re-read after the
+    /// authorization await so an alert for an interruption that already ended is dropped.
+    private var isInterrupted = false
 
     init(delivery: any RecordingNotificationDelivering = UserNotificationRecordingDelivery()) {
         self.delivery = delivery
@@ -151,47 +52,41 @@ final class RecordingNotificationCoordinator {
         }
     }
 
-    /// Evaluates the notification policy for the latest recorder state and
-    /// posts or removes the single notification asynchronously.
-    func sync(_ snapshot: RecordingNotificationSnapshot, alertLiveActivity: (@MainActor () -> Void)? = nil) {
-        syncGeneration += 1
-        let generation = syncGeneration
-        policy.observe(snapshot)
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            await self.syncNow(snapshot, generation: generation, alertLiveActivity: alertLiveActivity)
+    /// Called once per transition into an involuntary pause (or a failed resume). Exactly one
+    /// channel alerts: the local notification when authorized (posting again replaces it under
+    /// the fixed identifier), otherwise the Live Activity banner, and that only in the background.
+    @discardableResult
+    func interruptionBegan(
+        isEnabledInSettings: Bool,
+        isInBackground: Bool,
+        alertLiveActivity: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        isInterrupted = true
+        return Task { @MainActor [weak self] in
+            guard let self, isEnabledInSettings else { return }
+            let authorization = await self.delivery.authorizationStatus()
+            guard self.isInterrupted else { return }
+            if authorization == .authorized {
+                await self.delivery.post(
+                    identifier: Self.notificationIdentifier,
+                    body: NSLocalizedString(
+                        "recorder.notification.interrupted",
+                        comment: "Local notification when recording pauses involuntarily in the background"
+                    )
+                )
+            } else if isInBackground {
+                alertLiveActivity()
+            }
         }
     }
 
-    /// Async entry point for deterministic tests.
-    func syncNow(_ snapshot: RecordingNotificationSnapshot, alertLiveActivity: (@MainActor () -> Void)? = nil) async {
-        syncGeneration += 1
-        policy.observe(snapshot)
-        await syncNow(snapshot, generation: syncGeneration, alertLiveActivity: alertLiveActivity)
-    }
-
-    private func syncNow(
-        _ snapshot: RecordingNotificationSnapshot,
-        generation: Int,
-        alertLiveActivity: (@MainActor () -> Void)?
-    ) async {
-        let authorization: RecordingNotificationAuthorization
-        if snapshot.state == .paused, snapshot.isInBackground, snapshot.isEnabledInSettings {
-            authorization = await delivery.authorizationStatus()
-        } else {
-            authorization = .denied
-        }
-        guard syncGeneration == generation else { return }
-
-        if policy.shouldAlertLiveActivity(snapshot, authorization: authorization) { alertLiveActivity?() }
-        let action = policy.evaluate(snapshot, authorization: authorization)
-        switch action {
-        case .none:
-            break
-        case .post(let content):
-            await delivery.post(identifier: content.identifier, body: content.body)
-        case .remove:
-            await delivery.remove(identifier: RecordingNotificationPolicy.notificationIdentifier)
+    /// Recording resumed, stopped or was cancelled; removing a notification that isn't there is harmless.
+    @discardableResult
+    func interruptionEnded() -> Task<Void, Never>? {
+        guard isInterrupted else { return nil }
+        isInterrupted = false
+        return Task { @MainActor [delivery] in
+            await delivery.remove(identifier: Self.notificationIdentifier)
         }
     }
 }
