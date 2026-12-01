@@ -293,11 +293,12 @@ final class Meeting {
             to: assembledTranscriptText()
         )
     }
+}
 
+extension Meeting {
     /// Whether this meeting contains `needle` anywhere the meetings list
-    /// searches: title, notes, or any recording's transcript plain text. Cheap
-    /// string fields are checked first so the transcript JSON decode (per
-    /// `Transcript.plainText`) is skipped whenever an earlier field matches.
+    /// searches: title, AI title, notes, or any recording's transcript segments.
+    /// Check cheap string fields first to avoid decoding transcripts when possible.
     /// Match is case-insensitive and locale-aware. An empty `needle` matches.
     func matches(search needle: String) -> Bool {
         guard !needle.isEmpty else { return true }
@@ -305,12 +306,10 @@ final class Meeting {
         // The list shows the AI title, so a search for what the row says must find it.
         if aiTitle?.localizedCaseInsensitiveContains(needle) == true { return true }
         if notes.localizedCaseInsensitiveContains(needle) { return true }
-        for recording in recordings {
-            if let plain = recording.transcript?.plainText,
-               plain.localizedCaseInsensitiveContains(needle) {
-                return true
-            }
+        return recordings.contains { recording in
+            recording.transcript?.segments.contains {
+                "\($0.speakerLabel): \($0.text)".localizedCaseInsensitiveContains(needle)
+            } == true
         }
-        return false
     }
 }

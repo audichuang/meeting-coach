@@ -14,6 +14,7 @@ struct LiveTranscriptionSettingsSection: View {
     let downloadAlertOwner: UUID
     @Environment(ModelDownloadController.self) private var downloads
     var headerKey = "settings.recording_section_live_transcription"
+    var showsModelControls = true
 
     var body: some View {
         Section {
@@ -28,7 +29,11 @@ struct LiveTranscriptionSettingsSection: View {
                 )
             )
             .disabled(downloads.isDownloading)
-            FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner)
+            if showsModelControls {
+                FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner)
+            } else {
+                FluidAudioLiveSettingsControls(downloadAlertOwner: downloadAlertOwner, location: .primary)
+            }
             if FluidAudioModelPresentation.downloadSection(for: downloads.downloadingModel) == .live {
                 ModelDownloadProgressRow(progress: downloads.downloadProgress, onCancel: downloads.cancelDownload)
             }

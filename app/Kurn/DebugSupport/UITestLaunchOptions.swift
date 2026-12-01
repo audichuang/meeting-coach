@@ -7,6 +7,7 @@
 //
 
 #if DEBUG
+import KurnCore
 import UIKit
 import SwiftData
 
@@ -56,6 +57,50 @@ enum UITestLaunchOptions {
         if arguments.contains(disableAnimations) {
             UIView.setAnimationsEnabled(false)
         }
+        if arguments.contains("UI-Testing-Screenshots") {
+            applyTranscriptionFixture()
+        }
+    }
+
+    static var transcriptionAdvancedExpanded: Bool {
+        ProcessInfo.processInfo.environment["KURN_DEBUG_TRANSCRIPTION_ADVANCED"] == "1"
+    }
+
+    @MainActor
+    static func makeModelDownloadController() -> ModelDownloadController {
+        let process = ProcessInfo.processInfo
+        guard process.arguments.contains("UI-Testing-Screenshots"),
+              process.environment["KURN_DEBUG_TRANSCRIPTION_MODELS_MISSING"] == "1" else {
+            return ModelDownloadController(runtimeFailureCenter: .default)
+        }
+        return ModelDownloadController(
+            runtimeFailureCenter: .default,
+            isFluidAudioASRInstalled: { _ in false },
+            isFluidAudioUnifiedStreamingInstalled: { false },
+            isAutomaticFluidAudioLiveInstalled: { false }
+        )
+    }
+
+    /// Override launch-only preferences without changing the user's stored
+    /// engine/model or needing a download to reach the incompatible states.
+    private static func applyTranscriptionFixture() {
+        let environment = ProcessInfo.processInfo.environment
+        let values = [
+            "settings.defaultLanguage": environment["KURN_DEBUG_TRANSCRIPTION_LANGUAGE"].map {
+                MeetingLanguage(detectedCode: $0).rawValue
+            },
+            "settings.transcriptionEngine": environment["KURN_DEBUG_TRANSCRIPTION_ENGINE"],
+            "settings.fluidAudioASRModel": environment["KURN_DEBUG_TRANSCRIPTION_ASR_MODEL"],
+            "settings.fluidAudioLiveModel": environment["KURN_DEBUG_TRANSCRIPTION_LIVE_MODEL"],
+            "settings.liveTranscriptionEnabled": environment["KURN_DEBUG_TRANSCRIPTION_LIVE_ENABLED"]
+        ].compactMapValues { $0 }
+        guard !values.isEmpty else { return }
+        let defaults = UserDefaults.standard
+        var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        for (key, value) in values {
+            arguments[key] = value
+        }
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
     }
 }
 #endif

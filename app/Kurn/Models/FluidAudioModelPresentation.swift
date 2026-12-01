@@ -9,6 +9,12 @@ enum FluidAudioModelPresentation {
         case coach
     }
 
+    enum SelectedModelLocation: Equatable {
+        case primary
+        case advanced
+        case standalone
+    }
+
     struct DownloadActionState: Equatable {
         let isVisible: Bool
         let isEnabled: Bool
@@ -74,8 +80,14 @@ enum FluidAudioModelPresentation {
         }
     }
 
-    static func downloadActionState(isInstalled: Bool, isSelectionEnabled: Bool) -> DownloadActionState {
-        DownloadActionState(isVisible: !isInstalled, isEnabled: !isInstalled && isSelectionEnabled)
+    static func downloadActionState(
+        isInstalled: Bool,
+        isSelectionEnabled: Bool,
+        isActive: Bool = false,
+        location: SelectedModelLocation = .standalone
+    ) -> DownloadActionState {
+        let isVisible = !isInstalled && (location == .standalone || (location == .primary) == isActive)
+        return DownloadActionState(isVisible: isVisible, isEnabled: isVisible && isSelectionEnabled)
     }
 
     static func consentMessage(modelName: String, approximateBytes: Int64) -> String {

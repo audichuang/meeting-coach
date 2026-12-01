@@ -56,11 +56,11 @@ struct MeetingsListView: View {
     @State private var editingMeeting: Meeting?
     /// Set by the context-menu "Share" action; presents `ActivityView`.
     @State private var shareItem: ShareItem?
+    /// Applied search query; the search field owns the draft text while typing.
     @State private var searchText = ""
-    /// Best semantic hit per meeting for the current query, filled by a debounced
-    /// task. Empty when the query is empty or the feature is off, so the list
-    /// falls back to plain substring matching.
-    @State private var semanticHits: [SemanticSearchService.Hit] = []
+    /// Tag semantic results with their query so they never augment results for
+    /// a different search while the new embedding is still being computed.
+    @State private var semanticResult: (query: String, hits: [SemanticSearchService.Hit])?
     /// Presents the library-wide "Ask" chat sheet.
     @State var showingAsk = false
     /// Pushes the generated-document library from the shared bottom toolbar.
@@ -145,44 +145,42 @@ struct MeetingsListView: View {
         let substring = base.filter { $0.matches(search: searchText) }
         // Augment with semantically-relevant meetings the substring pass missed,
         // in descending relevance. When the feature is off or nothing was
-        // embedded yet, `semanticHits` is empty and this is a no-op.
-        guard settings.semanticSearchEnabled, !semanticHits.isEmpty else {
+        // embedded yet, there are no matching semantic results to append.
+        guard settings.semanticSearchEnabled,
+              let semanticResult, semanticResult.query == searchText,
+              !semanticResult.hits.isEmpty else {
             return settings.meetingsSortOrder.apply(to: substring)
         }
         let substringIDs = Set(substring.map(\.id))
         let byID = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let semanticOnly = semanticHits.compactMap { hit -> Meeting? in
+        let semanticOnly = semanticResult.hits.compactMap { hit -> Meeting? in
             guard !substringIDs.contains(hit.meetingID) else { return nil }
             return byID[hit.meetingID]
         }
         return settings.meetingsSortOrder.apply(to: substring) + semanticOnly
     }
 
-    /// Debounced semantic search: embed the query once and keep the best hit per
-    /// meeting. Runs off the substring path so typing stays instant.
-    private func runSemanticSearch() async {
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard settings.semanticSearchEnabled, !query.isEmpty else {
-            semanticHits = []
-            return
-        }
-        // Debounce so we don't embed on every keystroke.
-        try? await Task.sleep(for: .milliseconds(350))
+    /// Embed the applied query and keep the best hit per meeting. The search
+    /// field already debounced input by 250 ms; keep the semantic delay at 350 ms.
+    private func runSemanticSearch(for appliedQuery: String) async {
+        let query = appliedQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !Task.isCancelled else { return }
+        semanticResult = nil
+        guard settings.semanticSearchEnabled, !query.isEmpty else { return }
+        try? await Task.sleep(for: .milliseconds(100))
         guard !Task.isCancelled else { return }
 
         let candidates = scoped.flatMap { $0.semanticChunks.map(\.searchCandidate) }
-        guard !candidates.isEmpty else {
-            semanticHits = []
-            return
-        }
+        guard !candidates.isEmpty else { return }
         do {
             let hits = try await semanticSearchService.search(
                 query: query, in: candidates, limit: 30, minScore: Self.semanticMinScore
             )
             guard !Task.isCancelled else { return }
-            semanticHits = Self.boundedHits(SemanticSearchService.bestPerMeeting(hits))
+            semanticResult = (appliedQuery, Self.boundedHits(SemanticSearchService.bestPerMeeting(hits)))
         } catch {
-            semanticHits = []
+            guard !Task.isCancelled else { return }
+            semanticResult = nil
         }
     }
 
@@ -212,6 +210,7 @@ struct MeetingsListView: View {
     // whole app (`securityCover(…)` in `KurnApp`), so presentations below can be
     // attached wherever reads best.
     var body: some View {
+        let visibleMeetings = filtered
         List {
             VStack(alignment: .leading) {
                 dateChips
@@ -220,7 +219,7 @@ struct MeetingsListView: View {
             .readingColumn()
             .clearListRow(insets: EdgeInsets(top: 8, leading: 20, bottom: 4, trailing: 20))
 
-            if filtered.isEmpty {
+            if visibleMeetings.isEmpty {
                 ContentUnavailableView(
                     NSLocalizedString("meetings.empty.title", comment: "No meetings"),
                     systemImage: "mic.fill",
@@ -228,7 +227,7 @@ struct MeetingsListView: View {
                 )
                 .clearListRow()
             } else {
-                ForEach(filtered) { meeting in
+                ForEach(visibleMeetings) { meeting in
                     Button {
                         if !listSelection.handleTap(on: meeting.id) { selectedMeeting = meeting }
                     } label: {
@@ -342,12 +341,7 @@ struct MeetingsListView: View {
         .scrollContentBackground(.hidden)
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(listTitle)
-        .searchable(
-            text: $searchText,
-            placement: .navigationBarDrawer(displayMode: .always),
-            prompt: Text(NSLocalizedString("meetings.search", comment: "Search recordings…"))
-        )
-        .textInputAutocapitalization(.never)
+        .modifier(MeetingListSearchField(appliedQuery: $searchText))
         .toolbar { listToolbar }
         .fileImporter(isPresented: $showingAudioImporter, allowedContentTypes: [.audio], allowsMultipleSelection: true) {
             if case .success(let urls) = $0 { urls.forEach { incomingFiles.receive($0) } }
@@ -412,7 +406,7 @@ struct MeetingsListView: View {
                 }
             }
         }
-        .task(id: searchText) { await runSemanticSearch() }
+        .task(id: searchText) { [searchText] in await runSemanticSearch(for: searchText) }
         .kurnDialog(
             isPresented: Binding(
                 get: { pendingDelete != nil },
