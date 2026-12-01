@@ -1,3 +1,4 @@
+import Accessibility
 import KurnCore
 import SwiftUI
 
@@ -66,6 +67,7 @@ struct TranscriptSearchControls: View {
                         (search.index(of: selection).map { $0 + 1 } ?? 0), search.ids.count))
                 .font(Theme.footnote.monospacedDigit())
                 .foregroundStyle(Theme.textSecondary)
+                .accessibilityLabel(search.accessibilityPosition(for: selection))
                 .accessibilityIdentifier("transcript.search.count")
             Spacer()
             stepButton(-1, symbol: "chevron.up", title: NSLocalizedString("transcript.search_previous", comment: "Previous result"))
@@ -76,10 +78,14 @@ struct TranscriptSearchControls: View {
     private func stepButton(_ step: Int, symbol: String, title: String) -> some View {
         let target = search.target(from: selection, movingBy: step)
         return Button {
-            if let target { onSelect(target) }
+            if let target {
+                onSelect(target)
+                AccessibilityNotification.Announcement(search.accessibilityPosition(for: target)).post()
+            }
         } label: {
             Image(systemName: symbol)
-                .frame(minWidth: 28, minHeight: 28)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.bordered)
         .disabled(target == nil)

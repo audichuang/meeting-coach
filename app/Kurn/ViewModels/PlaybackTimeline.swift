@@ -11,7 +11,15 @@
 import Foundation
 import KurnCore
 
+struct TranscriptPlaybackPosition: Equatable {
+    let activeID: UUID?
+    let anchorID: UUID?
+}
+
 struct PlaybackTimeline: Equatable {
+    /// Fusion caps segments at 30 seconds; allow the integrity gate's timing slack.
+    private static let highlightLookback = TranscriptFusion.defaultMaxSegmentDuration + TranscriptIntegrityGate.boundsSlack
+
     /// Time-ordered, as stored.
     let segments: [TranscriptSegment]
     let highlightTimes: [TimeInterval]
@@ -35,8 +43,28 @@ struct PlaybackTimeline: Equatable {
         return time < segments[index].endTime ? index : nil
     }
 
+    /// Unlike the scrub preview, the transcript must recover a longer,
+    /// overlapping segment after the most recently started one has ended.
     func activeSegmentID(at time: TimeInterval) -> UUID? {
-        activeIndex(at: time).map { segments[$0].id }
+        guard let last = lastIndex(startingAtOrBefore: time) else { return nil }
+        // Preserve the direct hit even for a legacy segment longer than the
+        // current fusion cap; only the overlap recovery needs a scan bound.
+        if time < segments[last].endTime { return segments[last].id }
+        for index in stride(from: last - 1, through: 0, by: -1) {
+            let segment = segments[index]
+            if segment.startTime < time - Self.highlightLookback { break }
+            if segment.startTime <= time, time < segment.endTime { return segment.id }
+        }
+        return nil
+    }
+
+    /// Keep the playback location navigable through silence, without claiming
+    /// that a line is being spoken. Nil time represents an unloaded recording.
+    func transcriptPosition(at time: TimeInterval?) -> TranscriptPlaybackPosition {
+        guard let time else { return .init(activeID: nil, anchorID: nil) }
+        let activeID = activeSegmentID(at: time)
+        let anchorID = activeID ?? lastIndex(startingAtOrBefore: time).map { segments[$0].id } ?? segments.first?.id
+        return .init(activeID: activeID, anchorID: anchorID)
     }
 
     /// The last segment that started by `time` — the line a scrub preview

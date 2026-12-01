@@ -1,18 +1,16 @@
 import SwiftUI
 
-/// The only transcript view that observes the 0.1 s clock. A stable segment ID
-/// does not publish a change (including on repeated ticks in a silent gap).
+/// The only transcript view that observes the 0.1 s clock. A stable
+/// highlight/anchor pair does not publish a change, even through silence.
 struct ActiveSegmentTracker: View {
     let player: AudioPlayerService
     let fileName: String
     let timeline: PlaybackTimeline
-    var includesPausedStart = false
-    let onChange: (UUID?) -> Void
+    let onChange: (TranscriptPlaybackPosition) -> Void
 
     var body: some View {
-        let time = player.currentTime
-        let id = player.loadedFileName == fileName && (includesPausedStart || player.isPlaying || time > 0)
-            ? timeline.activeSegmentID(at: time) : nil
-        Color.clear.onChange(of: id, initial: true) { _, new in onChange(new) }
+        let time = player.loadedFileName == fileName ? player.currentTime : nil
+        let position = timeline.transcriptPosition(at: time)
+        Color.clear.onChange(of: position, initial: true) { _, new in onChange(new) }
     }
 }

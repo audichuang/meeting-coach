@@ -1265,3 +1265,4 @@
 "transcript.search_count" = "%1$ld / %2$ld";
 "transcript.search_previous" = "上一筆搜尋結果";
 "transcript.search_next" = "下一筆搜尋結果";
+"transcript.search_count_accessibility" = "第 %1$ld 筆，共 %2$ld 筆";

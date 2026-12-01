@@ -1265,3 +1265,4 @@
 "transcript.search_count" = "%1$ld / %2$ld";
 "transcript.search_previous" = "前の検索結果";
 "transcript.search_next" = "次の検索結果";
+"transcript.search_count_accessibility" = "全%2$ld件中%1$ld件目";

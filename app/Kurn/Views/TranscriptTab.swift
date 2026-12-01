@@ -6,6 +6,7 @@ import SwiftUI
 struct TranscriptTab<Banners: View>: View {
     let meeting: Meeting
     let recordings: [Recording]
+    let decoded: [[TranscriptSegment]]
     let player: AudioPlayerService
     let offsetFor: (Recording) -> TimeInterval
     let onSeek: (Recording, TimeInterval) -> Void
@@ -19,24 +20,22 @@ struct TranscriptTab<Banners: View>: View {
     @State private var presentedPhoto: MeetingPhoto?
     @State private var showingSpeakerEditor = false
     @State private var query = ""
+    @State private var appliedQuery = ""
+    @State private var search = TranscriptSearch(segments: [], query: "", speaker: nil)
     @State private var selectedHit: UUID?
     @State private var navigation = TranscriptPlaybackNavigation()
     /// A task runs after a filter change has inserted the target into the list.
     @State private var pendingJump: UUID?
 
     var body: some View {
-        let decoded = recordings.map { $0.transcript?.segments ?? [] }
-        let search = TranscriptSearch(segments: decoded, query: query, speaker: selectedSpeaker)
         let rows = makeRows(decoded: decoded)
         ScrollViewReader { proxy in
             VStack(spacing: 8) {
                 speakerFilter(sortedSpeakers(spokenIn: decoded)) { speaker in
-                    selectedSpeaker = speaker
-                    selectedHit = TranscriptSearch(segments: decoded, query: query, speaker: speaker).ids.first
-                    pendingJump = selectedHit
+                    selectSpeaker(speaker, jumpToHit: true)
                 }
                 .padding(.horizontal, 20)
-                if !query.isEmpty {
+                if !appliedQuery.isEmpty {
                     TranscriptSearchControls(search: search, selection: selectedHit) {
                         selectedHit = $0
                         pendingJump = $0
@@ -58,12 +57,12 @@ struct TranscriptTab<Banners: View>: View {
                 .overlay(alignment: .bottom) {
                     TranscriptReturnButton(navigation: navigation) { id in
                         pendingJump = id
-                        if !rows.contains(where: { $0.id == id }) { selectedSpeaker = nil }
+                        if !rows.contains(where: { $0.id == id }) { selectSpeaker(nil, jumpToHit: false) }
                     }
                 }
                 .task(id: citationTarget) {
                     guard let citationTarget else { return }
-                    selectedSpeaker = nil
+                    selectSpeaker(nil, jumpToHit: false)
                     pendingJump = citationTarget
                     self.citationTarget = nil
                 }
@@ -85,15 +84,13 @@ struct TranscriptTab<Banners: View>: View {
             prompt: Text(NSLocalizedString("transcript.search", comment: "Search transcript"))
         )
         .textInputAutocapitalization(.never)
-        .onChange(of: query) { _, _ in
-            selectedHit = search.ids.first
-            pendingJump = selectedHit
+        .task(id: query) {
+            if let settled = await TranscriptSearch.debouncedQuery(query) {
+                appliedQuery = settled
+            }
         }
-        .onChange(of: search) { _, results in
-            // A return-to-playback can reveal more speaker-filtered hits, but
-            // must never initiate a competing scroll to one of those hits.
-            if selectedHit.map(results.ids.contains) != true { selectedHit = results.ids.first }
-        }
+        .onChange(of: appliedQuery) { _, _ in refreshSearch(jumpToHit: true) }
+        .onChange(of: decoded) { _, _ in refreshSearch(jumpToHit: false) }
         .background {
             playbackTracker(decoded: decoded)
         }
@@ -109,9 +106,28 @@ struct TranscriptTab<Banners: View>: View {
             ActiveSegmentTracker(
                 player: player, fileName: recording.fileName,
                 timeline: PlaybackTimeline(segments: decoded[index], highlightTimes: [], photoTimes: [], duration: recording.duration)
-            ) { navigation.updateActiveID($0) }
+            ) { navigation.updatePosition($0) }
         } else {
-            Color.clear.onAppear { navigation.updateActiveID(nil) }
+            Color.clear.onAppear { navigation.updatePosition(.init(activeID: nil, anchorID: nil)) }
+        }
+    }
+
+    private func selectSpeaker(_ speaker: String?, jumpToHit: Bool) {
+        guard selectedSpeaker != speaker else { return }
+        selectedSpeaker = speaker
+        refreshSearch(jumpToHit: jumpToHit)
+    }
+
+    private func refreshSearch(jumpToHit: Bool) {
+        let results = TranscriptSearch(segments: decoded, query: appliedQuery, speaker: selectedSpeaker)
+        search = results
+        if jumpToHit {
+            selectedHit = results.ids.first
+            pendingJump = selectedHit
+        } else if selectedHit.map(results.ids.contains) != true {
+            // A playback jump can clear the speaker filter without being
+            // interrupted by a competing scroll to a search hit.
+            selectedHit = results.ids.first
         }
     }
 

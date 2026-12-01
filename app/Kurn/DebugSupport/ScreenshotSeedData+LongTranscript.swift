@@ -34,11 +34,23 @@ extension ScreenshotSeedData {
 
         let count = 1500
         let step = duration / Double(count)
+        // Optional leading silence, a mid-recording gap and an overlap for
+        // navigation screenshots; keep the original fixture unchanged otherwise.
+        let navigationEdges = ProcessInfo.processInfo.environment["KURN_DEBUG_SEED_TRANSCRIPT_EDGES"] == "1"
         let segments = (0..<count).map { index in
-            TranscriptSegment(
+            let start = navigationEdges && index == 0 ? 2 : Double(index) * step
+            let end: TimeInterval
+            if navigationEdges && index == 3 {
+                end = start + 25
+            } else if navigationEdges && (index == 1 || index == 4) {
+                end = start + 1
+            } else {
+                end = Double(index + 1) * step
+            }
+            return TranscriptSegment(
                 speakerLabel: "Speaker \(index % 3 + 1)",
-                startTime: Double(index) * step,
-                endTime: Double(index + 1) * step,
+                startTime: start,
+                endTime: end,
                 text: "Segment \(index + 1). Synthetic transcript text long enough to wrap onto a second or third line, "
                     + "the way a real meeting turn does when somebody explains a point at length."
             )

@@ -114,6 +114,7 @@ struct MeetingDetailView: View {
     @State var tab: Tab = .recordings
     /// Segment a citation jump asked for; the transcript tab scrolls to it once it exists.
     @State var transcriptScrollTarget: UUID?
+    @State var transcriptSnapshots = TranscriptSnapshotCache()
 
     /// Drives the full-screen photo viewer from the Recordings tab's photo
     /// strip — shown there independently of the Transcript tab's inline

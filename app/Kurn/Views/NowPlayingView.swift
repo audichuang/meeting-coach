@@ -49,9 +49,9 @@ struct NowPlayingView: View {
         }
         .background {
             ActiveSegmentTracker(
-                player: context.player, fileName: context.recording.fileName, timeline: context.timeline, includesPausedStart: true
+                player: context.player, fileName: context.recording.fileName, timeline: context.timeline
             ) {
-                activeID = $0
+                if activeID != $0.activeID { activeID = $0.activeID }
             }
         }
         // iPad: a page-sized sheet (detents only apply in compact width).

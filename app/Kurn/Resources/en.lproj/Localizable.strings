@@ -1265,3 +1265,4 @@
 "transcript.search_count" = "%1$ld / %2$ld";
 "transcript.search_previous" = "Previous result";
 "transcript.search_next" = "Next result";
+"transcript.search_count_accessibility" = "Result %1$ld of %2$ld";

@@ -6,15 +6,34 @@ struct TranscriptSearch: Equatable {
     let ids: [UUID]
 
     init(segments: [[TranscriptSegment]], query: String, speaker: String?) {
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else {
             ids = []
             return
         }
         ids = segments.joined().compactMap { segment in
             guard speaker == nil || segment.speakerLabel == speaker,
-                  segment.text.range(of: query, options: .caseInsensitive) != nil else { return nil }
+                  segment.text.range(of: query, options: [.caseInsensitive, .widthInsensitive]) != nil else { return nil }
             return segment.id
         }
+    }
+
+    /// SwiftUI's task(id:) cancels the pending sleep when a new query arrives.
+    static func debouncedQuery(_ query: String, clock: any SleepClock = SystemClock()) async -> String? {
+        do {
+            try await clock.sleep(seconds: 0.3)
+            try Task.checkCancellation()
+            return query.trimmingCharacters(in: .whitespacesAndNewlines)
+        } catch {
+            return nil
+        }
+    }
+
+    func accessibilityPosition(for selection: UUID?) -> String {
+        String.localizedStringWithFormat(
+            NSLocalizedString("transcript.search_count_accessibility", comment: "Current result of all results"),
+            (index(of: selection).map { $0 + 1 } ?? 0), ids.count
+        )
     }
 
     func index(of selection: UUID?) -> Int? {

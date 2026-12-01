@@ -7,10 +7,12 @@ import Observation
 @Observable
 final class TranscriptPlaybackNavigation {
     private(set) var activeID: UUID?
+    private var anchorID: UUID?
     private var visibleIDs: Set<UUID> = []
 
-    func updateActiveID(_ id: UUID?) {
-        if activeID != id { activeID = id }
+    func updatePosition(_ position: TranscriptPlaybackPosition) {
+        if activeID != position.activeID { activeID = position.activeID }
+        if anchorID != position.anchorID { anchorID = position.anchorID }
     }
 
     func updateVisibleIDs(_ ids: [UUID]) {
@@ -19,7 +21,7 @@ final class TranscriptPlaybackNavigation {
     }
 
     var returnTarget: UUID? {
-        guard let activeID, !visibleIDs.contains(activeID) else { return nil }
-        return activeID
+        guard let anchorID, !visibleIDs.contains(anchorID) else { return nil }
+        return anchorID
     }
 }
