@@ -1,0 +1,123 @@
+import Foundation
+import KurnCore
+import Testing
+@testable import Kurn
+
+@MainActor
+struct ModelDownloadReviewRegressionTests {
+    private func settings() throws -> AppSettings {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        return AppSettings(cloudStore: InMemoryCloudKeyValueStore(), defaults: defaults)
+    }
+
+    @Test func legacyCacheIsReadyWithoutSizeBasedRepairOrLaunchLoad() throws {
+        let settings = try settings()
+        let controller = ModelDownloadController(
+            postMeetingBytes: { _ in 42 }, verificationState: { _, _ in .corrupt(reason: "size changed") },
+            isFluidAudioDiarizationInstalled: { $0 == .pyannote },
+            isStreamingDiarizationInstalled: { true }, streamingDiarizationSizeBytes: { 123 }
+        )
+        controller.ensureSpeakerModels(settings: settings, isRecording: false)
+        #expect(controller.streamingDiarizationStatus == .installed)
+        #expect(controller.status(for: .diarization) == .installed)
+        #expect(controller.streamingDiarizationBytes == 123)
+        #expect(!controller.isDownloading)
+    }
+
+    @Test func actualLiveModelLoadFailureOffersRepair() async {
+        let controller = ModelDownloadController(verificationState: { _, _ in .verified(Date()) },
+                                                 isStreamingDiarizationInstalled: { true }, streamingDiarizationSizeBytes: { 123 })
+        #expect(controller.streamingDiarizationStatus == .installed)
+        let service = LiveSpeakerDiarizationService(isInstalled: { true }, engineFactory: { throw CocoaError(.fileReadCorruptFile) })
+        await service.start()
+        #expect(controller.streamingDiarizationStatus == .needsRepair)
+        #expect(controller.error == nil)
+    }
+
+    @Test func frameworkCancellationAloneDoesNotClassifyAsUserInterruption() async {
+        let controller = ModelDownloadController(downloader: { _, _, _ in throw URLError(.cancelled) })
+        controller.download(.vad, recordingAs: .vad, policy: .wifiOnly) {}
+        await controller.activeDownloadTask?.value
+        #expect(controller.issues[.vad]?.kind == .failed)
+    }
+
+    @Test func failedPostDownloadVerificationOffersRepair() async {
+        let controller = ModelDownloadController(downloader: { _, _, progress in
+            progress(.init(fractionCompleted: nil, phase: .verifying))
+            throw CocoaError(.fileReadCorruptFile)
+        }, isStreamingDiarizationInstalled: { false }, streamingDiarizationSizeBytes: { 0 })
+        controller.download(.streamingDiarization, recordingAs: .streamingDiarization, policy: .wifiOnly) {}
+        await controller.activeDownloadTask?.value
+        #expect(controller.streamingDiarizationStatus == .needsRepair)
+    }
+
+    @Test func newLaunchCanRetryAndStartingWorkIsNotACancellation() async throws {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        func launch() -> ModelDownloadController {
+            ModelDownloadController(historyDefaults: defaults, downloader: { _, _, _ in throw URLError(.badURL) })
+        }
+        let first = launch()
+        first.download(.vad, recordingAs: .vad, policy: .wifiOnly) {}
+        #expect(first.issues[.vad] == nil)
+        await first.activeDownloadTask?.value
+        #expect(first.issues[.vad]?.kind == .failed)
+        #expect(launch().issues[.vad] == nil)
+    }
+
+    @Test func changingVariantOrEngineClearsOnlySupersededIssues() throws {
+        let controller = ModelDownloadController(isWhisperCppInstalled: { _ in true })
+        let settings = try settings()
+        controller.issues = [.whisperCppASR(.base): .init(kind: .failed), .vad: .init(kind: .failed)]
+        controller.selectWhisperCppModel(.small, settings: settings)
+        #expect(controller.issues[.whisperCppASR(.base)] == nil && controller.issues[.vad] != nil)
+        controller.issues[.sherpaOnnxDiarization] = .init(kind: .failed)
+        controller.selectDiarizationEngine(.heuristic, settings: settings)
+        #expect(controller.issues[.sherpaOnnxDiarization] == nil && controller.issues[.vad] != nil)
+    }
+
+    @Test func deletingNemotronLeavesAutomaticSpeakerDownloadsEnabled() async throws {
+        try await withFluidAudioDownloadHarness { harness in
+            let set = ModelSet.fluidAudioDiarization(.nemotron3)
+            harness.controller.issues[set] = .init(kind: .failed)
+            let model = try harness.modelEntry(.nemotronDiarization, folders: ["synthetic-absent"])
+            await harness.controller.deleteModel(model, settings: harness.settings)
+            #expect(!harness.settings.speakerModelsAutoInstallOff)
+            #expect(harness.controller.issues[set] == nil)
+        }
+    }
+
+    @Test func deletingInFlightSetWinsOverConsentAndClearsFailure() async throws {
+        try await withFluidAudioDownloadHarness { harness in
+            let controller = harness.controller
+            controller.issues[.vad] = .init(kind: .failed)
+            let model = try harness.modelEntry(.vad, folders: ["synthetic-absent"])
+            controller.pendingVADEngine = .fluidAudio
+            controller.confirmVAD(settings: harness.settings)
+            let transfer = controller.activeDownloadTask
+            await controller.deleteModel(model, settings: harness.settings)
+            #expect(!controller.isDownloading)
+            await transfer?.value
+            #expect(!harness.settings.fluidAudioVADModelsConsented)
+            #expect(controller.issues[.vad] == nil)
+            controller.issues[.vad] = .init(kind: .failed)
+            await controller.deleteModel(model, settings: harness.settings)
+            #expect(controller.issues[.vad] == nil)
+        }
+    }
+
+    @Test func recreatedRecorderHintPresentsOriginalOwnersError() throws {
+        let meeting = Meeting(title: "Synthetic")
+        let container = TestModelContainer.make()
+        container.mainContext.insert(meeting)
+        let session = MeetingCoachSession(
+            meeting: meeting, modelContext: container.mainContext,
+            configuration: MeetingCoachConfiguration(userName: "", budgetUSD: 10, backend: .test), elapsed: { 0 }
+        )
+        let controller = ModelDownloadController()
+        let first = MeetingCoachSpeakerHint(coach: session)
+        controller.claimAlerts(for: first.downloadAlertOwner)
+        controller.error = .modelDownloadFailed("synthetic")
+        let recreated = MeetingCoachSpeakerHint(coach: session)
+        #expect(controller.alertBinding(\.error, owner: recreated.downloadAlertOwner, hidden: nil).wrappedValue != nil)
+    }
+}

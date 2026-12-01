@@ -240,6 +240,47 @@ struct SpeakerModelAutoInstallTests {
         #expect(harness.controller.error != nil)
     }
 
+    @Test func autoInstallWaitsForAllModelDialogs() async throws {
+        let flags: [ReferenceWritableKeyPath<ModelDownloadController, Bool>] = [
+            \.showingASRConsent, \.showingBatchASRConsent, \.showingDiarizationConsent, \.showingSherpaOnnxConsent,
+            \.showingVADConsent, \.showingWhisperCppConsent, \.showingWhisperCppModelChoice,
+            \.showingFluidAudioModelConsent, \.showingStreamingDiarizationConsent, \.showingStreamingDiarizationDeleteConfirm
+        ]
+        for flag in flags {
+            let harness = try Harness()
+            harness.controller[keyPath: flag] = true
+            harness.ensure()
+            #expect(!harness.controller.isDownloading)
+            await harness.controller.activeDownloadTask?.value
+        }
+        let harness = try Harness()
+        harness.controller.pendingModelDeletion = .init(id: "test", group: .vad, displayName: "test", folderNames: [], size: 0)
+        harness.ensure()
+        #expect(!harness.controller.isDownloading)
+        await harness.controller.activeDownloadTask?.value
+    }
+
+    @Test func deleteStreamingAwaitsTransferBeforeRemovingFiles() async throws {
+        let harness = try Harness()
+        harness.ensure()
+        let transfer = harness.controller.activeDownloadTask
+        await harness.controller.confirmDeleteStreamingDiarization(settings: harness.settings)
+        #expect(!harness.controller.isDownloading)
+        await transfer?.value
+        #expect(harness.removedLiveCache && !harness.liveInstalled)
+        #expect(harness.controller.streamingDiarizationStatus == .notInstalled)
+    }
+
+    @Test func legacyFilesDoNotStartALaunchProbe() async throws {
+        let harness = try Harness(path: FixedPath.cellular)
+        harness.liveInstalled = true
+        harness.controller.refreshSpeakerVerification()
+        harness.ensure()
+        #expect(!harness.controller.isDownloading)
+        await harness.controller.activeDownloadTask?.value
+        #expect(harness.calls.all.isEmpty)
+    }
+
     @Test func otherDiarizersTheUserPickedAreLeftAlone() async throws {
         let harness = try Harness()
         harness.settings.diarizationEngine = .heuristic

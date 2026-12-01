@@ -107,7 +107,7 @@ struct MeetingCoachSpeakerHint: View {
     let coach: MeetingCoachSession
     var textColor: Color = Theme.textSecondary
 
-    @State private var downloadAlertOwner = UUID()
+    @State var downloadAlertOwner = UUID()
     @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(ModelDownloadController.self) private var downloads: ModelDownloadController?
 
