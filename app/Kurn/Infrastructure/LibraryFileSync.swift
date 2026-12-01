@@ -86,7 +86,7 @@ final class LibraryFileSync {
     @ObservationIgnored private let logFailure: (String, String) -> Void
     @ObservationIgnored private var readItems: (() throws -> [Item])?
     @ObservationIgnored private var containsItem: ((Item) throws -> Bool)?
-    @ObservationIgnored private var attempts: [String: Int] = [:]
+    @ObservationIgnored private var attempts: [String: (total: Int, failures: Int)] = [:]
     @ObservationIgnored private var deadlines: [String: Date] = [:]
     @ObservationIgnored private var alarm: Task<Void, Never>?
     @ObservationIgnored private(set) var nextWakeDate: Date?
@@ -329,7 +329,8 @@ extension LibraryFileSync {
 
     private func handle(_ error: Error, name: String, sent: Bool) throws -> Bool {
         logFailure(name, error.publicLogCode)
-        let blocked = policy().blocks(path())
+        let snapshot = path()
+        let blocked = policy().blocks(snapshot)
         let outcome = LibraryTransferOutcome.classify(error, uploadSent: sent, policyBlocked: blocked)
         if sent && outcome != .unknownOutcome { uncertainUploads.remove(name) }
         switch outcome {
@@ -337,7 +338,7 @@ extension LibraryFileSync {
         case .waitingForNetwork: states[name] = blocked ? .waitingForWiFi : .waitingForNetwork
         case .unknownOutcome, .retryLater:
             if blocked { states[name] = .waitingForWiFi; return false }
-            if !path().isConnected || LibraryTransferOutcome.classify(error, uploadSent: false) == .waitingForNetwork {
+            if !snapshot.isKnown || !snapshot.isConnected {
                 states[name] = .waitingForNetwork
                 return false
             }
@@ -353,16 +354,17 @@ extension LibraryFileSync {
     }
 
     private func deferAttempt(_ name: String, error: Error?, waiting: LibraryFileState) -> Bool {
-        let attempt = (attempts[name] ?? 0) + 1
-        attempts[name] = attempt
-        if attempt >= 8 {
+        // Missing assets advance the polling interval without spending the transfer-error budget.
+        var count = attempts[name] ?? (total: 0, failures: 0)
+        count.total += 1
+        if error != nil { count.failures += 1 }
+        attempts[name] = count
+        if error != nil && count.failures >= 8 {
             let reason = NSLocalizedString("sync.file.retry_exhausted", comment: "Retry to resume file sync")
             states[name] = .failed(reason: reason, retryable: true)
-            // A missing asset has no CloudKit error to log.
-            if error == nil { logFailure(name, "asset_not_uploaded") }
             return false
         }
-        deadlines[name] = now().addingTimeInterval(LibraryTransferOutcome.delay(attempt: attempt, error: error))
+        deadlines[name] = now().addingTimeInterval(LibraryTransferOutcome.delay(attempt: count.total, error: error))
         states[name] = waiting
         return false
     }

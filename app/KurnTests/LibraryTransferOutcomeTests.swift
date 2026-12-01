@@ -7,7 +7,7 @@ struct LibraryTransferOutcomeTests {
     @Test func classifiesConnectivityAccountAndAmbiguousWrites() {
         typealias Outcome = LibraryTransferOutcome
         for code in [CKError.Code.networkUnavailable, .networkFailure] {
-            #expect(Outcome.classify(CKError(code), uploadSent: false) == .waitingForNetwork)
+            #expect(Outcome.classify(CKError(code), uploadSent: false) == .retryLater)
         }
         for code in [CKError.Code.notAuthenticated, .accountTemporarilyUnavailable] {
             #expect(Outcome.classify(CKError(code), uploadSent: true) == .waitingForAccount)

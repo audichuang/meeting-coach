@@ -19,12 +19,11 @@ enum LibraryTransferOutcome: Equatable {
         switch cloud.code {
         case .partialFailure:
             let children = cloud.partialErrorsByItemID?.values.map { classifyError($0, uploadSent: uploadSent) } ?? []
-            return [.unknownOutcome, .failed(.quota), .failed(.file), .waitingForAccount, .waitingForNetwork, .retryLater]
+            return [.unknownOutcome, .failed(.quota), .failed(.file), .waitingForAccount, .retryLater]
                 .first(where: children.contains) ?? .retryLater
         case .notAuthenticated, .accountTemporarilyUnavailable: return .waitingForAccount
-        case .networkUnavailable: return .waitingForNetwork
-        case .networkFailure: return uploadSent ? .unknownOutcome : .waitingForNetwork
-        case .serverResponseLost, .operationCancelled: return uploadSent ? .unknownOutcome : .retryLater
+        case .networkUnavailable: return .retryLater
+        case .networkFailure, .serverResponseLost, .operationCancelled: return uploadSent ? .unknownOutcome : .retryLater
         case .quotaExceeded: return .failed(.quota)
         case .assetFileNotFound, .permissionFailure, .badContainer, .missingEntitlement, .invalidArguments,
              .badDatabase, .incompatibleVersion, .constraintViolation: return .failed(.file)
@@ -38,9 +37,7 @@ enum LibraryTransferOutcome: Equatable {
 
     private static func transportOutcome(_ error: URLError, uploadSent: Bool) -> Self {
         switch error.code {
-        case .notConnectedToInternet: return .waitingForNetwork
-        case .networkConnectionLost: return uploadSent ? .unknownOutcome : .waitingForNetwork
-        case .timedOut, .cancelled: return uploadSent ? .unknownOutcome : .retryLater
+        case .networkConnectionLost, .timedOut, .cancelled: return uploadSent ? .unknownOutcome : .retryLater
         default: return .retryLater
         }
     }

@@ -54,7 +54,7 @@ struct LibraryCloudOperationsTests {
                 #expect(code == .unknownItem && result == nil)
             } catch let error as CKError {
                 #expect(code == .networkFailure)
-                #expect(LibraryTransferOutcome.classify(error, uploadSent: false) == .waitingForNetwork)
+                #expect(LibraryTransferOutcome.classify(error, uploadSent: false) == .retryLater)
             }
         }
     }

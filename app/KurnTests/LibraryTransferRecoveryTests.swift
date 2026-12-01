@@ -35,20 +35,26 @@ struct LibraryTransferRecoveryTests {
 
     @Test func offlineAndMissingAccountWaitThenResume() async {
         for code in [CKError.Code.networkUnavailable, .networkFailure, .accountTemporarilyUnavailable, .notAuthenticated] {
-            let sync = makeSync()
+            let account = code == .notAuthenticated || code == .accountTemporarilyUnavailable
+            var connected = true
+            let sync = LibraryFileSync(remote: remote, defaults: defaults, path: {
+                .init(isExpensive: false, isConstrained: false, isConnected: connected)
+            })
+            remote.beforeDownload = { connected = account }
             remote.calls = []
             remote.downloadErrors = Array(repeating: CKError(code), count: 3)
             await sync.reconcile([item])
             #expect(remote.calls == ["download"])
-            let account = code == .notAuthenticated || code == .accountTemporarilyUnavailable
             #expect(sync.states[item.fileName] == (account ? .waitingForAccount : .waitingForNetwork))
             remote.downloadErrors = []
+            remote.beforeDownload = {}
             await sync.reconcile([item]) // Unrelated metadata import.
             #expect(remote.calls == ["download"])
             if account {
                 let status = LibrarySyncStatus(isEnabled: true, fileSync: sync)
                 status.accountChanged()
             } else {
+                connected = true
                 sync.networkChanged()
             }
             await sync.reconcile([item])
@@ -76,6 +82,31 @@ struct LibraryTransferRecoveryTests {
         #expect(remote.calls == ["download"])
     }
 
+    @Test func lateSourceKeepsPollingAtThirtyMinutesPastEightAttempts() async throws {
+        var instant = Date()
+        let sync = LibraryFileSync(remote: remote, defaults: defaults, path: { .init(isExpensive: false, isConstrained: false) },
+                                   now: { instant })
+        defer { try? FileManager.default.removeItem(at: local) }
+        for (index, delay) in [30, 120, 300, 900, 1800, 1800, 1800, 1800, 1800].enumerated() {
+            await sync.reconcile([item])
+            #expect(sync.states[item.fileName] == .notOnThisDevice)
+            #expect(remote.calls.count == index + 1)
+            instant.addTimeInterval(Double(delay - 1))
+            await sync.reconcile([item])
+            #expect(remote.calls.count == index + 1)
+            instant.addTimeInterval(1)
+        }
+        // Polling for a source that hasn't uploaded yet doesn't consume the error retry budget.
+        remote.downloadErrors = [CKError(.serviceUnavailable)]
+        await sync.reconcile([item])
+        #expect(sync.states[item.fileName] == .waitingToRetry)
+        instant.addTimeInterval(1800)
+        remote.seed(item.fileName, Data([42]))
+        await sync.reconcile([item])
+        #expect(sync.states[item.fileName] == .backedUp)
+        #expect(try Data(contentsOf: local) == Data([42]))
+    }
+
     @Test func eighthDuePassStopsUntilManualRetryAndLogsPublicErrorCode() async {
         var instant = Date()
         var codes: [String] = []
@@ -100,7 +131,9 @@ struct LibraryTransferRecoveryTests {
         #expect(sync.states[item.fileName] == .notOnThisDevice)
     }
 
-    @Test func activeWakeDownloadsSourceWithoutAnotherExternalEvent() async throws {
+    @Test(arguments: [nil, .networkUnavailable, .networkFailure] as [CKError.Code?])
+    func activeWakeRecoversOnConnectedPathWithoutExternalEvent(_ code: CKError.Code?) async throws {
+        if let code { remote.downloadErrors = [CKError(code)] }
         let start = Date()
         var instant = start
         let (alarms, scheduled) = AsyncStream<Date>.makeStream()
@@ -114,6 +147,7 @@ struct LibraryTransferRecoveryTests {
         defer { sync.setActive(false); try? FileManager.default.removeItem(at: local) }
         sync.setActive(true)
         await sync.reconcile([item])
+        #expect(sync.states[item.fileName] == (code == nil ? .notOnThisDevice : .waitingToRetry))
         _ = try #require(sync.nextWakeDate)
         var alarmsIterator = alarms.makeAsyncIterator()
         #expect(await alarmsIterator.next() == start.addingTimeInterval(30))

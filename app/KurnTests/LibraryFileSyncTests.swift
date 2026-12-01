@@ -182,7 +182,7 @@ struct LibraryFileSyncTests {
         let sync = makeSync(remote)
         let item = LibraryFileSync.Item(kind: .recording, fileName: name, isReady: true)
         await sync.reconcile([item])
-        #expect(sync.states[name] == .waitingForNetwork)
+        #expect(sync.states[name] == .waitingToRetry)
         #expect(remote.calls == ["upload"])
         remote.seed(name, Data("saved".utf8))
         await makeSync(remote).reconcile([item])
