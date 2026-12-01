@@ -19,8 +19,8 @@ struct PlaybackTimeline: Equatable {
     let duration: TimeInterval
 
     struct Marker: Equatable {
-        enum Kind: Equatable { case highlight, photo }
-        let kind: Kind
+        enum MarkerKind: Equatable { case highlight, photo }
+        let kind: MarkerKind
         /// 0…1 along the track: the bucket's centre.
         let fraction: Double
         /// The earliest mark in the bucket, where a tap would seek.
@@ -55,7 +55,7 @@ struct PlaybackTimeline: Equatable {
             + Self.aggregate(photoTimes, kind: .photo, duration: duration, buckets: buckets)
     }
 
-    static func aggregate(_ times: [TimeInterval], kind: Marker.Kind, duration: TimeInterval, buckets: Int) -> [Marker] {
+    static func aggregate(_ times: [TimeInterval], kind: Marker.MarkerKind, duration: TimeInterval, buckets: Int) -> [Marker] {
         guard duration > 0, buckets > 0 else { return [] }
         var grouped: [Int: (time: TimeInterval, count: Int)] = [:]
         for time in times where time >= 0 && time <= duration {
