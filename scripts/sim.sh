@@ -49,10 +49,14 @@ case "${1:-}" in
     waited=0
     while :; do
       rc=0
+      # A whole-run cap (not a per-test limit): a stuck xcodebuild once sat for 3 hours unnoticed.
       heavy -- sim-vault run "$name" --lease mc:run --boot --deny-other-leases --result-file "$result" -- \
-        /bin/bash -c 'cd "$1/app" && shift && exec xcodebuild -project Kurn.xcodeproj -scheme Kurn \
+        /bin/bash -c 'cd "$1/app" && t=$2 && shift 2 && exec timeout -k 60 "$t" xcodebuild -project Kurn.xcodeproj -scheme Kurn \
           -destination "platform=iOS Simulator,id=$SIM_VAULT_UDID" -derivedDataPath "$0" "$@"' \
-        "$derived" "$root" "$@" || rc=$?
+        "$derived" "$root" "${MC_XCODEBUILD_TIMEOUT:-1800}" "$@" || rc=$?
+      if [[ $rc == 124 ]]; then
+        echo "xcodebuild 超過 ${MC_XCODEBUILD_TIMEOUT:-1800}s 被終止（多半是卡住；確實要更久就設 MC_XCODEBUILD_TIMEOUT）" >&2
+      fi
       # Another session holds the device: wait instead of making a second simulator.
       if [[ $rc == 8 ]] && grep -q '"stage": *"acquire"' "$result" && ((waited < 1800)); then
         echo "${name} 正被別人使用，30 秒後重試（已等 ${waited}s）" >&2

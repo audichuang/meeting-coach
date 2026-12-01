@@ -1980,6 +1980,14 @@ is, by contrast, a single file compiled into both the `Kurn` and
 `KurnLiveActivityExtension` targets — unlike `WatchCommand`, there was no reason
 for it to drift, so it's shared rather than duplicated.
 
+The recording-interruption alert (`Services/RecordingInterruptionNotificationPolicy.swift`)
+is decided once per transition into an involuntary pause and keeps no "already
+alerted" state: the local notification uses one fixed identifier, so posting again
+replaces it, and posts and removes run through one serial chain. Don't add dedupe
+bookkeeping back — three review rounds each found a new race in it (a later
+interruption silenced by an earlier flag, a Live Activity alert that never fired
+still blocking the notification).
+
 ### Minimizable recorder (`ViewModels/RecordingSessionController.swift`)
 
 The live recording is an app-wide session, not a property of the screen that

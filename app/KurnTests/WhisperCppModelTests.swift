@@ -144,6 +144,14 @@ struct WhisperCppModelTests {
     @Test func installedVariantsAreListedAndDeletedIndividually() throws {
         let fm = FileManager.default
         let installed: [WhisperCppModel] = [.base, .largeTurbo]
+        // A killed run skips the defer below; clear its 2 KB fixtures (a real
+        // model is megabytes) so the clean-slate check doesn't fail forever.
+        for model in installed {
+            let file = WhisperCppModelDownloader.directory(for: model).appendingPathComponent(model.fileName)
+            if (try? fm.attributesOfItem(atPath: file.path)[.size] as? Int) == 2048 {
+                try? fm.removeItem(at: WhisperCppModelDownloader.directory(for: model))
+            }
+        }
         // Only run against a clean slate, so a real download on the simulator
         // can't make this flaky.
         try #require(WhisperCppModel.allCases.allSatisfy { !fm.fileExists(atPath: WhisperCppModelDownloader.directory(for: $0).path) })

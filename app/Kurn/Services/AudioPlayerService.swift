@@ -60,6 +60,8 @@ final class AudioPlayerService: NSObject {
     /// Seam over the audio session (category and `setActive`) so tests can observe and stall it.
     private let setSessionActive: @Sendable (Bool, AVAudioSession.SetActiveOptions) async throws -> Void
     /// Seam over `setCategory`; runs synchronously on the main actor before the first `await` in `load`.
+    /// Moved after an await, a load still in flight can set `.playback` after a recording
+    /// that started meanwhile has set up the mic, and the recording stops capturing.
     private let setPlaybackCategory: @MainActor () throws -> Void
     /// Seam over building and priming the player for a file at a rate.
     private let makePlayer: @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer
@@ -87,7 +89,12 @@ final class AudioPlayerService: NSObject {
             try await AudioSessionActivation.setActive(active, options: options)
         },
         makePlayer: @escaping @MainActor (URL, Float) async throws -> any AudioPlaybackPlayer = {
-            try await AudioPlayerService.preparedPlayer(contentsOf: $0, rate: $1)
+            // A real AVAudioPlayer hangs the CI simulator for minutes; unit tests inject a fake.
+            precondition(
+                ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+                "Unit tests must pass makePlayer: a real AVAudioPlayer hangs the CI simulator"
+            )
+            return try await AudioPlayerService.preparedPlayer(contentsOf: $0, rate: $1)
         }
     ) {
         self.isRecordingActive = isRecordingActive
