@@ -126,7 +126,9 @@ final class AppComposition {
             wiki: wiki,
             recordingSession: RecordingSessionController(
                 modelContext: context, settings: settings,
-                onCoachRecordingSaved: { coachFollowUp.start(meeting: $0, recordingID: $1) }
+                onCoachRecordingSaved: { coachFollowUp.start(meeting: $0, recordingID: $1) },
+                // Upload now: otherwise the other device waits for this one's next activation.
+                onRecordingSaved: { if let fileSync { Task { await fileSync.sync(context: context) } } }
             ),
             reviewPrompt: reviewPrompt,
             meetingLibrary: meetingLibrary,

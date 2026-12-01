@@ -235,7 +235,8 @@ final class AudioPlayerService: NSObject {
         // Re-claims the Lock Screen controls after `yieldToOtherAudio()` handed
         // them to read-aloud; a no-op while this player already holds them.
         nowPlaying.activate(handlers: makeHandlers())
-        player.play()
+        // AVAudioPlayer refuses some routes and sessions; showing "playing" then would freeze the UI on a silent player.
+        guard player.play() else { return }
         player.rate = playbackRate
         isPlaying = true
         startTimer()

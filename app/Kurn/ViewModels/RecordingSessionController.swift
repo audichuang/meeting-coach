@@ -37,6 +37,7 @@ final class RecordingSessionController {
     private let prepare: @MainActor (RecorderViewModel) async -> Void
     /// Runs the post-meeting work for a saved meeting-coach recording.
     private let onCoachRecordingSaved: (@MainActor (Meeting, UUID) -> Void)?
+    private let onRecordingSaved: @MainActor () -> Void
     @ObservationIgnored private var startTask: Task<Void, Never>?
 
     /// - Parameters:
@@ -50,10 +51,12 @@ final class RecordingSessionController {
         settings: AppSettings,
         makeViewModel: (@MainActor (Meeting, ModelContext) -> RecorderViewModel)? = nil,
         prepare: @escaping @MainActor (RecorderViewModel) async -> Void = { await $0.prepareToRecord() },
-        onCoachRecordingSaved: (@MainActor (Meeting, UUID) -> Void)? = nil
+        onCoachRecordingSaved: (@MainActor (Meeting, UUID) -> Void)? = nil,
+        onRecordingSaved: @escaping @MainActor () -> Void = {}
     ) {
         self.modelContext = modelContext
         self.onCoachRecordingSaved = onCoachRecordingSaved
+        self.onRecordingSaved = onRecordingSaved
         if let makeViewModel {
             self.makeViewModel = makeViewModel
         } else {
@@ -162,6 +165,7 @@ final class RecordingSessionController {
         if let meeting, let recordingID = viewModel?.coach?.recordingID {
             onCoachRecordingSaved?(meeting, recordingID)
         }
+        onRecordingSaved()
         end()
     }
 

@@ -302,6 +302,8 @@ final class Meeting {
     func matches(search needle: String) -> Bool {
         guard !needle.isEmpty else { return true }
         if title.localizedCaseInsensitiveContains(needle) { return true }
+        // The list shows the AI title, so a search for what the row says must find it.
+        if aiTitle?.localizedCaseInsensitiveContains(needle) == true { return true }
         if notes.localizedCaseInsensitiveContains(needle) { return true }
         for recording in recordings {
             if let plain = recording.transcript?.plainText,

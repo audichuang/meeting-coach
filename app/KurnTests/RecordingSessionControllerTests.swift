@@ -24,6 +24,7 @@ struct RecordingSessionControllerTests {
     @MainActor
     private final class PrepareLog {
         var calls: [RecorderViewModel] = []
+        var saves = 0
     }
 
     @MainActor
@@ -68,7 +69,8 @@ struct RecordingSessionControllerTests {
                         lifecycleSaver: ScriptedRecordingLifecycleSaver()
                     )
                 },
-                prepare: { viewModel in log.calls.append(viewModel) }
+                prepare: { viewModel in log.calls.append(viewModel) },
+                onRecordingSaved: { log.saves += 1 }
             )
         }
 
@@ -238,10 +240,12 @@ struct RecordingSessionControllerTests {
 
         harness.controller.finishIfSaved()
         #expect(harness.controller.isActive)
+        #expect(harness.log.saves == 0)
 
         viewModel.stopAndSave()
         harness.controller.finishIfSaved()
 
+        #expect(harness.log.saves == 1)
         #expect(!harness.controller.isActive)
         #expect(!harness.controller.isExpanded)
         #expect(harness.controller.meeting == nil)

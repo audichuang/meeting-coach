@@ -57,7 +57,8 @@ private final class FakePlayer: AudioPlaybackPlayer {
     var currentTime: TimeInterval = 0
     let duration: TimeInterval = 1
     var rate: Float = 1
-    func play() -> Bool { true }
+    var playSucceeds = true
+    func play() -> Bool { playSucceeds }
     func pause() {}
     func stop() {}
 }
@@ -75,7 +76,8 @@ struct PlaybackReliabilityTests {
         probe: SessionProbe = SessionProbe(),
         setPlaybackCategory: @escaping @MainActor () throws -> Void = {},
         isRecordingActive: @escaping @MainActor () -> Bool = { false },
-        missing: URL? = nil
+        missing: URL? = nil,
+        playSucceeds: Bool = true
     ) -> AudioPlayerService {
         AudioPlayerService(
             isRecordingActive: isRecordingActive,
@@ -83,7 +85,9 @@ struct PlaybackReliabilityTests {
             setSessionActive: { active, _ in try await probe.call(active) },
             makePlayer: { url, _ in
                 if url == missing { throw MissingFile() }
-                return FakePlayer()
+                let fake = FakePlayer()
+                fake.playSucceeds = playSucceeds
+                return fake
             }
         )
     }
@@ -113,6 +117,16 @@ struct PlaybackReliabilityTests {
         #expect(PlaybackTransport.shouldReload(loadedFileName: "a.m4a", for: "a.m4a"))
         #expect(!PlaybackTransport.shouldReload(loadedFileName: "b.m4a", for: "a.m4a"))
         #expect(!PlaybackTransport.shouldReload(loadedFileName: nil, for: "a.m4a"))
+    }
+
+    @Test func refusedPlayDoesNotReportPlaying() async throws {
+        let player = makePlayer(playSucceeds: false)
+        try await player.load(fileName: "a.m4a")
+
+        player.play()
+
+        #expect(!player.isPlaying)
+        player.stop()
     }
 
     @Test func reloadForARecordingThatIsNotLoadedDoesNothing() async throws {

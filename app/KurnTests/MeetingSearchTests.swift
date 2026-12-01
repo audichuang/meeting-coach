@@ -44,6 +44,12 @@ struct MeetingSearchTests {
         #expect(meeting.matches(search: "absent") == false)
     }
 
+    @Test func matchesAITitle() {
+        let meeting = makeMeeting(title: "Untitled")
+        meeting.aiTitle = "Budget review"
+        #expect(meeting.matches(search: "budget") == true)
+    }
+
     @Test func matchesNotesContent() {
         let meeting = makeMeeting(title: "Standup", notes: "Discuss the iceberg risk")
         #expect(meeting.matches(search: "iceberg") == true)

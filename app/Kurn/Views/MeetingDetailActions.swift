@@ -250,18 +250,27 @@ extension MeetingDetailView {
 
     func startTranscription(_ recording: Recording) {
         guard recording.isReadyForConsumption else { return }
-        // A deliberate user action gets a fresh automatic-resume budget,
-        // regardless of how many unattended attempts already failed (H4).
-        transcription?.resetAutomaticResumeBudget(for: recording)
-        // Routed through the coordinator's task registry so the run can be
-        // cancelled (by the user or when the background grace window expires),
-        // and coach recordings automatically receive the coach configuration
-        // and post-commit recap.
-        transcription?.startTranscription(
-            recording,
-            language: meeting.language,
-            config: settings.pipelineConfiguration
-        )
+        Task {
+            // A recording synced from another device may not have its audio here yet.
+            do {
+                guard try await ensureAudioIsHere(recording) else { return }
+            } catch {
+                reportPlaybackFailure(error, for: recording)
+                return
+            }
+            // A deliberate user action gets a fresh automatic-resume budget,
+            // regardless of how many unattended attempts already failed (H4).
+            transcription?.resetAutomaticResumeBudget(for: recording)
+            // Routed through the coordinator's task registry so the run can be
+            // cancelled (by the user or when the background grace window expires),
+            // and coach recordings automatically receive the coach configuration
+            // and post-commit recap.
+            transcription?.startTranscription(
+                recording,
+                language: meeting.language,
+                config: settings.pipelineConfiguration
+            )
+        }
     }
 
     func retryCaptureRecovery(_ recording: Recording) {
