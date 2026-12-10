@@ -68,6 +68,15 @@ jobs:
             fi
           done
           exit $status
+      # Upstream Kurn's zh-Hant strings were Mainland-style machine translations; the
+      # owner reads Taiwan usage. Add a term here when one slips back in.
+      - name: Check zh-Hant wording
+        working-directory: app
+        run: |
+          if grep -nE '蜂窩|響應|超時|攝像頭|語義|按需|默認|視頻|網絡|信息|鑰匙串|臨時檔案|崩潰|質量|屏幕|用戶' Kurn/Resources/zh-Hant.lproj/Localizable.strings; then
+            echo "::error file=app/Kurn/Resources/zh-Hant.lproj/Localizable.strings::Mainland wording; use Taiwan terms (行動網路、回應、逾時、相機、語意、預設、網路、暫存檔案、當機)"
+            exit 1
+          fi
 
   app-tests:
     runs-on: xcode-27
