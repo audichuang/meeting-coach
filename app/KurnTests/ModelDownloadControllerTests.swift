@@ -219,7 +219,7 @@ struct ModelDownloadControllerTests {
             #expect(h.controller.downloadingModel == .whisperCppASR(.largeTurbo))
             await h.awaitDownloadSettled()
 
-            #expect(h.downloader.calls == [.init(set: .whisperCppASR(.largeTurbo), policy: .wifiOnly)])
+            #expect(h.downloader.calls == [.init(set: .whisperCppASR(.largeTurbo), policy: h.settings.largeTransferPolicy)])
             #expect(h.settings.whisperCppModelsConsented)
             #expect(h.settings.whisperCppModel == .largeTurbo)
             #expect(h.settings.transcriptionEngine == .whisperCpp)

@@ -14,7 +14,7 @@
 "settings.network.large_transfers" = "Große Übertragungen";
 "settings.network.allow_expensive" = "Mobilfunk erlauben";
 "settings.network.allow_constrained" = "Datensparmodus erlauben";
-"settings.network.large_transfers_footer" = "Standardmäßig warten Audio-Uploads und Modelldownloads auf eine uneingeschränkte WLAN-Verbindung.";
+"settings.network.large_transfers_footer" = "Audio-Uploads, Modelldownloads und die Synchronisierung von Aufnahmen nutzen standardmäßig auch Mobilfunk und den Datensparmodus. Schalten Sie das aus, um auf WLAN zu warten.";
 "settings.cloud_upload.title" = "Cloud-Audio-Upload";
 "settings.cloud_upload.allow" = "Cloud-Upload erlauben";
 "settings.cloud_upload.message" = "Audio wird an %1$@ unter %2$@ gesendet. Bei der aktuellen Qualität belegt eine Stunde etwa %3$@. Die Übertragung folgt Ihrer Richtlinie für große Übertragungen.";
@@ -578,7 +578,7 @@
 "sync.status.uploading" = "Dateien werden hochgeladen: %d";
 "sync.status.wifi" = "Dateien warten auf WLAN: %d";
 "sync.status.missing" = "Nicht geladene Dateien: %d";
-"settings.library_sync_wifi" = "Aufnahmen werden über WLAN synchronisiert, sofern die Übertragung über Mobilfunk deaktiviert ist.";
+"settings.library_sync_wifi" = "Aufnahmen werden auch über Mobilfunk synchronisiert, außer die Übertragung über Mobilfunk ist ausgeschaltet.";
 "settings.library_sync_restart" = "Wird beim nächsten Öffnen der App wirksam.";
 "sync.status.syncing" = "Synchronisierung mit iCloud …";
 "sync.status.downloading" = "%d Dateien werden aus iCloud geladen …";
@@ -822,6 +822,7 @@
 "share.select.title" = "Teilen";
 "share.select.summaries" = "Zusammenfassungen";
 "share.select.transcripts" = "Transkripte";
+"share.select.recordings" = "Audio";
 "share.copy" = "Kopieren";
 "share.copy_all" = "Alles kopieren";
 "share.share_action" = "Teilen";

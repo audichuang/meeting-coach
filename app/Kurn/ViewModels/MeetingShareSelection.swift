@@ -46,6 +46,8 @@ struct MeetingShareSelection {
     let meeting: Meeting
     var selectedSummaryIDs: Set<UUID>
     var selectedRecordingIDs: Set<UUID>
+    /// Recordings whose audio file is shared as is (.m4a), transcript or not.
+    var selectedAudioIDs: Set<UUID> = []
     var format: MeetingExportFormat = .standard
     /// Adds the handwritten pages as one PDF, whatever `format` is: ink has
     /// no text form for the other formats to carry.
@@ -57,6 +59,10 @@ struct MeetingShareSelection {
         self.meeting = meeting
         selectedSummaryIDs = preselectedSummary.map { [$0.id] } ?? []
         selectedRecordingIDs = Set(Self.transcribedRecordings(in: meeting).map(\.recording.id))
+        // A recording just finished has nothing written yet: offer its audio rather than an empty sheet.
+        if selectedSummaryIDs.isEmpty && selectedRecordingIDs.isEmpty {
+            selectedAudioIDs = Set(Self.audioRecordings(in: meeting).map(\.recording.id))
+        }
     }
 
     var sortedSummaries: [Summary] {
@@ -77,13 +83,29 @@ struct MeetingShareSelection {
             .map { (index: $0.offset, recording: $0.element) }
     }
 
+    /// Recordings whose audio is on this device, numbered like `transcribedRecordings`.
+    var audioRecordings: [(index: Int, recording: Recording)] {
+        Self.audioRecordings(in: meeting)
+    }
+
+    private static func audioRecordings(in meeting: Meeting) -> [(index: Int, recording: Recording)] {
+        meeting.recordings
+            .sorted { $0.recordedAt < $1.recordedAt }
+            .enumerated()
+            .filter {
+                $0.element.isReadyForConsumption
+                    && FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: $0.element.fileName).path)
+            }
+            .map { (index: $0.offset, recording: $0.element) }
+    }
+
     /// Handwritten pages with ink, oldest first.
     var handwrittenNotes: [PaperNote] { meeting.sortedPaperNotes.filter(\.hasStrokes) }
 
     private var exportsHandwriting: Bool { includesHandwriting && !handwrittenNotes.isEmpty }
 
     var selectionCount: Int {
-        selectedSummaryIDs.count + selectedRecordingIDs.count + (exportsHandwriting ? 1 : 0)
+        selectedSummaryIDs.count + selectedRecordingIDs.count + selectedAudioIDs.count + (exportsHandwriting ? 1 : 0)
     }
 
     var hasSelection: Bool { selectionCount > 0 }
@@ -99,6 +121,16 @@ struct MeetingShareSelection {
     func isSelected(_ summary: Summary) -> Bool { selectedSummaryIDs.contains(summary.id) }
 
     func isSelected(_ recording: Recording) -> Bool { selectedRecordingIDs.contains(recording.id) }
+
+    func isAudioSelected(_ recording: Recording) -> Bool { selectedAudioIDs.contains(recording.id) }
+
+    mutating func toggleAudio(_ recording: Recording) {
+        if selectedAudioIDs.contains(recording.id) {
+            selectedAudioIDs.remove(recording.id)
+        } else {
+            selectedAudioIDs.insert(recording.id)
+        }
+    }
 
     mutating func toggle(_ summary: Summary) {
         if selectedSummaryIDs.contains(summary.id) {
@@ -152,6 +184,16 @@ struct MeetingShareSelection {
             items.append(ExportItem(suggestedName: name, document: document, format: format))
         }
         return items
+    }
+
+    /// Each selected recording's audio file and the name to share it under.
+    /// Resolved here, on the main actor; the copy runs in the background.
+    func audioSources() -> [(source: URL, suggestedName: String)] {
+        audioRecordings
+            .filter { selectedAudioIDs.contains($0.recording.id) }
+            .map { entry in
+                (AudioFileStore.resolveURL(fileName: entry.recording.fileName), "\(meeting.title)-recording-\(entry.index + 1)")
+            }
     }
 
     /// The handwritten-notes PDF when it is selected, else nil.

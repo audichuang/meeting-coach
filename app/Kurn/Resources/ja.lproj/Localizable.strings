@@ -14,7 +14,7 @@
 "settings.network.large_transfers" = "大容量転送";
 "settings.network.allow_expensive" = "モバイルデータ通信での転送を許可";
 "settings.network.allow_constrained" = "低データモードを許可";
-"settings.network.large_transfers_footer" = "デフォルトでは、音声のアップロードとモデルのダウンロードは、制限のないWi-Fi接続になるまで待機します。";
+"settings.network.large_transfers_footer" = "音声のアップロード、モデルのダウンロード、録音の同期は、デフォルトでモバイルデータ通信と低データモードでも行われます。オフにすると Wi-Fi まで待機します。";
 "settings.cloud_upload.title" = "クラウドへの音声アップロード";
 "settings.cloud_upload.allow" = "クラウドへのアップロードを許可";
 "settings.cloud_upload.message" = "音声は%2$@の%1$@にアップロードされます。現在の録音品質では、1時間あたり約%3$@です。転送は大容量転送のネットワークポリシーに従います。";
@@ -578,7 +578,7 @@
 "sync.status.uploading" = "%d 件のファイルをアップロード中…";
 "sync.status.wifi" = "Wi-Fi 接続待ち：%d 件";
 "sync.status.missing" = "未ダウンロード：%d 件";
-"settings.library_sync_wifi" = "モバイルデータ通信での転送を有効にしない限り、録音は Wi-Fi で同期されます。";
+"settings.library_sync_wifi" = "モバイルデータ通信での転送をオフにしない限り、録音はモバイルデータ通信でも同期されます。";
 "settings.library_sync_restart" = "次回アプリを開いたときに反映されます。";
 "sync.status.syncing" = "iCloudと同期中…";
 "sync.status.downloading" = "iCloudから%d個のファイルをダウンロード中…";
@@ -822,6 +822,7 @@
 "share.select.title" = "共有";
 "share.select.summaries" = "要約";
 "share.select.transcripts" = "文字起こし";
+"share.select.recordings" = "録音ファイル";
 "share.copy" = "コピー";
 "share.copy_all" = "すべてコピー";
 "share.share_action" = "共有";

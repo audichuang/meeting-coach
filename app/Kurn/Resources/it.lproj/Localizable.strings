@@ -14,7 +14,7 @@
 "settings.network.large_transfers" = "Trasferimenti di grandi dimensioni";
 "settings.network.allow_expensive" = "Consenti rete cellulare";
 "settings.network.allow_constrained" = "Consenti modalità Dati ridotti";
-"settings.network.large_transfers_footer" = "Per impostazione predefinita, upload audio e download dei modelli attendono una rete Wi-Fi senza restrizioni.";
+"settings.network.large_transfers_footer" = "Per impostazione predefinita, upload audio, download dei modelli e sincronizzazione delle registrazioni usano anche la rete cellulare e la modalità Dati ridotti. Disattivali per attendere il Wi-Fi.";
 "settings.cloud_upload.title" = "Upload audio sul cloud";
 "settings.cloud_upload.allow" = "Consenti upload cloud";
 "settings.cloud_upload.message" = "L’audio verrà inviato a %1$@ su %2$@. Alla qualità attuale, un’ora occupa circa %3$@. Il trasferimento segue la tua politica per i trasferimenti di grandi dimensioni.";
@@ -578,7 +578,7 @@
 "sync.status.uploading" = "Caricamento di %d file…";
 "sync.status.wifi" = "File in attesa del Wi-Fi: %d";
 "sync.status.missing" = "File non scaricati: %d";
-"settings.library_sync_wifi" = "Le registrazioni si sincronizzano tramite Wi-Fi, salvo quando abiliti i trasferimenti su rete cellulare.";
+"settings.library_sync_wifi" = "Le registrazioni si sincronizzano anche su rete cellulare, salvo quando disattivi i trasferimenti su rete cellulare.";
 "settings.library_sync_restart" = "Ha effetto alla prossima apertura dell’app.";
 "sync.status.syncing" = "Sincronizzazione con iCloud…";
 "sync.status.downloading" = "Download di %d file da iCloud…";
@@ -822,6 +822,7 @@
 "share.select.title" = "Condividi";
 "share.select.summaries" = "Riassunti";
 "share.select.transcripts" = "Trascrizioni";
+"share.select.recordings" = "Audio";
 "share.copy" = "Copia";
 "share.copy_all" = "Copia tutto";
 "share.share_action" = "Condividi";

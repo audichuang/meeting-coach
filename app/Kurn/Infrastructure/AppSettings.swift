@@ -798,8 +798,10 @@ final class AppSettings {
         fluidAudioVADModelsConsented = defaults.bool(forKey: Keys.fluidAudioVADModelsConsented)
         whisperCppModelsConsented = defaults.bool(forKey: Keys.whisperCppModelsConsented)
         sherpaOnnxModelsConsented = defaults.bool(forKey: Keys.sherpaOnnxModelsConsented)
-        allowsExpensiveNetworkTransfers = defaults.bool(forKey: Keys.allowsExpensiveNetworkTransfers)
-        allowsConstrainedNetworkTransfers = defaults.bool(forKey: Keys.allowsConstrainedNetworkTransfers)
+        // Allowed unless turned off: a Wi-Fi-only default blocked uploads and sync on a phone hotspot,
+        // which iOS reports as expensive, so an iPad tethered to the phone could never upload.
+        allowsExpensiveNetworkTransfers = defaults.object(forKey: Keys.allowsExpensiveNetworkTransfers) as? Bool ?? true
+        allowsConstrainedNetworkTransfers = defaults.object(forKey: Keys.allowsConstrainedNetworkTransfers) as? Bool ?? true
         cloudTranscriptionConsentKeys = Set(
             defaults.stringArray(forKey: Keys.cloudTranscriptionConsentKeys) ?? []
         )

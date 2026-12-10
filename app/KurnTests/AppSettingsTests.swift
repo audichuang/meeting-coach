@@ -75,6 +75,14 @@ struct AppSettingsTests {
         }
     }
 
+    @Test func largeTransfersAllowCellularUntilTurnedOff() {
+        withScopedDefaults { settings in
+            #expect(settings.largeTransferPolicy == LargeTransferPolicy(allowsExpensiveAccess: true, allowsConstrainedAccess: true))
+            settings.allowsExpensiveNetworkTransfers = false
+            #expect(AppSettings().allowsExpensiveNetworkTransfers == false)
+        }
+    }
+
     @Test func pipelineCarriesCloudConsentAndLargeTransferPolicy() {
         withScopedDefaults { settings in
             let provider = settings.transcriptionProvider
@@ -147,7 +155,9 @@ struct AppSettingsTests {
 
     @Test func freshSettingsUseAlwaysAvailablePipeline() {
         withScopedDefaults { settings in
-            #expect(settings.pipelineConfiguration == PipelineConfiguration())
+            var expected = PipelineConfiguration()
+            expected.largeTransferPolicy = LargeTransferPolicy(allowsExpensiveAccess: true, allowsConstrainedAccess: true)
+            #expect(settings.pipelineConfiguration == expected)
         }
     }
 

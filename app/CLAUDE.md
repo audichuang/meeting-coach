@@ -584,8 +584,8 @@ band that nothing reads back: every machine consumer resamples to 16 kHz
 (`AudioPreprocessor`, `DiarizationPreprocessor`, `VADAudioLoader`,
 `SpeakerDiarizer`, `WhisperCppTranscriber`, and Apple Speech / FluidAudio
 internally), and the only full-fidelity consumer is `AudioPlayerService`, for
-which 24 kHz mono is transparent. Audio is never exported — `MeetingExport`
-produces documents only (see "Export formats").
+which 24 kHz mono is transparent. The share sheet can also hand out the
+stored `.m4a` as is (`MeetingExport.temporaryCopy`, see "Export formats").
 
 Three things follow from the fixed format:
 
@@ -1907,7 +1907,9 @@ non-reentrant progress state and supports cooperative cancellation.
 
 The share sheet (`MeetingShareSelectionView`) exports each selected summary or
 transcript as its own file in one `MeetingExportFormat`: Markdown, Obsidian,
-PDF, Word (.docx), HTML or plain text. **There is one document and many
+PDF, Word (.docx), HTML or plain text, plus any selected recording's audio
+copied unchanged under a readable name (preselected when the meeting has no
+text yet). **There is one document and many
 renderers**: `MeetingExport` turns SwiftData into a format-neutral
 `ExportDocument` (KurnCore, `Export/`), and every format renders that value —
 so a section added to the export shows up everywhere, not just in whichever

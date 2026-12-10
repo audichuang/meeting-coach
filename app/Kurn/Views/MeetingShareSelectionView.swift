@@ -54,6 +54,20 @@ struct MeetingShareSelectionView: View {
                         }
                     }
                 }
+                if !selection.audioRecordings.isEmpty {
+                    Section(NSLocalizedString("share.select.recordings", comment: "Audio")) {
+                        ForEach(selection.audioRecordings, id: \.recording.id) { entry in
+                            selectableLabel(
+                                title: MeetingShareSelection.transcriptTitle(index: entry.index),
+                                subtitle: entry.recording.recordedAt.meetingDisplay,
+                                isSelected: selection.isAudioSelected(entry.recording)
+                            ) {
+                                selection.toggleAudio(entry.recording)
+                            }
+                            .accessibilityIdentifier("share.audio.\(entry.index)")
+                        }
+                    }
+                }
                 if !selection.handwrittenNotes.isEmpty {
                     Section(NSLocalizedString("paper.notes.section", comment: "Handwritten Notes")) {
                         selectableLabel(
@@ -245,12 +259,16 @@ struct MeetingShareSelectionView: View {
     /// then renders and writes the files in the background.
     private func performShare() {
         let items = selection.exportItems()
+        let audio = selection.audioSources()
         guard hasSelection, !isExporting else { return }
         let pageSize = ExportPageSize.preferred(forRegion: Locale.current.region?.identifier)
         isExporting = true
         Task {
             let result = await Task.detached(priority: .userInitiated) {
-                Result { try items.map { try $0.writeTemporaryFile(pageSize: pageSize) } }
+                Result {
+                    try items.map { try $0.writeTemporaryFile(pageSize: pageSize) }
+                        + audio.map { try MeetingExport.temporaryCopy(of: $0.source, suggestedName: $0.suggestedName) }
+                }
             }.value
             isExporting = false
             // Ink renders through UIKit on the main actor, after the documents.

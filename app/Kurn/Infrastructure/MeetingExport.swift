@@ -268,13 +268,26 @@ enum MeetingExport {
     /// hour old: an export is meeting content, and the share sheet only needs
     /// it for as long as it is open.
     static func temporaryFile(data: Data, suggestedName: String, fileExtension: String) throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent(exportDirectoryPrefix + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appendingPathComponent(fileName(for: suggestedName, fileExtension: fileExtension))
+        let url = try newExportURL(suggestedName: suggestedName, fileExtension: fileExtension)
         try data.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
         RecordingProtection.apply(to: url)
         return url
+    }
+
+    /// Copies an existing file (a recording's audio) under the export's
+    /// readable name, so the share sheet never shows the internal UUID name.
+    static func temporaryCopy(of source: URL, suggestedName: String) throws -> URL {
+        let url = try newExportURL(suggestedName: suggestedName, fileExtension: source.pathExtension)
+        try FileManager.default.copyItem(at: source, to: url)
+        RecordingProtection.apply(to: url)
+        return url
+    }
+
+    private static func newExportURL(suggestedName: String, fileExtension: String) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(exportDirectoryPrefix + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent(fileName(for: suggestedName, fileExtension: fileExtension))
     }
 
     /// `suggestedName` reduced to alphanumeric words joined by dashes, with

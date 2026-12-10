@@ -4,29 +4,29 @@
 "error.no_api_key" = "未為 %@ 設定 API 金鑰。請在設定中新增。";
 "error.network" = "網路錯誤：%@";
 "error.api" = "API 錯誤 %1$d：%2$@";
-"error.invalid_provider_url" = "供應商 URL 無效或不被允許。請使用不含憑證、查詢引數、片段或自訂埠的公共 HTTPS 主機名。";
-"error.provider_response_too_large" = "供應商響應超過了安全大小限制。";
+"error.invalid_provider_url" = "供應商 URL 無效或不被允許。請使用不含憑證、查詢參數、片段或自訂埠的公共 HTTPS 主機名。";
+"error.provider_response_too_large" = "供應商回應超過了安全大小限制。";
 "error.ambiguous_provider_result" = "連線在供應商結果得到確認前中斷。為避免重複計費，Meeting Coach 未自動重試。請先檢查供應商，再重試。";
-"error.network_policy_restricted" = "音訊上傳和模型下載設定為僅使用 Wi-Fi，而此裝置正在使用蜂窩資料或低資料模式。請連線 Wi-Fi，或在「轉寫」設定的「大型傳輸」中允許蜂窩網路和低資料模式，然後重試。";
+"error.network_policy_restricted" = "已關閉行動網路或低資料模式下的音訊上傳和模型下載，而此裝置目前正在使用行動網路或低資料模式。請連上 Wi-Fi，或在「轉寫」設定的「大型傳輸」中允許行動網路和低資料模式，然後再試一次。";
 "error.network_policy_restricted.title" = "需要 Wi-Fi";
 "error.network_policy_restricted.open_settings" = "開啟設定";
 "error.cloud_transcription_consent_required" = "雲端轉寫需要獲得音訊上傳許可。請在「轉寫」設定中檢視目的地和傳輸策略。";
 "settings.network.large_transfers" = "大型傳輸";
-"settings.network.allow_expensive" = "允許蜂窩網路";
+"settings.network.allow_expensive" = "允許行動網路";
 "settings.network.allow_constrained" = "允許低資料模式";
-"settings.network.large_transfers_footer" = "預設情況下，音訊上傳和模型下載會等待不受限的 Wi-Fi 連線。";
+"settings.network.large_transfers_footer" = "音訊上傳、模型下載和錄音同步預設也會使用行動網路與低資料模式；關閉後只在 Wi-Fi 下進行。";
 "settings.cloud_upload.title" = "雲端音訊上傳";
 "settings.cloud_upload.allow" = "允許雲端上傳";
-"settings.cloud_upload.message" = "音訊將上傳到 %1$@（%2$@）。按目前錄音品質估算，一小時約為 %3$@。傳輸將遵循您的大型傳輸網路策略。";
+"settings.cloud_upload.message" = "音訊將上傳到 %1$@（%2$@）。按目前錄音品質估算，一小時約為 %3$@。傳輸會依照您的「大型傳輸」網路設定。";
 "error.transcription" = "轉寫失敗：%@";
 "error.audio" = "音訊錯誤：%@";
-"error.decoding" = "無法讀取響應：%@";
+"error.decoding" = "無法讀取回應：%@";
 "error.permission" = "權限被拒絕：%@";
 "error.persistence" = "無法儲存您的變更：%@";
 "error.transcript_encode_failed" = "無法準備逐字稿以便儲存。";
 "error.transcript_integrity_failed" = "新的轉寫未透過完整性檢查（%@），因此未被儲存。您之前的轉寫（如果有）保持不變。";
 "error.summary_encode_failed" = "無法準備摘要以便儲存。";
-"error.recognizer_timeout" = "裝置端語音辨識超時。";
+"error.recognizer_timeout" = "裝置端語音辨識逾時。";
 "error.recorder_start" = "無法啟動錄音。";
 "error.recorder_engine" = "無法啟動音訊引擎。";
 "error.audio_cleanup" = "無法為轉寫清理音訊。";
@@ -41,15 +41,15 @@
 "error.speech_permission" = "裝置端轉寫需要語音辨識權限。";
 "error.model_download_required" = "%@ 需要一次性下載模型。";
 "error.model_download_failed" = "模型下載失敗：%@";
-"error.model_download_timeout" = "裝置端模型超時。請檢查網路連線後重試。";
+"error.model_download_timeout" = "裝置端模型逾時。請檢查網路連線後重試。";
 "error.whisper_cpp_load_failed" = "無法載入裝置端 Whisper 模型。請在「儲存」中刪除後重新下載。";
 "error.whisper_cpp_failed" = "裝置端 Whisper 轉寫失敗。";
 "error.resource_unavailable" = "無法繼續：%@";
 "error.resource_low_storage" = "請在繼續前釋放至少 %@ 的儲存空間。目前可用：%@。";
 "error.resource_disk_full" = "裝置儲存空間已滿。";
 "error.resource_memory_pressure" = "裝置記憶體不足。請關閉其他 App 或釋放空間後重試。";
-"error.authentication_required" = "存取您的錄音需要進行身份驗證。";
-"error.authentication_failed" = "身份驗證失敗：%@";
+"error.authentication_required" = "存取您的錄音需要進行身分驗證。";
+"error.authentication_failed" = "身分驗證失敗：%@";
 "error.keychain_access_failed" = "暫時無法存取已儲存的憑證（%@）。請重試。";
 "error.summarization_unsupported" = "%@ 不支援產生摘要。";
 
@@ -79,26 +79,26 @@
 "settings.fluid_audio.segmentation_batch" = "分段批次大小";
 "settings.fluid_audio.batch_recommended" = "%d（推薦）";
 "settings.fluid_audio.segmentation_batch_footer" = "較小的批次可降低 Pyannote 分段時的峰值記憶體佔用。預設值為 32；建議選擇 8 以減少記憶體佔用。";
-"settings.fluid_audio.nemotron_diarization_footer" = "Nemotron 3 最多支援 8 位講者，並自動偵測人數。它沒有相容的聲紋。重新處理後請核對講者名稱：編號標籤不能確認聲音的身份。";
+"settings.fluid_audio.nemotron_diarization_footer" = "Nemotron 3 最多支援 8 位講者，並自動偵測人數。它沒有相容的聲紋。重新處理後請核對講者名稱：編號標籤不能確認聲音的身分。";
 "settings.fluid_audio.live_model" = "即時預覽模型";
 "settings.fluid_audio.live_automatic" = "自動（%@）";
 "settings.fluid_audio.live_model_footer" = "此模型僅用於錄製時的即時預覽。其選擇和下載獨立於「轉寫」設定中的最終轉寫模型。";
 "settings.fluid_audio.download_selected" = "下載所選模型";
 "settings.fluid_audio.download_message" = "要下載 %@（約 %@）以在此裝置上使用嗎？模型只需下載一次。音訊會保留在你的裝置上。";
-"ack.fluid_audio_model_licenses" = "FluidAudio 模型許可";
+"ack.fluid_audio_model_licenses" = "FluidAudio 模型授權";
 "settings.models.fluid_audio_asr" = "FluidAudio 轉寫模型";
 "settings.models.nemotron_diarization" = "Nemotron 講者分離";
 "transcription.cloud_provider" = "雲端供應商";
 "transcription.whisper_cpp" = "Whisper（裝置端）";
 "preprocessing.standard" = "標準清理";
 "preprocessing.none" = "無";
-"vad.energy" = "能量閾值";
+"vad.energy" = "能量門檻";
 "vad.fluid_audio" = "FluidAudio（Silero）";
 "langdetect.by_transcriber" = "由轉寫器判斷";
 "langdetect.fluid_lid" = "FluidAudio 偵測";
 
 /* 流水線階段顯示名稱 */
-"pipeline.stage.preprocessing" = "預處理";
+"pipeline.stage.preprocessing" = "前處理";
 "pipeline.stage.language_detection" = "語言偵測";
 "pipeline.stage.voice_activity_detection" = "語音偵測";
 "pipeline.stage.compaction" = "靜音移除";
@@ -118,12 +118,12 @@
 "lang.ko" = "韓語";
 "lang.tr" = "土耳其語";
 "lang.pl" = "波蘭語";
-"lang.ca" = "加泰羅尼亞語";
+"lang.ca" = "加泰隆尼亞語";
 "lang.nl" = "荷蘭語";
 "lang.ar" = "阿拉伯語";
 "lang.sv" = "瑞典語";
 "lang.it" = "義大利語";
-"lang.id" = "印度尼西亞語";
+"lang.id" = "印尼語";
 "lang.hi" = "印地語";
 "lang.fi" = "芬蘭語";
 "lang.vi" = "越南語";
@@ -163,11 +163,11 @@
 "lang.hy" = "亞美尼亞語";
 "lang.ne" = "尼泊爾語";
 "lang.mn" = "蒙古語";
-"lang.bs" = "波斯尼亞語";
+"lang.bs" = "波士尼亞語";
 "lang.kk" = "哈薩克語";
 "lang.sq" = "阿爾巴尼亞語";
 "lang.sw" = "斯瓦希里語";
-"lang.gl" = "加利西亞語";
+"lang.gl" = "加里西亞語";
 "lang.mr" = "馬拉地語";
 "lang.pa" = "旁遮普語";
 "lang.si" = "僧伽羅語";
@@ -187,7 +187,7 @@
 "lang.lo" = "寮國語";
 "lang.uz" = "烏茲別克語";
 "lang.fo" = "法羅語";
-"lang.ht" = "海地克里奧爾語";
+"lang.ht" = "海地克里奧語";
 "lang.ps" = "普什圖語";
 "lang.tk" = "土庫曼語";
 "lang.nn" = "新挪威語";
@@ -212,7 +212,7 @@
 "recorder.route_changed" = "錄音已暫停：音訊裝置發生變化（例如耳機被拔出）。";
 "recorder.engine_stalled" = "錄音已暫停：系統停止了收音。點選「繼續」接著錄音。";
 "recorder.already_active" = "錄音正在啟動或已有錄音進行中。";
-"recorder.meeting_unavailable" = "該會議已不在目前資料庫中。";
+"recorder.meeting_unavailable" = "這場會議已不在目前資料庫中。";
 "recorder.write_failed" = "錄音已暫停，因為無法儲存音訊。請檢查可用儲存空間，然後停止錄音以保留部分錄音。";
 "recorder.capture_stalled" = "錄音已暫停，因為音訊不再寫入檔案。輕點「繼續」重試，或輕點「停止」保留部分錄音。";
 "recorder.storage_unknown" = "無法檢查可用儲存空間。錄音將繼續；請留意裝置儲存空間。";
@@ -239,7 +239,7 @@
 "recorder.photo_off" = "關";
 "recorder.photo_timer" = "定時器";
 "recorder.photo_timer_seconds" = "%d 秒";
-"recorder.photo_flip" = "切換攝像頭";
+"recorder.photo_flip" = "切換相機";
 "recorder.photo_last" = "最近拍攝的照片";
 "recorder.photo_exposure" = "曝光";
 "recorder.photo_zoom_format" = "變焦 %@×";
@@ -288,8 +288,8 @@
 "meetings.sort.date_newest" = "最新優先";
 "meetings.sort.date_oldest" = "最早優先";
 "meetings.sort.title_az" = "標題 A–Z";
-"meetings.sort.duration_longest" = "時長最長優先";
-"meetings.sort.duration_shortest" = "時長最短優先";
+"meetings.sort.duration_longest" = "長度最長優先";
+"meetings.sort.duration_shortest" = "長度最短優先";
 "meetings.favorite" = "收藏";
 "meetings.unfavorite" = "取消收藏";
 "meetings.archive" = "封存";
@@ -308,7 +308,7 @@
 "folder.delete" = "刪除";
 "folder.delete.confirm" = "刪除此資料夾？";
 "folder.delete.message" = "其中的會議將保留在收件匣中，僅刪除資料夾本身。";
-"folder.move_to" = "移動到資料夾";
+"folder.move_to" = "移到資料夾";
 "folder.inbox" = "收件匣（無資料夾）";
 "folder.name_placeholder" = "資料夾名稱";
 "folder.empty" = "尚無資料夾。點選 + 建立一個。";
@@ -363,7 +363,7 @@
 "filter.yes" = "是";
 "filter.no" = "否";
 "filter.speaker" = "講者";
-"filter.duration" = "時長";
+"filter.duration" = "長度";
 "filter.min_duration" = "最短：%@ 秒";
 "filter.max_duration" = "最長：%@ 秒";
 "filter.active" = "已啟用的篩選條件";
@@ -388,10 +388,10 @@
 "tag.merge_title" = "合併標籤";
 "tag.merge_into" = "將「%@」合併到…";
 "analytics.all_meetings" = "所有會議";
-"analytics.overview" = "概覽";
+"analytics.overview" = "總覽";
 "analytics.meeting_count" = "會議數";
-"analytics.total_duration" = "總時長";
-"analytics.average_duration" = "平均時長";
+"analytics.total_duration" = "總長度";
+"analytics.average_duration" = "平均長度";
 "analytics.status" = "轉寫狀態";
 "analytics.popular_tags" = "熱門標籤";
 "analytics.top_speakers" = "主要講者";
@@ -425,14 +425,14 @@
 "phase.detecting_speech" = "正在偵測語音…";
 "phase.transcribing" = "正在轉寫…";
 "phase.transcribing_progress" = "正在轉寫… %d%%";
-"phase.transcribing_chunk_progress" = "正在轉寫… %d%%（第 %d / %d 塊）";
+"phase.transcribing_chunk_progress" = "正在轉寫… %d%%（第 %d / %d 段）";
 "phase.diarizing" = "正在分離講者…";
 "phase.diarizing_progress" = "正在分離講者… %d%%";
 "phase.finalizing" = "正在完成…";
 "phase.correcting" = "正在校正逐字稿…";
 "phase.correcting_progress" = "正在校正逐字稿… %d%%";
 "post_phase.generating_title" = "正在產生標題…";
-"post_phase.indexing" = "正在索引轉寫…";
+"post_phase.indexing" = "正在建立轉寫索引…";
 "post_phase.generating_wiki" = "正在產生維基…";
 
 /* 會議表單 */
@@ -446,7 +446,7 @@
 "form.edit_title" = "編輯會議";
 
 /* 詳情 */
-"detail.total_duration" = "總時長：%@";
+"detail.total_duration" = "總長度：%@";
 "detail.recordings" = "錄音";
 "detail.photos" = "照片";
 "detail.attachments" = "文件";
@@ -457,9 +457,9 @@
 "detail.attachments.one_page" = "1 頁";
 "detail.attachments.pages" = "%d 頁";
 "attachment.untitled" = "文件";
-"attachment.error.unreadable" = "該檔案不是可讀取的 PDF。";
-"attachment.error.locked" = "該 PDF 受密碼保護。請移除密碼後重試。";
-"attachment.error.too_large" = "該 PDF 太大，無法新增。";
+"attachment.error.unreadable" = "這個檔案不是可讀取的 PDF。";
+"attachment.error.locked" = "這個 PDF 受密碼保護。請移除密碼後重試。";
+"attachment.error.too_large" = "這個 PDF 太大，無法新增。";
 "attach.title" = "新增到會議";
 "attach.files" = "檔案";
 "attach.new_meeting" = "新會議";
@@ -499,8 +499,8 @@
 "detail.recording_recovery_message" = "音訊已保留，但在恢復成功前無法使用。";
 "detail.retry_recovery" = "重試恢復";
 "detail.pause_recording" = "暫停錄音";
-"detail.skip_backward" = "後退 15 秒";
-"detail.skip_forward" = "前進 15 秒";
+"detail.skip_backward" = "倒轉 15 秒";
+"detail.skip_forward" = "快轉 15 秒";
 "detail.download_diarization_models" = "下載講者標籤模型";
 "warning.diarization_models_not_downloaded" = "這份逐字稿用簡易方式分出講者，可能不準。下載講者標籤模型後，之後的逐字稿會分得更準。";
 "warning.diarization_requires_native_provider" = "講者分離正在使用基礎引擎。請在使用 Whisper 引擎的同時選擇支援原生講者分離的轉寫供應商（例如 ElevenLabs）以啟用此功能。";
@@ -521,7 +521,7 @@
 "detail.transcript.empty.title" = "尚無逐字稿";
 "detail.transcript.empty.subtitle" = "轉寫一段錄音即可在此檢視對話內容。";
 "detail.transcript.failed.title" = "轉寫失敗";
-"detail.transcript.failed.subtitle" = "請在「錄音」標籤頁重試。";
+"detail.transcript.failed.subtitle" = "請在「錄音」分頁重試。";
 "detail.transcript.no_speech.title" = "未偵測到語音";
 "detail.transcript.no_speech.subtitle" = "此錄音未包含可偵測到的語音。";
 "detail.transcript.corrupted.title" = "逐字稿無法讀取";
@@ -529,7 +529,7 @@
 "detail.transcript.corrupted_banner" = "此錄音的逐字稿似乎已損壞，無法載入。";
 "detail.transcript.warnings_banner" = "已完成，但以下環節有警告：%@";
 "detail.summary.empty.title" = "尚無摘要";
-"detail.section" = "板塊";
+"detail.section" = "區塊";
 "tab.recordings" = "素材";
 "tab.transcript" = "逐字稿";
 "tab.summary" = "摘要";
@@ -578,7 +578,7 @@
 "sync.status.uploading" = "正在上傳 %d 個檔案…";
 "sync.status.wifi" = "%d 個檔案正在等待 Wi-Fi";
 "sync.status.missing" = "%d 個檔案尚未下載";
-"settings.library_sync_wifi" = "錄音預設透過 Wi-Fi 同步；開啟行動網路傳輸後，也能使用行動網路同步。";
+"settings.library_sync_wifi" = "錄音預設也會透過行動網路同步；在「轉寫」設定關閉「允許行動網路」後，只在 Wi-Fi 下同步。";
 "settings.library_sync_restart" = "下次開啟 App 時生效。";
 "sync.status.syncing" = "iCloud 同步中…";
 "sync.status.downloading" = "正在從 iCloud 下載 %d 個檔案…";
@@ -599,11 +599,11 @@
 "settings.delete_template" = "刪除範本";
 "settings.delete_template.confirm" = "刪除此範本？";
 "template.general.name" = "常規會議";
-"template.general.desc" = "為未參會者準備的回顧：討論了什麼、決定了什麼、由誰負責。";
-"template.standup.name" = "每日站會";
+"template.general.desc" = "為沒參加會議的人準備的回顧：討論了什麼、決定了什麼、由誰負責。";
+"template.standup.name" = "每日站立會議";
 "template.standup.desc" = "一目瞭然地檢視每個人的進展、下一步計畫和阻礙。";
 "template.interview.name" = "面試";
-"template.interview.desc" = "候選人表現如何：關鍵回答、優勢、顧慮和總體結論。";
+"template.interview.desc" = "應徵者表現如何：關鍵回答、優勢、顧慮和整體結論。";
 "template.outline.name" = "會議大綱";
 "template.outline.desc" = "先給出簡短摘要，再按討論順序列出各個主題。";
 
@@ -614,14 +614,14 @@
 "settings.no_configured_providers" = "在選擇摘要供應商前，請先設定 API 金鑰。";
 "settings.add_provider" = "新增供應商";
 "settings.provider_name" = "供應商名稱";
-"settings.provider_type" = "供應商型別";
+"settings.provider_type" = "供應商類型";
 "settings.base_url" = "基礎 URL";
-"settings.base_url_footer" = "請使用不含憑證、查詢引數、片段或自訂埠的公共 HTTPS API 主機名。";
+"settings.base_url_footer" = "請使用不含憑證、查詢參數、片段或自訂埠的公共 HTTPS API 主機名。";
 "settings.credentials" = "憑證";
 "settings.delete_provider" = "刪除供應商";
 "settings.delete_provider.confirm" = "刪除此供應商？";
 "settings.transcription" = "轉寫";
-"settings.recognition_pipeline" = "辨識流水線";
+"settings.recognition_pipeline" = "辨識流程";
 "pipeline.transcription_engine" = "轉寫引擎";
 "pipeline.preprocessing" = "音訊清理";
 "pipeline.preprocessing_footer" = "在轉寫前降噪並正規化音量。";
@@ -643,7 +643,7 @@
 "settings.loading_models" = "正在載入模型";
 "settings.refresh_models" = "重新整理模型";
 "settings.models_need_key" = "請設定此供應商的 API 金鑰以載入模型。";
-"settings.no_models_loaded" = "此供應商未返回任何可用模型。";
+"settings.no_models_loaded" = "此供應商未傳回任何可用模型。";
 "settings.configured" = "已設定";
 "settings.not_configured" = "未設定";
 "settings.on_device_available" = "在此裝置上可用";
@@ -655,7 +655,7 @@
 "settings.on_device_footer" = "完全在此裝置上使用 Apple Intelligence 執行。有關您會議的任何內容都不會傳送到伺服器。";
 "settings.on_device_model_name" = "Apple Intelligence";
 "settings.api_key" = "API 金鑰";
-"settings.key_footer" = "您的 %@ 金鑰安全儲存在裝置的鑰匙串中，絕不會離開您的裝置。";
+"settings.key_footer" = "您的 %@ 金鑰安全儲存在裝置的鑰匙圈中，絕不會離開您的裝置。";
 "settings.remove_key" = "移除金鑰";
 "settings.openai_key" = "OpenAI API 金鑰";
 "settings.openai_footer" = "用於 Whisper 轉寫和 GPT-4o 摘要。";
@@ -680,15 +680,15 @@
 "settings.view_logs" = "檢視最近記錄檔";
 "settings.view_logs.empty" = "過去24小時內沒有記錄檔項目";
 "settings.diagnostic_reports" = "診斷報告";
-"settings.diagnostic_reports_footer" = "儲存在本裝置上捕獲的崩潰和卡死報告。";
+"settings.diagnostic_reports_footer" = "儲存在本裝置上擷取的當機和凍結報告。";
 "settings.diagnostic_reports_share_footer" = "不會自動傳送到任何地方——只有當你點選某條報告的「分享」時，報告才會離開裝置。";
 "settings.diagnostic_reports.consent_title" = "啟用診斷報告";
-"settings.diagnostic_reports.consent_message" = "Meeting Coach 只會將崩潰和卡死報告儲存在本裝置上，不會自動傳送到任何地方——是否以及何時分享報告由你決定。";
+"settings.diagnostic_reports.consent_message" = "Meeting Coach 只會將當機和凍結報告儲存在本裝置上，不會自動傳送到任何地方——是否以及何時分享報告由你決定。";
 "settings.diagnostic_reports.enable" = "啟用";
 "settings.diagnostic_reports.view" = "檢視診斷報告";
 "settings.diagnostic_reports.empty" = "尚無診斷報告";
-"settings.diagnostic_reports.crash" = "崩潰";
-"settings.diagnostic_reports.hang" = "卡死";
+"settings.diagnostic_reports.crash" = "當機";
+"settings.diagnostic_reports.hang" = "凍結";
 "settings.reliability_events" = "可靠性事件";
 "settings.reliability_events.view" = "檢視可靠性事件";
 "settings.reliability_events.empty" = "尚無可靠性事件";
@@ -702,10 +702,10 @@
 "settings.audio_quality" = "音訊品質";
 "settings.audio_quality.usage" = "佔用空間";
 "settings.audio_quality.per_hour" = "每小時約 %@";
-"settings.audio_quality_footer" = "每個級別都保留完整的人聲頻段——僅檔案大小不同。";
+"settings.audio_quality_footer" = "每個等級都保留完整的人聲頻段——僅檔案大小不同。";
 "settings.audio_usage" = "音訊檔案";
 "settings.free_space" = "可用空間";
-"settings.compact.section" = "回收空間";
+"settings.compact.section" = "釋放空間";
 "settings.compact" = "壓縮錄音";
 "settings.compact.preview" = "可釋放約 %@";
 "settings.compact.confirm" = "壓縮錄音？";
@@ -716,22 +716,22 @@
 "settings.compact.result" = "已釋放 %@。";
 "settings.compact_footer" = "只有已完成轉寫且大於目前品質設定的錄音才會被重新編碼。已經足夠小的錄音保持不變。";
 "settings.largest_recordings" = "最大的錄音";
-"settings.largest_recordings_footer" = "從資料庫中刪除會議即可回收其音訊。";
-"settings.clear_cache" = "清除臨時檔案";
+"settings.largest_recordings_footer" = "從資料庫中刪除會議即可釋放其音訊佔用的空間。";
+"settings.clear_cache" = "清除暫存檔案";
 "settings.clear_cache.preview" = "可釋放 %@";
-"settings.clear_cache.confirm" = "清除臨時檔案？";
-"settings.clear_cache.message" = "這將移除 %d 個預處理、講者分離、分塊和上傳遺留檔案，釋放 %@ 空間。您的錄音和會議不受影響。";
-"settings.clear_cache.done" = "臨時檔案已清除";
+"settings.clear_cache.confirm" = "清除暫存檔案？";
+"settings.clear_cache.message" = "這將移除 %d 個前處理、講者分離、分段和上傳遺留檔案，釋放 %@ 空間。您的錄音和會議不受影響。";
+"settings.clear_cache.done" = "暫存檔案已清除";
 "settings.clear_cache.result" = "已移除 %d 個檔案（%@）。";
 "settings.delete_all" = "刪除所有資料";
 "settings.delete_all.confirm" = "刪除所有會議和錄音？";
-"settings.delete_all.message" = "這將永久刪除所有會議、逐字稿、音訊檔案、照片、聊天和產生的文件，包括恢復副本。標籤和資料夾將保留。此操作無法復原。";
+"settings.delete_all.message" = "這將永久刪除所有會議、逐字稿、音訊檔案、照片、聊天和產生的文件，包括備份副本。標籤和資料夾將保留。此操作無法復原。";
 "settings.delete_all.residual" = "%d 個音訊檔案無法刪除，仍保留在裝置上。請重試或釋放空間後再試。";
 "settings.diarization_engine" = "講者分離引擎";
 "settings.diarization_engine_footer" = "神經網路引擎更準確但需要下載；啟發式引擎可立即離線使用。";
 "settings.diarization_speaker_count" = "講者數";
 "settings.diarization_speaker_count_auto" = "自動";
-"settings.diarization_speaker_count_footer" = "如果你知道會議有多少人參加，請在此設定。選擇「自動」時由引擎判斷；若引擎把所有人合併成了一位講者，Meeting Coach 會自行重新聚類音訊。";
+"settings.diarization_speaker_count_footer" = "如果你知道會議有多少人參加，請在此設定。選擇「自動」時由引擎判斷；若引擎把所有人合併成了一位講者，Meeting Coach 會自行重新分群音訊。";
 "settings.diarization_preprocessing" = "講者分離音訊清理";
 "detail.playback_enhancement" = "增強音訊";
 "common.on" = "開啟";
@@ -739,7 +739,7 @@
 "detail.enhancing_audio" = "正在增強音訊…";
 "detail.enhancing_audio_progress" = "正在增強音訊… %d%%";
 "settings.playback_enhancement" = "增強播放";
-"settings.playback_enhancement_footer" = "加入均衡、電平控制和統一響度，讓說話聲較小的人更容易聽清。首次對某段錄音使用時會產生第二個音訊檔案；原始錄音和逐字稿不會被改動。";
+"settings.playback_enhancement_footer" = "加入均衡、電平控制和統一音量，讓說話聲較小的人更容易聽清。首次對某段錄音使用時會產生第二個音訊檔案；原始錄音和逐字稿不會被改動。";
 "settings.storage.enhanced_audio" = "增強音訊";
 "settings.storage.enhanced_audio_delete" = "刪除增強音訊";
 "settings.storage.enhanced_audio_message" = "刪除所有產生的增強音訊副本？原始錄音將會保留。";
@@ -764,16 +764,16 @@
 "whisper_cpp.model.small" = "Small";
 "whisper_cpp.model.large_turbo" = "Large v3 Turbo";
 "settings.models" = "裝置端模型";
-"settings.models_footer" = "模型會按需下載並快取在裝置上。刪除某個模型可釋放空間；下次啟用相應功能時會重新下載。";
+"settings.models_footer" = "模型會視需要下載並快取在裝置上。刪除某個模型可釋放空間；下次啟用相應功能時會重新下載。";
 
 /* 關於與致謝 */
 "settings.about" = "關於";
 "settings.acknowledgements" = "致謝";
-"ack.intro" = "裝置端語音辨識、講者分離和語音活動偵測由 Fluid Inference 與 whisper.cpp 提供支援。Meeting Coach 使用下列套件，並按需下載其機器學習模型。每個元件均在各自的授權條款下使用。";
+"ack.intro" = "裝置端語音辨識、講者分離和語音活動偵測由 Fluid Inference 與 whisper.cpp 提供支援。Meeting Coach 使用下列套件，並視需要下載其機器學習模型。每個元件均在各自的授權條款下使用。";
 "ack.based_on" = "Meeting Coach 以 Carlos Mazzei 的開源專案 Kurn 為基礎，依 MIT 授權條款使用。";
-"ack.packages" = "Swift 包";
+"ack.packages" = "Swift 套件";
 "ack.models" = "機器學習模型";
-"ack.footer" = "模型按需下載，並未內建於 App 中。點選某一項可開啟其專案頁面及完整授權條款。涵蓋 Sortformer 的 NVIDIA Open Model License 有其自身條款。";
+"ack.footer" = "模型視需要下載，並未內建於 App 中。點選某一項可開啟其專案頁面及完整授權條款。涵蓋 Sortformer 的 NVIDIA Open Model License 有其自身條款。";
 "settings.models.none" = "尚未下載任何模型";
 "settings.models.live" = "即時轉寫";
 "settings.models.on_device_language" = "裝置端語言偵測";
@@ -793,21 +793,21 @@
 "settings.hide_live_activity_meeting_title" = "在鎖定畫面上隱藏會議標題";
 "settings.hide_live_activity_meeting_title_footer" = "錄音時，在鎖定畫面、動態島和已配對的 Apple Watch 上顯示通用的「正在錄音…」標籤，而非真實的會議標題。";
 "recordings.locked_title" = "錄音已鎖定";
-"recordings.locked_subtitle" = "請進行身份驗證以檢視您的會議和錄音。";
+"recordings.locked_subtitle" = "請進行身分驗證以檢視您的會議和錄音。";
 "recording.live_activity.generic_title" = "正在錄音…";
 "recordings.unlock_button" = "解鎖";
-"recordings.unlock_reason" = "請進行身份驗證以存取您的會議錄音。";
+"recordings.unlock_reason" = "請進行身分驗證以存取您的會議錄音。";
 "recordings.open_settings" = "開啟設定";
-"error.authentication_not_available" = "此裝置未設定密碼或生物辨識。請設定裝置密碼，或前往設定關閉錄音身份驗證。";
+"error.authentication_not_available" = "此裝置未設定密碼或生物辨識。請設定裝置密碼，或前往設定關閉錄音身分驗證。";
 "error.auto_tagging" = "無法推薦標籤：%@";
 "error.summary_truncated" = "由於達到模型的輸出上限，摘要被截斷。請嘗試使用分節較少的範本，或使用輸出上限更大的模型。";
-"error.generation_truncated" = "響應已達到模型的輸出上限。請嘗試縮短請求或選擇更少的轉寫。";
+"error.generation_truncated" = "回應已達到模型的輸出上限。請嘗試縮短請求或選擇更少的轉寫。";
 "error.log_export" = "無法匯出記錄檔：%@";
 "detail.summarizing.progress" = "正在摘要第 %1$d 部分，共 %2$d 部分…";
 
 /* Usage insights ("我的資料") */
 "usage_insights.title" = "使用情況";
-"usage_insights.overview" = "概覽";
+"usage_insights.overview" = "總覽";
 "usage_insights.recordings_completed" = "已完成的錄音";
 "usage_insights.most_used_engine" = "最常用的轉寫引擎";
 "usage_insights.engine_usage" = "轉寫引擎使用情況";
@@ -822,18 +822,19 @@
 "share.select.title" = "分享";
 "share.select.summaries" = "摘要";
 "share.select.transcripts" = "逐字稿";
+"share.select.recordings" = "錄音檔";
 "share.copy" = "複製";
 "share.copy_all" = "全部複製";
 "share.share_action" = "分享";
 "share.format.picker" = "格式";
 "share.format.standard" = "Markdown";
 "share.format.obsidian" = "Obsidian";
-"share.format.standard.detail" = "純 Markdown，不含額外後設資料。";
+"share.format.standard.detail" = "純 Markdown，不含額外中繼資料。";
 "share.format.obsidian.detail" = "新增 YAML frontmatter 和講者的 [[wikilinks]]。";
 "share.format.pdf" = "PDF";
-"share.format.pdf.detail" = "帶格式化摘要的分頁文件，可直接列印或傳送。";
+"share.format.pdf.detail" = "含格式化摘要的分頁文件，可直接列印或傳送。";
 "share.format.docx" = "Word (.docx)";
-"share.format.docx.detail" = "可在 Word、Pages 或 Google 文件中編輯，帶真正的標題和清單。";
+"share.format.docx.detail" = "可在 Word、Pages 或 Google 文件中編輯，含真正的標題和清單。";
 "share.format.html" = "網頁 (HTML)";
 "share.format.html.detail" = "獨立網頁，可在任何瀏覽器中開啟，貼上時保留格式。";
 "share.format.plain_text" = "純文字";
@@ -845,9 +846,9 @@
 "markdown.task.unchecked" = "未完成任務";
 
 /* Semantic search & chat */
-"error.embedding_unavailable" = "裝置端語義搜尋不可用：%@";
-"error.semantic_index" = "無法構建語義索引：%@";
-"error.wiki_generation" = "無法構建會議維基：%@";
+"error.embedding_unavailable" = "裝置端語意搜尋不可用：%@";
+"error.semantic_index" = "無法建立語意索引：%@";
+"error.wiki_generation" = "無法建立會議維基：%@";
 "error.wiki_unavailable" = "會議維基尚未準備好。請在產生完成後重試。";
 "error.title_generation" = "無法產生會議標題：%@";
 "error.embedding_no_model" = "此裝置沒有可用的裝置端嵌入模型。";
@@ -863,15 +864,15 @@
 "chat.phase.answering" = "正在撰寫回答…";
 "chat.untitled_meeting" = "未命名會議";
 "chat.starter.title" = "詢問這次會議";
-"chat.starter.subtitle" = "回答基於逐字稿，並附有可點按的時間戳。";
+"chat.starter.subtitle" = "回答基於逐字稿，並附有可點按的時間戳記。";
 "chat.starter.library.title" = "詢問你的所有會議";
 "chat.starter.library.subtitle" = "回答基於你資料庫中已轉寫的會議，並附有可點按的引用，可直接跳轉到相關內容。";
 "chat.placeholder" = "輸入問題…";
 "chat.send" = "傳送";
 "chat.model_chip" = "模型：%@";
 "chat.stop" = "停止";
-"chat.disabled.title" = "語義搜尋已關閉";
-"chat.disabled.subtitle" = "在設定中開啟語義搜尋，即可就會議內容進行聊天。";
+"chat.disabled.title" = "語意搜尋已關閉";
+"chat.disabled.subtitle" = "在設定中開啟語意搜尋，即可就會議內容進行聊天。";
 "chat.no_index.title" = "暫時沒有可聊天的內容";
 "chat.no_index.subtitle" = "請先在「錄音」分頁錄音或轉寫這場會議，再就所說內容提問。";
 "chat.ask.title" = "詢問你的會議";
@@ -893,36 +894,36 @@
 "chat.history.empty.title" = "尚無已儲存的對話";
 "chat.history.empty.subtitle" = "傳送訊息後會自動儲存對話。";
 "chat.new.button" = "新增對話";
-"settings.semantic_search_title" = "語義搜尋與聊天";
-"settings.semantic_search" = "語義搜尋";
+"settings.semantic_search_title" = "語意搜尋與聊天";
+"settings.semantic_search" = "語意搜尋";
 "settings.semantic_indexed_passages" = "已索引的片段";
 "settings.semantic_rebuild" = "重建索引";
 "settings.semantic_rebuilding" = "正在重建…";
 "settings.semantic_clear" = "清除索引";
-"settings.semantic_search_footer" = "使用裝置端模型按含義查詢會議並支援聊天。文字和向量在你的裝置上保持加密。";
+"settings.semantic_search_footer" = "使用裝置端模型依語意搜尋會議，並支援聊天。文字和向量在你的裝置上保持加密。";
 
 /* Settings hub groups */
 "settings.group.intelligence" = "智慧";
 "settings.group.capture" = "錄製";
 "settings.group.library" = "資料庫";
 "settings.group.system" = "系統";
-"settings.pipeline_advanced" = "高階流程";
+"settings.pipeline_advanced" = "進階流程";
 "settings.version" = "版本";
 "settings.wiki_title" = "會議維基";
-"settings.wiki" = "構建會議維基";
+"settings.wiki" = "建立會議維基";
 "settings.wiki_articles" = "維基條目";
-"settings.wiki_generate_missing" = "產生缺失項";
-"settings.wiki_generating_missing" = "正在產生缺失項…";
+"settings.wiki_generate_missing" = "產生缺少的項目";
+"settings.wiki_generating_missing" = "正在產生缺少的項目…";
 "settings.wiki_rebuild" = "重建全部";
 "settings.wiki_rebuilding" = "正在重建全部…";
 "settings.wiki_bulk_progress" = "%1$d / %2$d 場會議";
 "settings.wiki_clear" = "清除維基";
 "settings.wiki_footer" = "使用你的 AI 供應商為每場會議產生一篇精簡條目。預設關閉。";
-"settings.wiki_section_footer" = "「產生缺失項」僅建立尚不存在的條目；「重建全部」會重新產生所有條目，包括已是最新的條目。";
-"settings.wiki_needs_key" = "請為你的摘要供應商新增 API 金鑰以構建會議維基。";
+"settings.wiki_section_footer" = "「產生缺少的項目」僅建立尚不存在的條目；「重建全部」會重新產生所有條目，包括已是最新的條目。";
+"settings.wiki_needs_key" = "請為你的摘要供應商新增 API 金鑰以建立會議維基。";
 "settings.correction_title" = "AI 校正";
 "settings.correction" = "校正轉寫錯誤";
-"settings.correction_footer" = "轉寫完成後使用你的摘要 AI 供應商。它會先審閱逐字稿，辨識會議主題以及與主題不符的詞語，再修正不確定或被指出部分的拼寫、標點和聽錯的詞語，只保留聽起來與原話一致的修改。預設關閉——它會發起雲端呼叫，且可能需要更長時間完成。";
+"settings.correction_footer" = "轉寫完成後使用你的摘要 AI 供應商。它會先審閱逐字稿，辨識會議主題以及與主題不符的詞語，再修正不確定或被指出部分的拼寫、標點和聽錯的詞語，只保留聽起來與原話一致的修改。預設關閉——它會呼叫雲端服務，且可能需要更長時間完成。";
 "settings.correction_needs_key" = "請為你的摘要供應商新增 API 金鑰以啟用 AI 校正。";
 "detail.wiki.view" = "檢視維基";
 "detail.wiki.generate" = "產生維基";
@@ -963,28 +964,28 @@
 "error.summary_translation_mismatch" = "翻譯未能保留摘要的各個部分。";
 "error.summary_translation_source_empty" = "此摘要沒有可翻譯的內容。";
 "error.on_device_model_unavailable" = "裝置端模型不可用：%@";
-"error.on_device_generation_timeout" = "裝置端產生超時。";
+"error.on_device_generation_timeout" = "裝置端產生逾時。";
 
 /* Health & Recovery (H9 PR 23) */
 "health.title" = "狀態與恢復";
 "health.all_clear" = "一切正常，無需處理";
 "health.untitled_meeting" = "未命名會議";
-"health.recovery_needed" = "待恢復項";
+"health.recovery_needed" = "待修復項目";
 "health.recovery_needed_footer" = "在 Meeting Coach 寫入完成前收音就被中斷的錄音。重試會執行 Meeting Coach 在啟動時已自動嘗試的相同恢復流程。";
 "health.stalled_transcriptions" = "失敗或延遲的轉寫";
 "health.stalled_transcriptions_footer" = "轉寫失敗或尚未開始的錄音。重試會用目前設定重新開始轉寫。";
 "health.degraded_transcripts" = "已完成但有警告";
-"health.degraded_transcripts_footer" = "某個處理階段降級或回退的轉寫記錄。重試僅適用於支援該操作的階段。";
+"health.degraded_transcripts_footer" = "某個處理階段降級或退回的轉寫記錄。重試僅適用於支援該操作的階段。";
 "health.model_verification" = "模型驗證";
 "health.model_verification_footer" = "驗證失敗的裝置端模型。移除後，Meeting Coach 會在下次使用該功能時重新下載模型。";
-"health.blocked_providers" = "已阻止的 AI 供應商";
+"health.blocked_providers" = "已封鎖的 AI 供應商";
 "health.blocked_provider_subtitle" = "因反覆失敗，自動產生已暫停";
-"health.blocked_providers_footer" = "由於反覆失敗（例如 API 金鑰無效），自動產生維基和 AI 標題已停止的供應商。點選重試可解除阻止；如果原始問題尚未解決，請先在設定中修正該供應商的設定。";
+"health.blocked_providers_footer" = "由於反覆失敗（例如 API 金鑰無效），自動產生維基和 AI 標題已停止的供應商。點選重試可解除封鎖；如果原始問題尚未解決，請先在設定中修正該供應商的設定。";
 "health.recent_failures" = "最近的失敗程式碼";
 "health.view_all_events" = "檢視所有可靠性事件";
 
 "intent.startRecording.title" = "開始錄音";
-"intent.startRecording.description" = "無需開啟 App即可開始一段新的 Meeting Coach 錄音。";
+"intent.startRecording.description" = "無需開啟 App 即可開始一段新的 Meeting Coach 錄音。";
 "intent.startRecording.shortTitle" = "開始錄音";
 "intent.startRecording.notReady" = "Meeting Coach 尚未準備好開始錄音。請在 App 中重試。";
 "control.startRecording.title" = "開始錄音";
@@ -1003,13 +1004,13 @@
 /* Store recovery: backup, restore, salvage, fresh start (H2 PR 4) */
 "store_recovery.reason_protection_verification_failed" = "Meeting Coach 無法確認你的資料已進行靜態加密。";
 "store_recovery.reason_application_support_unavailable" = "Meeting Coach 在此裝置上找不到安全的位置來儲存你的資料。請重新啟動 App 後重試。";
-"store_recovery.backups_title" = "從備份恢復";
-"store_recovery.restore_button" = "恢復";
-"store_recovery.restore_confirm_title" = "恢復此備份?";
+"store_recovery.backups_title" = "從備份還原";
+"store_recovery.restore_button" = "還原";
+"store_recovery.restore_confirm_title" = "還原此備份?";
 "store_recovery.restore_confirm_message" = "你目前的資料將被移至一旁而非刪除,並替換為此備份。";
-"store_recovery.salvage_button" = "嘗試資料恢復";
-"store_recovery.salvage_result_recovered" = "已恢復 %d 個會議。點按「分享」以儲存它們。";
-"store_recovery.salvage_result_none" = "未能恢復任何資料。";
+"store_recovery.salvage_button" = "嘗試救回資料";
+"store_recovery.salvage_result_recovered" = "已救回 %d 個會議。點按「分享」以儲存它們。";
+"store_recovery.salvage_result_none" = "未能救回任何資料。";
 "store_recovery.export_diagnostics_button" = "匯出診斷資訊";
 "store_recovery.start_fresh_button" = "重新開始";
 "store_recovery.start_fresh_confirm_title" = "要重新開始嗎?";
@@ -1025,7 +1026,7 @@
 "quarantine.delete_confirm" = "刪除此保留的錄音？";
 "quarantine.delete_message" = "此音訊檔案將被永久刪除。此操作無法復原。";
 "quarantine.recover_unreadable" = "無法讀取此保留的音訊檔案。它已被保留在原處。";
-"quarantine.recovered_meeting_title" = "已恢復的錄音";
+"quarantine.recovered_meeting_title" = "救回的錄音";
 "quarantine.reason.unparsable" = "無法辨識的檔名";
 "quarantine.reason.meeting_not_found" = "會議已不存在";
 "quarantine.reason.unreadable" = "無法讀取音訊檔案";
@@ -1037,7 +1038,7 @@
 "error.speech_synthesis" = "無法朗讀：%@";
 "error.attachment_import" = "無法新增文件：%@";
 "read_aloud.error.unsupported" = "%@ 無法朗讀文字。";
-"read_aloud.error.no_audio" = "語音供應商未返回可播放的音訊。";
+"read_aloud.error.no_audio" = "語音供應商未傳回可播放的音訊。";
 "read_aloud.error.invalid_voice" = "語音 ID 只能包含字母和數字。";
 "read_aloud.error.empty" = "沒有可朗讀的內容。";
 "read_aloud.progress" = "%1$d / %2$d";
@@ -1065,7 +1066,7 @@
 "settings.read_aloud.sample" = "這就是你的摘要、維基文章和文件被朗讀時的聲音。";
 
 /* Security-sensitive change re-authentication and automatic cloud titles */
-"auth.sensitive_change_reason" = "請驗證您的身份以變更此安全設定。";
+"auth.sensitive_change_reason" = "請驗證您的身分以變更此安全設定。";
 "settings.ai_title_cloud" = "使用雲端服務商自動產生標題";
 "settings.ai_title_cloud_footer" = "開啟後，每次轉寫完成都會傳送到您的雲端摘要服務商以建議標題。裝置端產生的標題以及您手動重新產生的標題不受影響。";
 
@@ -1227,7 +1228,7 @@
 "recorder.banner.resume_failed_at" = "錄音在 %@ 暫停，恢復失敗";
 "recorder.banner.resume_failed" = "無法繼續錄音，請再試一次";
 "settings.notify_recording_interruption" = "錄音中斷時通知我";
-"settings.notify_recording_interruption_footer" = "在背景錄音意外暫停時發送本機通知提醒，不含會議標題或內容。";
+"settings.notify_recording_interruption_footer" = "在背景錄音意外暫停時傳送本機通知提醒，不含會議標題或內容。";
 
 /* Recorder redesign: status island, coach rail and grip, compact palette */
 "recorder.end" = "結束";
@@ -1254,7 +1255,7 @@
 "detail.recording_actions" = "更多操作";
 
 /* Mini player and Now Playing */
-"player.open_hint" = "打開「正在播放」";
+"player.open_hint" = "開啟「正在播放」";
 "player.retry" = "重試";
 "player.dismiss" = "關閉";
 "player.close" = "收起播放器";

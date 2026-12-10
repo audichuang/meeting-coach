@@ -294,4 +294,35 @@ struct MeetingShareSelectionTests {
         #expect(url.pathExtension == "pdf")
         #expect(PDFDocument(url: url)?.pageCount == 2)
     }
+
+    @Test func justRecordedMeetingPreselectsItsAudio() throws {
+        let recording = addRecording(at: 0, transcribed: false)
+        let url = AudioFileStore.resolveURL(fileName: recording.fileName)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        var selection = MeetingShareSelection(meeting: meeting, preselectedSummary: nil)
+        #expect(selection.audioRecordings.map(\.recording.id) == [recording.id])
+        #expect(selection.isAudioSelected(recording))
+        #expect(selection.selectionCount == 1)
+
+        let copy = try MeetingExport.temporaryCopy(
+            of: selection.audioSources()[0].source,
+            suggestedName: selection.audioSources()[0].suggestedName
+        )
+        defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+        #expect(copy.lastPathComponent == "Sprint-Planning-recording-1.m4a")
+        #expect(try Data(contentsOf: copy) == Data("audio".utf8))
+
+        selection.toggleAudio(recording)
+        #expect(!selection.hasSelection)
+    }
+
+    @Test func audioIsNotPreselectedWhenThereIsTextAndMissingFilesAreHidden() {
+        addRecording(at: 0)
+        let selection = MeetingShareSelection(meeting: meeting, preselectedSummary: nil)
+        #expect(selection.audioRecordings.isEmpty)
+        #expect(selection.selectedAudioIDs.isEmpty)
+    }
 }

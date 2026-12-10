@@ -14,7 +14,7 @@
 "settings.network.large_transfers" = "大型传输";
 "settings.network.allow_expensive" = "允许蜂窝网络";
 "settings.network.allow_constrained" = "允许低数据模式";
-"settings.network.large_transfers_footer" = "默认情况下，音频上传和模型下载会等待不受限的 Wi-Fi 连接。";
+"settings.network.large_transfers_footer" = "音频上传、模型下载和录音同步默认也会使用蜂窝网络和低数据模式；关闭后只在 Wi-Fi 下进行。";
 "settings.cloud_upload.title" = "云端音频上传";
 "settings.cloud_upload.allow" = "允许云端上传";
 "settings.cloud_upload.message" = "音频将上传到 %1$@（%2$@）。按当前录音质量估算，一小时约为 %3$@。传输将遵循您的大型传输网络策略。";
@@ -578,7 +578,7 @@
 "sync.status.uploading" = "正在上传 %d 个文件…";
 "sync.status.wifi" = "%d 个文件正在等待 Wi-Fi";
 "sync.status.missing" = "%d 个文件尚未下载";
-"settings.library_sync_wifi" = "录音默认通过 Wi-Fi 同步，开启蜂窝网络传输后也可使用蜂窝网络同步。";
+"settings.library_sync_wifi" = "录音默认也会通过蜂窝网络同步；关闭蜂窝网络传输后只在 Wi-Fi 下同步。";
 "settings.library_sync_restart" = "下次打开 App 时生效。";
 "sync.status.syncing" = "iCloud 同步中…";
 "sync.status.downloading" = "正在从 iCloud 下载 %d 个文件…";
@@ -822,6 +822,7 @@
 "share.select.title" = "分享";
 "share.select.summaries" = "摘要";
 "share.select.transcripts" = "转录内容";
+"share.select.recordings" = "录音文件";
 "share.copy" = "复制";
 "share.copy_all" = "全部复制";
 "share.share_action" = "分享";
