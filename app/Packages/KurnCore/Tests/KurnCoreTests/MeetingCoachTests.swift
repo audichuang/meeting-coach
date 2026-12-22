@@ -167,6 +167,19 @@ struct MeetingCoachTests {
         #expect(CoachMessages.wrapUp(segments: segments).hasPrefix("## 會議逐字稿（完整）\n[0–20] 第一段\n[220–240] 第二段？\n\n會議結束了"))
     }
 
+    @Test func backgroundIsEmptyWithoutTextAndBoundedWithIt() {
+        #expect(CoachMessages.background([]).isEmpty)
+        #expect(CoachMessages.background([.init(name: "scan.pdf", text: "  ")]).isEmpty)
+
+        let long = String(repeating: "字", count: CoachMessages.maxBackgroundCharacters)
+        let block = CoachMessages.background([.init(name: "重點.md", text: "上線日 3/15"), .init(name: "長.txt", text: long)])
+        #expect(block.hasPrefix("## 會前資料"))
+        #expect(block.contains("上線日 3/15"))
+        #expect(block.contains(AttachmentPromptContext.truncationMarker))
+        #expect(block.count < CoachMessages.maxBackgroundCharacters + 1_000)
+        #expect(block.hasSuffix("## 會前資料結束\n\n"))
+    }
+
     @Test func promptRenderingMarksSelfSpeakerAsUserAcrossGateCardAskAndWrapUp() {
         let segments = [
             LiveTranscriptSegment(start: 0, end: 20, text: "我們先確認範圍。", arrivedAt: 20.5, speakerLabel: "A"),

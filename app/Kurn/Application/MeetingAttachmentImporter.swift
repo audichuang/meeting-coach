@@ -2,7 +2,7 @@
 //  MeetingAttachmentImporter.swift
 //  Kurn
 //
-//  Adds a PDF to a meeting, from either entry point — the meeting's own
+//  Adds a PDF or a text document to a meeting, from either entry point — the meeting's own
 //  "Add PDF" (a Files pick) or a file another app shared into Kurn
 //  (`IncomingFileInbox`). Three steps, in an order that never leaves half a
 //  result behind:
@@ -10,7 +10,8 @@
 //  1. Copy the file into protected storage (`AttachmentFileStore`). The
 //     source is never moved or deleted here; the inbox decides what happens
 //     to its own copies.
-//  2. Read its text off the main actor (`PDFTextExtractor`), under the same
+//  2. Read its text off the main actor (`PDFTextExtractor`, or
+//     `TextDocumentReader` for plain text and Markdown), under the same
 //     resource reservation as photo OCR. This is also the validation: a file
 //     PDFKit cannot open, one locked with a password, or one over the
 //     extractor's size limit is refused and its copy removed. Text past the
@@ -31,10 +32,12 @@ import SwiftData
 struct MeetingAttachmentImporter {
     typealias Extract = @Sendable (URL) -> Result<PDFTextExtraction, PDFTextExtractor.Failure>
 
-    /// Production extraction: PDFKit's text layer plus OCR of scanned pages.
+    /// Production extraction: a text file as it is, else PDFKit's text layer plus OCR of scanned pages.
     static let liveExtract: Extract = { url in
         do throws(PDFTextExtractor.Failure) {
-            return .success(try PDFTextExtractor.extract(from: url))
+            return .success(try TextDocumentReader.isText(url)
+                ? TextDocumentReader.extract(from: url)
+                : PDFTextExtractor.extract(from: url))
         } catch {
             return .failure(error)
         }

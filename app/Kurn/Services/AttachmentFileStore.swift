@@ -41,9 +41,10 @@ enum AttachmentFileStore {
         }
     }
 
-    /// Deterministic file name for an attachment: `{meetingID}_{attachmentID}.pdf`.
-    static func fileName(meetingID: UUID, attachmentID: UUID = UUID()) -> String {
-        "\(meetingID.uuidString)_\(attachmentID.uuidString).pdf"
+    /// Deterministic file name for an attachment: `{meetingID}_{attachmentID}.pdf`. A text
+    /// document keeps its own extension, which is how it is told apart and how Quick Look opens it.
+    static func fileName(meetingID: UUID, attachmentID: UUID = UUID(), pathExtension: String = "pdf") -> String {
+        "\(meetingID.uuidString)_\(attachmentID.uuidString).\(pathExtension)"
     }
 
     static func resolveURL(fileName: String) -> URL {
@@ -56,7 +57,7 @@ enum AttachmentFileStore {
     /// copied as is.
     static func importCopy(of source: URL, meetingID: UUID, fileManager: FileManager = .default) throws -> String {
         let directory = try ensureAttachmentsDirectory(fileManager: fileManager)
-        let name = fileName(meetingID: meetingID)
+        let name = fileName(meetingID: meetingID, pathExtension: TextDocumentReader.isText(source) ? source.pathExtension : "pdf")
         let destination = directory.appendingPathComponent(name)
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }

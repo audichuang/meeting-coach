@@ -21,6 +21,7 @@ struct PaperRecorderView: View {
     @State private var showsCoachTranscript = false
     @State private var showsCoachDropZone = false
     @State private var showingTitlePopover = false
+    @State private var showingDocuments = false
     /// Recording time of the highlight just marked, shown briefly so the button explains itself.
     @State private var markedHighlightAt: TimeInterval?
     @Environment(\.colorScheme) private var systemColorScheme
@@ -101,6 +102,9 @@ struct PaperRecorderView: View {
         // Once, above every coach layout, so switching rail, column, side or bar never
         // drops or duplicates the budget warning or the wrap-up sheet.
         .meetingCoachModals(coach: vm.coach)
+        .sheet(isPresented: $showingDocuments) {
+            if let meeting = session.meeting { MeetingDocumentsSheet(meeting: meeting) }
+        }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
     }
 
@@ -257,6 +261,14 @@ struct PaperRecorderView: View {
                     showingTitlePopover = true
                 } label: {
                     Label(NSLocalizedString("paper.title.edit", comment: "Edit meeting title"), systemImage: "pencil")
+                }
+                if session.meeting != nil {
+                    Button {
+                        showingDocuments = true
+                    } label: {
+                        Label(NSLocalizedString("detail.attachments.add", comment: "Add a document"), systemImage: "doc.badge.plus")
+                    }
+                    .accessibilityIdentifier("recorder.documents")
                 }
                 Button {
                     session.minimize()

@@ -58,9 +58,9 @@ public enum AttachmentPromptContext {
 
     /// The block for `documents`, in the order given; empty when none carries
     /// any text. Documents past the total budget are left out.
-    public static func block(for documents: [Document]) -> String {
+    public static func block(for documents: [Document], maxTotal: Int = maxTotalCharacters) -> String {
         var sections: [String] = []
-        var remaining = maxTotalCharacters
+        var remaining = maxTotal
         for document in documents {
             let text = document.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !text.isEmpty, remaining > 0 else { continue }

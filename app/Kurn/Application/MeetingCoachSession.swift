@@ -370,6 +370,9 @@ extension MeetingCoachSession {
 
     private var cardInstructions: String { CoachMessages.instructions(CoachPrompts.card, user: userName) }
 
+    /// Read for every call, so a document added mid-meeting counts from the next one.
+    private var background: String { CoachMessages.background(meeting.sortedAttachments.map(\.promptDocument)) }
+
     private var previousCardTexts: [String] { ledgers.map(\.candidate.shortText) }
 
     private func cancelPipeline() {
@@ -398,7 +401,7 @@ extension MeetingCoachSession {
 
     private func runPipeline(segment: LiveTranscriptSegment, labels: [String]) async {
         guard !Task.isCancelled, !isCancelled, !isAIStopped else { return }
-        let input = CoachMessages.trigger(
+        let input = background + CoachMessages.trigger(
             segments: segments,
             now: segment.arrivedAt,
             events: labels,
@@ -438,7 +441,7 @@ extension MeetingCoachSession {
         guard !isCancelled, !isAsking, !isAIStopped, let last = segments.last else { return }
         isAsking = true
         defer { isAsking = false; askTask = nil }
-        let input = CoachMessages.ask(
+        let input = background + CoachMessages.ask(
             segments: segments,
             now: elapsed(),
             cards: previousCardTexts,
@@ -476,7 +479,7 @@ extension MeetingCoachSession {
         defer { isWrappingUp = false; wrapUpTask = nil }
         let tool = CoachTool(name: "emit_wrapup", description: "顯示收尾整理", parameters: CoachPrompts.emitWrapupSchema)
         let instructions = cardInstructions
-        let input = CoachMessages.wrapUp(segments: segments, selfSpeakerLabel: selfSpeakerLabel)
+        let input = background + CoachMessages.wrapUp(segments: segments, selfSpeakerLabel: selfSpeakerLabel)
         let llm = self.llm
         let task = Task {
             try await llm.call(model: CoachPricing.cardModel, instructions: instructions,

@@ -38,10 +38,9 @@ extension MeetingDetailView {
                     Label(NSLocalizedString("detail.share", comment: "Share"), systemImage: "square.and.arrow.up")
                 }
                 .accessibilityIdentifier("detail.share")
-                Button { attachments.requestImport() } label: {
-                    Label(NSLocalizedString("detail.attachments.add", comment: "Add PDF"), systemImage: "doc.badge.plus")
+                Button { showingDocuments = true } label: {
+                    Label(NSLocalizedString("detail.attachments.add", comment: "Add a document"), systemImage: "doc.badge.plus")
                 }
-                .disabled(attachments.isImporting)
                 if canGenerateTitle {
                     Button { regenerateTitle() } label: {
                         if isGeneratingTitle {

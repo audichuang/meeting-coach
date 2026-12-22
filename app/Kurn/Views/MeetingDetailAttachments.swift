@@ -2,9 +2,9 @@
 //  MeetingDetailAttachments.swift
 //  Kurn
 //
-//  The Recordings tab's "Documents" section: the PDFs attached to the
-//  meeting, each opening in Quick Look, swipe to delete, and an "Add PDF"
-//  row that opens the Files picker. Isolated here, like
+//  The Recordings tab's "Documents" section: the documents attached to the
+//  meeting, each opening in Quick Look, swipe to delete, and an "Add
+//  Document" row that opens `MeetingDocumentsSheet`. Isolated here, like
 //  `MeetingDetailPhotos.swift`, so the main view file stays under
 //  SwiftLint's file-length limit. It only renders: state and actions are
 //  `MeetingAttachmentsViewModel`'s, the row's text is
@@ -20,14 +20,10 @@ extension MeetingDetailView {
         DetailSectionHeader(
             title: NSLocalizedString("detail.attachments", comment: "Documents attached to the meeting"),
             count: meeting.sortedAttachments.isEmpty ? nil : meeting.sortedAttachments.count,
-            actionTitle: attachments.isImporting
-                ? NSLocalizedString("detail.attachments.adding", comment: "Adding PDF")
-                : NSLocalizedString("detail.attachments.add", comment: "Add PDF"),
+            actionTitle: NSLocalizedString("detail.attachments.add", comment: "Add a document"),
             actionIcon: "doc.badge.plus",
-            isBusy: attachments.isImporting,
-            isDisabled: attachments.isImporting,
             identifier: "detail.attachments.add",
-            action: { attachments.requestImport() }
+            action: { showingDocuments = true }
         )
         .id(MaterialsSummary.Kind.documents)
         .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
@@ -50,7 +46,7 @@ extension MeetingDetailView {
 
 /// One attached document: its name, page count and size, and a note when no
 /// text could be read from it (it then adds nothing to the summary).
-private struct AttachmentRow: View {
+struct AttachmentRow: View {
     let attachment: MeetingAttachment
 
     var body: some View {

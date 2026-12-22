@@ -2,7 +2,7 @@
 //  MeetingAttachment.swift
 //  Kurn
 //
-//  A document attached to a meeting — today always a PDF, picked from Files
+//  A document attached to a meeting — a PDF, text or Markdown file picked from Files, pasted text,
 //  inside the meeting or shared into the app from another one — kept as
 //  reference material next to the recordings and photos. Its extracted text
 //  is what makes it useful: `Meeting.assembledContextText()` appends it after
@@ -68,12 +68,13 @@ final class MeetingAttachment {
         extractedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 
-    /// "12 pages · 1.4 MB" — the row's secondary line.
+    /// "12 pages · 1.4 MB" — the row's secondary line; a text document has no pages.
     var detailsText: String {
+        let size = ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
+        guard pageCount > 0 else { return size }
         let pages = pageCount == 1
             ? NSLocalizedString("detail.attachments.one_page", comment: "1 page")
             : String(format: NSLocalizedString("detail.attachments.pages", comment: "N pages"), pageCount)
-        let size = ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
         return "\(pages) · \(size)"
     }
 

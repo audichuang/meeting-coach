@@ -62,6 +62,30 @@ final class MeetingAttachmentsViewModel {
         }
     }
 
+    /// Pasted text becomes a text document named after its first line.
+    func importPasted(_ text: String, into meeting: Meeting, context: ModelContext) async {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appendingPathComponent(Self.pastedName(for: text)).appendingPathExtension("txt")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: source, options: .completeFileProtection)
+        } catch {
+            self.error = .attachmentImportFailed(error.localizedDescription)
+            return
+        }
+        await importPicked(.success([source]), into: meeting, context: context)
+    }
+
+    static func pastedName(for text: String) -> String {
+        let line = text.split(whereSeparator: \.isNewline).lazy
+            .map { $0.replacing("/", with: " ").trimmingCharacters(in: CharacterSet(charactersIn: "#*-. \t")) }
+            .first { !$0.isEmpty }
+        return line.map { String($0.prefix(30)) }
+            ?? NSLocalizedString("attachment.untitled", comment: "Name of an attached document that has none")
+    }
+
     /// Deletes `attachment`, closing its preview first when it is the one open.
     func delete(_ attachment: MeetingAttachment, context: ModelContext) {
         if previewURL == attachment.fileURL { previewURL = nil }

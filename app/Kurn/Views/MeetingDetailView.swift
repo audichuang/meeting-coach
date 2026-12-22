@@ -135,6 +135,7 @@ struct MeetingDetailView: View {
     /// primary workflow, so it lives in the overflow menu. Not `private` —
     /// `MeetingDetailToolbar.swift` needs it.
     @State var showingWiki = false
+    @State var showingDocuments = false
     /// Opened from a transcription failure the large-transfer policy caused,
     /// so the cellular / Low Data Mode switches are one tap from the error.
     @State private var showingNetworkSettings = false
@@ -227,13 +228,7 @@ struct MeetingDetailView: View {
         .sheet(item: $presentedPaperNote) { sheet in
             PaperNoteEditorView(note: sheet.note, meeting: meeting, playback: { nowPlayingContext }, onSeek: { seek($0, to: $1) })
         }
-        .fileImporter(
-            isPresented: $attachments.isShowingImporter,
-            allowedContentTypes: [.pdf],
-            allowsMultipleSelection: true
-        ) { result in
-            Task { await attachments.importPicked(result, into: meeting, context: modelContext) }
-        }
+        .sheet(isPresented: $showingDocuments) { MeetingDocumentsSheet(meeting: meeting) }
         .quickLookPreview($attachments.previewURL)
         .errorAlert($attachments.error)
         .sheet(isPresented: $showingShareSelection) {
