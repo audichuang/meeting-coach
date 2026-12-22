@@ -42,6 +42,10 @@ enum Theme {
     static let info = tint
     static let warning = adaptive(dark: 0xFF9F0A, light: 0x9A5B00, lightSystem: .systemOrange)
 
+    /// Favorite stars and highlight bookmarks: marks the user made, not a warning. Icons
+    /// only need 3:1, so light mode can stay amber where `warning` has to go brown.
+    static let highlight = adaptive(dark: 0xFF9F0A, light: 0xD97706, lightSystem: .systemOrange)
+
     /// Reading-column maximum width on regular horizontal size classes.
     static let readingMaxWidth: CGFloat = 720
 

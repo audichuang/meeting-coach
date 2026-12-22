@@ -221,7 +221,7 @@ private struct MeetingCoachRail: View {
         .overlay(alignment: .topTrailing) {
             if hasUnseenCard {
                 Circle()
-                    .fill(Theme.warning)
+                    .fill(Theme.highlight)
                     .frame(width: 10, height: 10)
                     .offset(x: -8, y: 2)
                     .accessibilityHidden(true)

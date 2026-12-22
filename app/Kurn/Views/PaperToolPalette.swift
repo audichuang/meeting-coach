@@ -149,13 +149,27 @@ enum PaperEraserMode: String, CaseIterable, Identifiable {
 }
 
 struct PaperToolState: Equatable {
-    var kind: PaperToolKind = .pen
+    var kind: PaperToolKind = .pen {
+        didSet { if kind != oldValue { previousKind = oldValue } }
+    }
+    /// The tool used before the current one, always different from `kind`.
+    private(set) var previousKind: PaperToolKind = .eraser
     var colorID: String = PaperInkColor.palette[0].id
     var penSize: PaperStrokeSize = .medium
     var highlighterSize: PaperStrokeSize = .medium
     var eraserMode: PaperEraserMode = .stroke
 
     var selectedColor: PaperInkColor { PaperInkColor.resolve(colorID) }
+
+    /// Apple Pencil double tap, following the action chosen in iPadOS Settings. The palette is
+    /// always on screen here, so the "show palette" actions switch to the eraser too.
+    mutating func applyPencilDoubleTap(_ preferredAction: PencilPreferredAction) {
+        switch preferredAction {
+        case .ignore, .runSystemShortcut: break
+        case .switchPrevious: kind = previousKind
+        default: kind = kind == .eraser ? previousKind : .eraser
+        }
+    }
 
     func makePKTool() -> PKTool {
         switch kind {

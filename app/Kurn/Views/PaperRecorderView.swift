@@ -25,6 +25,7 @@ struct PaperRecorderView: View {
     @State private var markedHighlightAt: TimeInterval?
     @Environment(\.colorScheme) private var systemColorScheme
     @Environment(\.preferredPencilSqueezeAction) private var preferredSqueezeAction
+    @Environment(\.preferredPencilDoubleTapAction) private var preferredDoubleTapAction
     @Environment(AppSettings.self) private var settings: AppSettings?
     /// When the last squeeze asked the coach, for the 10 s debounce.
     @State private var lastSqueezeAskAt: Date?
@@ -167,15 +168,28 @@ struct PaperRecorderView: View {
             )
             .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
             .onPencilSqueeze { handleSqueeze($0) }
+            .onPencilDoubleTap { _ in toolState.applyPencilDoubleTap(preferredDoubleTapAction) }
             .sensoryFeedback(.impact(weight: .light), trigger: squeezeHapticCount)
 
             GlassEffectContainer(spacing: 8) {
                 VStack(spacing: 8) {
-                    topControlBar
-                    // A narrow iPhone gets the compact palette (colours and redo behind menus) so nothing is cut off.
+                    // One row where the paper is wide enough (iPad landscape), else the palette sits below.
                     ViewThatFits(in: .horizontal) {
-                        toolPalette(compact: false)
-                        toolPalette(compact: true)
+                        HStack(spacing: 8) {
+                            titleCapsule
+                            Spacer(minLength: 0)
+                            toolPalette(compact: false)
+                            Spacer(minLength: 0)
+                            controlsCapsule
+                        }
+                        VStack(spacing: 8) {
+                            topControlBar
+                            // A narrow iPhone gets the compact palette (colours and redo behind menus) so nothing is cut off.
+                            ViewThatFits(in: .horizontal) {
+                                toolPalette(compact: false)
+                                toolPalette(compact: true)
+                            }
+                        }
                     }
                     statusBanners
                 }
@@ -304,7 +318,7 @@ struct PaperRecorderView: View {
                 Image(systemName: "bookmark.fill")
                     .font(.body.weight(.semibold))
                     .imageScale(.small)
-                    .foregroundStyle(vm.state == .recording ? Theme.warning : Theme.textTertiary)
+                    .foregroundStyle(vm.state == .recording ? Theme.highlight : Theme.textTertiary)
                     .accessibilityHidden(true)
                     .frame(width: 32, height: 32)
                     .contentShape(Circle())

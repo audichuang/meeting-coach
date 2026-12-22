@@ -140,7 +140,7 @@ extension MeetingDetailView {
             ForEach(items) { item in
                 Button { seek(item.recording, to: item.timestamp) } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "bookmark.fill").foregroundStyle(Theme.warning).accessibilityHidden(true)
+                        Image(systemName: "bookmark.fill").foregroundStyle(Theme.highlight).accessibilityHidden(true)
                         Text(item.meetingTime.clockDisplay).font(Theme.subheadlineEmphasized).monospacedDigit()
                         Text(String(format: NSLocalizedString("detail.recording_n", comment: ""), item.recordingIndex + 1))
                             .font(Theme.caption).foregroundStyle(Theme.textTertiary)

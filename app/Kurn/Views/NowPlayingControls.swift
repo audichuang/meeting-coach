@@ -230,7 +230,7 @@ private struct MarkerTrack: View, Equatable {
                     path.addLine(to: CGPoint(x: x + 4, y: 0))
                     path.addLine(to: CGPoint(x: x, y: size.height))
                     path.closeSubpath()
-                    context.fill(path, with: .color(Theme.warning))
+                    context.fill(path, with: .color(Theme.highlight))
                 case .photo:
                     let dot = CGRect(x: x - 2.5, y: size.height / 2 - 2.5, width: 5, height: 5)
                     context.fill(Path(ellipseIn: dot), with: .color(Theme.textSecondary))

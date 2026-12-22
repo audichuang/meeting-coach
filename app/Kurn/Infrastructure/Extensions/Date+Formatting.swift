@@ -12,6 +12,7 @@ extension Date {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium
         formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
         return formatter
     }()
 
@@ -51,7 +52,7 @@ extension Date {
     /// Short date + time for tight rows, localized. e.g. "11/30 21:54" (zh, en-GB) or "11/30, 9:54 PM" (en-US).
     var compactDisplay: String { Self.compactFormatter.string(from: self) }
 
-    /// Medium date + short time, localized. e.g. "Jun 16, 2025 at 9:30 AM".
+    /// Medium date + short time, localized; recent days by name. e.g. "Today at 9:30 AM", "Jun 16, 2025 at 9:30 AM".
     var meetingDisplay: String { Self.meetingFormatter.string(from: self) }
 
     /// Time only, localized. e.g. "9:30 AM". Used where a full date is too

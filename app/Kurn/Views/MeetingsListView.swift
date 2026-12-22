@@ -246,7 +246,7 @@ struct MeetingsListView: View {
                                 systemImage: meeting.isFavorite ? "star.slash" : "star"
                             )
                         }
-                        .tint(Theme.warning)
+                        .tint(Theme.highlight)
                         Button { toggleArchive(meeting) } label: {
                             Label(
                                 meeting.isArchived

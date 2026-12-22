@@ -449,7 +449,7 @@ private struct RecorderContent: View {
                 }
                 .buttonStyle(.glass)
                 .buttonBorderShape(.circle)
-                .tint(Theme.warning)
+                .tint(Theme.highlight)
                 // Stricter than pause/stop: marking during a pause has no
                 // "current instant" to capture (mirrors `markHighlight()`'s guard).
                 .disabled(vm.state != .recording)

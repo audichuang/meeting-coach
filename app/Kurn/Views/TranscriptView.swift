@@ -94,7 +94,7 @@ struct TranscriptRow: View {
                     } label: {
                         Image(systemName: "bookmark.fill")
                             .font(.caption2)
-                            .foregroundStyle(Theme.warning)
+                            .foregroundStyle(Theme.highlight)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(NSLocalizedString("transcript.jump_to_highlight", comment: "Jump to highlight"))

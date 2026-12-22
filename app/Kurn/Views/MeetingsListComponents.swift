@@ -80,7 +80,7 @@ struct MeetingCard: View {
                 HStack(spacing: 6) {
                     if meeting.isFavorite {
                         Image(systemName: "star.fill")
-                            .foregroundStyle(Theme.warning)
+                            .foregroundStyle(Theme.highlight)
                             .font(.footnote)
                             .accessibilityLabel(NSLocalizedString("meetings.favorite", comment: "Favorite"))
                     }

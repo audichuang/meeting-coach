@@ -116,7 +116,7 @@ private struct PaperNotePreviewCard: View {
 
             Text(String(
                 format: NSLocalizedString("paper.notes.updated", comment: "Updated timestamp"),
-                note.updatedAt.formatted(date: .abbreviated, time: .shortened)
+                note.updatedAt.compactDisplay
             ))
             .font(Theme.caption2)
             .foregroundStyle(Theme.textSecondary)
@@ -143,6 +143,7 @@ struct PaperNoteEditorView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.preferredPencilDoubleTapAction) private var preferredDoubleTapAction
     @Environment(AppSettings.self) private var settings: AppSettings?
     @Environment(\.modelContext) private var modelContext
     @Environment(RecordingSessionController.self) private var recordingSession: RecordingSessionController?
@@ -199,6 +200,9 @@ struct PaperNoteEditorView: View {
                     onTap: canSeek ? { seek(at: $0) } : nil
                 )
                 .ignoresSafeArea(edges: .bottom)
+                .onPencilDoubleTap { _ in
+                    if session != nil { toolState.applyPencilDoubleTap(preferredDoubleTapAction) }
+                }
             }
             .safeAreaInset(edge: .bottom) { footer }
             .navigationTitle(NSLocalizedString("paper.notes.title", comment: "Notes"))

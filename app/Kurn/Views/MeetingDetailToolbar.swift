@@ -18,7 +18,7 @@ extension MeetingDetailView {
                 if let failure = modelContext.saveOrError() { actionError = failure }
             } label: {
                 Image(systemName: meeting.isFavorite ? "star.fill" : "star")
-                    .foregroundStyle(meeting.isFavorite ? Theme.warning : Theme.textSecondary)
+                    .foregroundStyle(meeting.isFavorite ? Theme.highlight : Theme.textSecondary)
             }
             .accessibilityLabel(
                 meeting.isFavorite

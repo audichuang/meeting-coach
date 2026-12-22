@@ -63,18 +63,10 @@ struct CoachSettingsView: View {
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
             }
-            Stepper(
-                value: Binding(get: { settings.coachBudgetUSD }, set: { settings.coachBudgetUSD = $0 }),
-                in: 1...100,
-                step: 1
-            ) {
-                Text(String(format: NSLocalizedString("settings.meeting_coach_budget", comment: "Spend warning threshold"), settings.coachBudgetUSD))
-            }
-            Toggle(
-                NSLocalizedString("settings.meeting_coach_show_live_cost", comment: "Show the estimated AI spend while recording"),
-                isOn: Binding(get: { settings.coachShowsLiveCost }, set: { settings.coachShowsLiveCost = $0 })
-            )
-            .accessibilityIdentifier("settings.coach.showLiveCost")
+        } footer: {
+            Text(NSLocalizedString("settings.meeting_coach_footer", comment: "Explains the coach sends audio through the server"))
+        }
+        Section {
             Toggle(
                 NSLocalizedString("settings.pencil_squeeze_asks_coach", comment: "Squeeze Apple Pencil to ask what to say"),
                 isOn: Binding(get: { settings.pencilSqueezeAsksCoach }, set: { settings.pencilSqueezeAsksCoach = $0 })
@@ -95,10 +87,20 @@ struct CoachSettingsView: View {
                 Text(String(format: NSLocalizedString("settings.meeting_coach_max_cards", comment: "Most automatic cards per 10 minutes"),
                             settings.coachMaxCardsPerWindow))
             }
-        } header: {
-            Text(NSLocalizedString("settings.meeting_coach", comment: "Meeting coach"))
-        } footer: {
-            Text(NSLocalizedString("settings.meeting_coach_footer", comment: "Explains the coach sends audio through the server"))
+        }
+        Section {
+            Stepper(
+                value: Binding(get: { settings.coachBudgetUSD }, set: { settings.coachBudgetUSD = $0 }),
+                in: 1...100,
+                step: 1
+            ) {
+                Text(String(format: NSLocalizedString("settings.meeting_coach_budget", comment: "Spend warning threshold"), settings.coachBudgetUSD))
+            }
+            Toggle(
+                NSLocalizedString("settings.meeting_coach_show_live_cost", comment: "Show the estimated AI spend while recording"),
+                isOn: Binding(get: { settings.coachShowsLiveCost }, set: { settings.coachShowsLiveCost = $0 })
+            )
+            .accessibilityIdentifier("settings.coach.showLiveCost")
         }
     }
 }

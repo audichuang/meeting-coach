@@ -97,6 +97,30 @@ struct PaperAppearanceTests {
         #expect(ask(last: now.addingTimeInterval(-60)))
     }
 
+    // MARK: - Double tap
+
+    @Test func doubleTapTogglesEraserAndReturnsToTheToolInUse() {
+        var tools = PaperToolState()
+        tools.kind = .highlighter
+        tools.applyPencilDoubleTap(.switchEraser)
+        #expect(tools.kind == .eraser)
+        tools.applyPencilDoubleTap(.switchEraser)
+        #expect(tools.kind == .highlighter)
+    }
+
+    @Test func doubleTapFollowsTheSystemPreference() {
+        var tools = PaperToolState()
+        tools.applyPencilDoubleTap(.ignore)
+        #expect(tools.kind == .pen)
+        tools.kind = .lasso
+        tools.applyPencilDoubleTap(.switchPrevious)
+        #expect(tools.kind == .pen)
+        tools.applyPencilDoubleTap(.switchPrevious)
+        #expect(tools.kind == .lasso)
+        tools.applyPencilDoubleTap(.showColorPalette)
+        #expect(tools.kind == .eraser)
+    }
+
     @Test func settingsDefaultOn() throws {
         let suite = "paper-appearance-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))

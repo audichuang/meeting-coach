@@ -342,25 +342,20 @@ extension MeetingDetailView {
         // so this always shows something and quietly upgrades once
         // transcription lands on the language that actually counts.
         let displayLanguage = meeting.transcribedLanguage ?? meeting.language
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                Text(meeting.createdAt.meetingDisplay)
-                metaDot
-                Text(String(format: NSLocalizedString("detail.segment_count", comment: ""), sortedRecordings.count))
-                if totalDuration > 0 {
-                    metaDot
-                    Text(totalDuration.clockDisplay)
-                }
-            }
-            .font(Theme.footnote)
-            .foregroundStyle(Theme.textSecondary)
+        let metadata = [
+            meeting.createdAt.meetingDisplay,
+            String(format: NSLocalizedString("detail.segment_count", comment: ""), sortedRecordings.count),
+            totalDuration > 0 ? totalDuration.clockDisplay : nil,
+            displayLanguage.displayName
+        ]
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(metadata.compactMap(\.self).joined(separator: " · "))
+                .font(Theme.footnote)
+                .foregroundStyle(Theme.textSecondary)
             if !isCompactHeight {
                 if !meeting.coachRecords.isEmpty {
                     MeetingDetailCoachCost(totalUSD: meeting.coachCostUSD, breakdown: meeting.coachCostBreakdown)
                 }
-                Text(displayLanguage.displayName)
-                    .font(Theme.footnote)
-                    .foregroundStyle(Theme.textSecondary)
                 if !meeting.tags.isEmpty {
                     TagChipsView(tags: meeting.tags)
                 }
@@ -370,10 +365,6 @@ extension MeetingDetailView {
         .padding(.horizontal, 20)
         .padding(.top, isCompactHeight ? 4 : 12)
         .padding(.bottom, isCompactHeight ? 6 : 14)
-    }
-
-    private var metaDot: some View {
-        Circle().fill(Theme.textTertiary).frame(width: 3, height: 3)
     }
 
     // MARK: - Tab content
