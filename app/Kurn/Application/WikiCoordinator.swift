@@ -146,7 +146,8 @@ final class WikiCoordinator {
                 }
             )
             try Task.checkCancellation()
-            guard !markdown.isEmpty, let meeting = modelContext.existingMeeting(id: meetingID) else { return .skipped }
+            guard !markdown.isEmpty, let meeting = modelContext.existingMeeting(id: meetingID),
+                  Self.contentHash(meeting.assembledContextText()) == hash else { return .skipped }
             // The staged run (if any) is fully done, so the checkpoint that
             // got it here no longer describes work still owed (H4).
             // `replaceArticle` below persists this alongside the new article.

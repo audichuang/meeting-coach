@@ -53,20 +53,25 @@ final class SemanticIndexCoordinator {
         indexingMeetingIDs.insert(meetingID)
         defer { indexingMeetingIDs.remove(meetingID) }
 
-        let inputs = Self.chunkInputs(for: meeting)
-        let chunks = TranscriptChunker.chunk(inputs)
-        guard !chunks.isEmpty else {
-            replaceChunks(of: meeting, with: [])
-            return
-        }
-
+        var current = meeting
+        var chunks = TranscriptChunker.chunk(Self.chunkInputs(for: current))
         do {
-            let embedded = try await indexService.embed(chunks)
-            // The meeting/context could have changed while embedding ran off-main;
-            // re-check the object is still live before mutating it.
-            guard !Task.isCancelled, !embedded.isEmpty, let meeting = modelContext.existingMeeting(id: meetingID) else { return }
-            replaceChunks(of: meeting, with: embedded)
-            AppLog.transcription.atNotice.notice("semanticIndex: indexed meeting \(meetingID, privacy: .public) chunks=\(embedded.count, privacy: .public)")
+            while !chunks.isEmpty {
+                let embedded = try await indexService.embed(chunks)
+                guard !Task.isCancelled, let refreshed = modelContext.existingMeeting(id: meetingID) else { return }
+                current = refreshed
+                let latest = TranscriptChunker.chunk(Self.chunkInputs(for: current))
+                // A concurrent backfill or index request coalesces into this one.
+                guard latest == chunks else {
+                    chunks = latest
+                    continue
+                }
+                guard !embedded.isEmpty else { return }
+                replaceChunks(of: current, with: embedded)
+                AppLog.transcription.atNotice.notice("semanticIndex: indexed meeting \(meetingID, privacy: .public) chunks=\(embedded.count, privacy: .public)")
+                return
+            }
+            replaceChunks(of: current, with: [])
         } catch is CancellationError {
             // Leave existing chunks in place; a later pass retries.
         } catch {

@@ -97,6 +97,28 @@ struct SemanticIndexCoordinatorTests {
         #expect(harness.coordinator.indexedChunkCount() == 1)
     }
 
+    @Test(arguments: [true, false])
+    func transcriptChangeDuringBackfillDiscardsOldEmbeddings(cleared: Bool) async throws {
+        let harness = Harness()
+        let meeting = MeetingFixtures.transcribed("Test", in: harness.context)
+        let transcript = try #require(meeting.recordings.first?.transcript)
+        harness.staleChunk(for: meeting)
+        harness.embedder.onEmbed = {
+            harness.embedder.onEmbed = nil
+            transcript.segments = cleared ? [] : [
+                TranscriptSegment(speakerLabel: "A", startTime: 1, endTime: 2, text: "revised passage")
+            ]
+            try harness.context.save()
+        }
+
+        await harness.coordinator.backfill()
+
+        #expect(harness.embedder.calls == (cleared ? 1 : 2))
+        #expect(meeting.semanticChunks.map(\.text) == (cleared ? [] : ["revised passage"]))
+        #expect(harness.coordinator.indexingMeetingIDs.isEmpty)
+        #expect(!harness.coordinator.isBackfilling)
+    }
+
     @Test func deletionDuringEmbeddingDoesNotRecreateChunks() async throws {
         let harness = Harness()
         let meeting = MeetingFixtures.transcribed("Test", in: harness.context)

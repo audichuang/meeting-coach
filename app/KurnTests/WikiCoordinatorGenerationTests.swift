@@ -89,6 +89,31 @@ struct WikiCoordinatorGenerationTests {
         #expect(wiki.articleCount() == 0)
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func changedContextDuringGenerationDiscardsArticle(attachment: Bool) async throws {
+        let context = ModelContext(TestModelContainer.make())
+        let meeting = MeetingFixtures.transcribed("Test", in: context)
+        let provider = GatedSummaryLLM()
+        let wiki = WikiCoordinator(
+            modelContext: context, appSettings: MeetingFixtures.isolatedSettings(),
+            providerCircuitBreaker: MeetingFixtures.freshCircuit(),
+            wikiService: WikiService(summaryService: SummaryService(resolveProvider: { _, _ in provider }))
+        )
+        let task = Task { await wiki.generate(meeting) }
+        for _ in 0..<2_000 where provider.callCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        if attachment {
+            context.insert(MeetingAttachment(
+                meeting: meeting, fileName: "agenda.txt", displayName: "Agenda", extractedText: "New topic"
+            ))
+        } else {
+            meeting.recordings.first?.transcript?.segments = []
+        }
+        provider.release()
+        #expect(await task.value == .skipped)
+        #expect(provider.callCount == 1)
+        #expect(wiki.articleCount() == 0)
+    }
+
     @Test(.timeLimit(.minutes(1)), arguments: ["backfill", "rebuild", "missing"])
     func queuedMeetingsDeletedBeforeTheirTurnAreNotSent(operation: String) async throws {
         let context = ModelContext(TestModelContainer.make())
