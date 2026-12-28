@@ -18,6 +18,19 @@
 
 import Foundation
 
+enum SherpaOnnxAudioInput {
+    static func feed(
+        url: URL,
+        sampleRate: Int32,
+        acceptWaveform: (Int32, UnsafeBufferPointer<Float>) -> Void
+    ) throws {
+        // Resample once, continuously. Sherpa would resample each mismatched chunk separately.
+        try VADAudioChunkReader.read(url: url, sampleRate: Double(sampleRate), chunkSize: 4096) { samples in
+            samples.withUnsafeBufferPointer { acceptWaveform(sampleRate, $0) }
+        }
+    }
+}
+
 #if SHERPA_ONNX_ENABLED
 
 /// Swift-friendly mirror of `SherpaOnnxOfflineSpeakerDiarizationSegment`
@@ -74,18 +87,18 @@ final class SherpaOnnxOfflineSpeakerDiarizationWrapper: @unchecked Sendable {
         SherpaOnnxDestroyOfflineSpeakerDiarization(handle)
     }
 
-    /// The sample rate this instance's models expect. Audio handed to
-    /// `process(samples:)` must already be resampled to this rate.
-    var sampleRate: Int {
-        Int(SherpaOnnxOfflineSpeakerDiarizationGetSampleRate(handle))
-    }
+    func process(url: URL) throws -> [SherpaOnnxDiarizationSegmentWrapper] {
+        guard let stream = SherpaOnnxOfflineSpeakerDiarizationCreateOfflineStream(handle) else { return [] }
+        defer { SherpaOnnxDestroyOfflineStream(stream) }
 
-    /// Uses the synchronous whole-clip API. Its separate callback variant
-    /// reports progress but cannot interrupt the work.
-    func process(samples: [Float]) -> [SherpaOnnxDiarizationSegmentWrapper] {
-        guard let result = samples.withUnsafeBufferPointer({ buffer in
-            SherpaOnnxOfflineSpeakerDiarizationProcess(handle, buffer.baseAddress, Int32(buffer.count))
-        }) else { return [] }
+        // As in 2.0.1, let even short replies participate directly in clustering.
+        SherpaOnnxOfflineStreamSetOption(stream, "min_active_ratio", "0")
+        let sampleRate = SherpaOnnxOfflineSpeakerDiarizationGetSampleRate(handle)
+        try SherpaOnnxAudioInput.feed(url: url, sampleRate: sampleRate) { rate, buffer in
+            SherpaOnnxAcceptWaveformOffline(stream, rate, buffer.baseAddress, Int32(buffer.count))
+        }
+
+        guard let result = SherpaOnnxOfflineSpeakerDiarizationProcessStream(handle, stream) else { return [] }
         defer { SherpaOnnxOfflineSpeakerDiarizationDestroyResult(result) }
 
         let numSegments = Int(SherpaOnnxOfflineSpeakerDiarizationResultGetNumSegments(result))

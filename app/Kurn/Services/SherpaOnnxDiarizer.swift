@@ -91,22 +91,11 @@ actor SherpaOnnxDiarizer: Diarizing {
             return [AudioFileDuration.wholeClipTurn(for: url)]
         }
         do {
-            // H8 PR 18: this used to race `processSynchronously` against a
-            // sleeping timer in a `TaskGroup` and call it a "timeout" — but
-            // `processSynchronously` is a single blocking C call with no
-            // cancellation hook or `async` suspension
-            // point of its own, so `group.cancelAll()` marked the losing child
-            // cancelled without actually stopping it. A `TaskGroup` cannot
-            // return until every child task finishes, cancelled or not, so
-            // that "timeout" never actually returned early — it blocked for
-            // the call's full real duration and then discarded a valid,
-            // just-slow result in favor of a fabricated timeout error. Running
-            // it directly, off the actor, and reporting slowness truthfully
-            // (instead of pretending to have aborted anything) has identical
-            // real-world latency but keeps the result and tells the truth.
+            // ProcessStream still blocks without an abort hook. A task-group timeout
+            // would wait for it anyway and discard a valid result.
             let started = Date()
             let turns = try await Task.detached(priority: .userInitiated) {
-                try Self.processSynchronously(url: url, wrapper: wrapper)
+                try Self.turns(from: wrapper.process(url: url))
             }.value
             let elapsed = Date().timeIntervalSince(started)
             if elapsed > budget {
@@ -138,19 +127,6 @@ actor SherpaOnnxDiarizer: Diarizing {
             numThreads: 2
         )
         currentSpeakerCount = speakerCount
-    }
-
-    /// Decodes the file to the wrapper's required sample rate and runs the
-    /// synchronous C-backed pipeline. Isolated to a `static` function (rather
-    /// than touching actor state) so the blocking call can run off the actor
-    /// without holding it for the whole duration.
-    private static func processSynchronously(
-        url: URL,
-        wrapper: SherpaOnnxOfflineSpeakerDiarizationWrapper
-    ) throws -> [SpeakerTurn] {
-        let samples = try VADAudioLoader.monoSamples(url: url, sampleRate: Double(wrapper.sampleRate))
-        let segments = wrapper.process(samples: samples)
-        return turns(from: segments)
     }
 
     /// Map sherpa-onnx's 0-indexed `speaker` id to "Speaker N" (1-indexed,

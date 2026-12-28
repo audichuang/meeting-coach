@@ -2,13 +2,8 @@
 //  SherpaOnnxDiarizerTests.swift
 //  KurnTests
 //
-//  `SherpaOnnxDiarizer`'s real, ONNX-backed implementation is guarded by
-//  `SHERPA_ONNX_ENABLED`, which nothing in the Xcode project sets yet (see
-//  the file's own header comment) — so in every CI configuration today this
-//  exercises the `#else` stub, exactly like `KurnTests` never linking
-//  FluidAudio or whisper.cpp would exercise theirs. What that stub has to
-//  guarantee is the same contract every `Diarizing` conformer promises: never
-//  throw, never return nothing, fall back to a single whole-clip turn.
+//  Capture the input to the C stream without loading the ONNX models.
+//  The public diarizer must still return a whole-clip turn on failure.
 //
 
 import Foundation
@@ -17,6 +12,38 @@ import Testing
 @testable import Kurn
 
 struct SherpaOnnxDiarizerTests {
+
+    @Test(arguments: [(16_000, 16_000), (44_100, 16_000), (48_000, 8_000)])
+    func streamInputMatchesWholeClip(sourceRate: Int, modelRate: Int) async throws {
+        try await tempFileTestLock.run {
+            let url = try AudioFixtures.wav(
+                segments: [(310, 0.5), (0, 0.25), (733, 0.5)], sampleRate: Double(sourceRate)
+            )
+            defer { try? FileManager.default.removeItem(at: url) }
+            let expected = try VADAudioLoader.monoSamples(url: url, sampleRate: Double(modelRate))
+            var actual: [Float] = []
+            var sizes: [Int] = []
+            try SherpaOnnxAudioInput.feed(url: url, sampleRate: Int32(modelRate)) { rate, buffer in
+                #expect(rate == Int32(modelRate))
+                sizes.append(buffer.count)
+                actual.append(contentsOf: buffer)
+            }
+            #expect(sizes.count > 1)
+            #expect(sizes.dropLast().allSatisfy { $0 == 4096 })
+            #expect(sizes.last == expected.count % 4096)
+            #expect(actual.count == expected.count)
+            #expect(actual.elementsEqual(expected))
+        }
+    }
+
+    @Test func unreadableInputThrowsBeforeEmittingSamples() {
+        let url = URL(fileURLWithPath: "/missing-\(UUID().uuidString).wav")
+        #expect(throws: (any Error).self) {
+            try SherpaOnnxAudioInput.feed(url: url, sampleRate: 16_000) { _, _ in
+                Issue.record("An unreadable file must not feed the stream")
+            }
+        }
+    }
 
     @Test func unreadableFileFallsBackToSingleSpeaker() async {
         let url = URL(fileURLWithPath: "/does/not/exist/\(UUID().uuidString).wav")

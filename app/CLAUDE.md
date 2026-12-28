@@ -1236,6 +1236,18 @@ choice. `FluidAudioPyannoteConfiguration` applies this without changing the
 existing exact-count/refinement semantics. This is a memory-control setting,
 not measured evidence of improved throughput or diarization accuracy.
 
+Pyannote keeps exclusive turns because `TranscriptFusion` allocates words by
+turn duration and `SpeakerTurnSmoothing` uses the gaps between adjacent turns.
+Automatic and fixed counts both use FluidAudio's VBx warm-start defaults
+(Fa/Fb 0.1/0.8 in 0.18.8). After the PLDA scaling fix in 0.18.7, forcing the
+old Fa of 0.07 could merge quiet speakers.
+
+Sherpa-onnx receives one continuous mono render at the diarizer's sample rate
+through `VADAudioChunkReader`. Swift feeds chunks into one offline stream.
+The native engine still buffers the recording for whole-file clustering.
+Set `min_active_ratio` to `"0"` on that stream so short replies can participate
+in clustering as in 2.0.1.
+
 #### Diarization accuracy
 
 The Pyannote (`.fluidAudio` + `.pyannote`) diarizer's weak point is the speaker count, not the
@@ -1363,13 +1375,6 @@ are exactly as invented as the sentence.
 whisper.cpp's own temperature-fallback thresholds (`logprob_thold`,
 `no_speech_thold`, `entropy_thold`) are set from the same constants, so its retry
 and this post-filter judge a segment by one set of numbers.
-
-Pyannote keeps exclusive turns because `TranscriptFusion` allocates words by
-turn duration and `SpeakerTurnSmoothing` uses the gaps between adjacent turns.
-`FluidAudioPyannoteConfiguration` also pins VBx warm-start Fa/Fb to 0.07/0.8
-for both automatic and fixed counts. FluidAudio changed the overlap default
-in 0.18.2 and raised Fa to 0.1 in 0.18.8. The fixes to PLDA scaling and
-clustering on clean speech still apply.
 
 Every stage call is preceded by `ResourceGuard.requireTranscriptionHeadroom()`
 (`Infrastructure/ResourceGuard.swift`, 750MB disk floor), which throws

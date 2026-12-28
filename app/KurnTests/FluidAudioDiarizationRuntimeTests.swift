@@ -6,7 +6,7 @@ import Testing
 import FluidAudio
 
 struct FluidAudioDiarizationRuntimeTests {
-    @Test func selectedBatchPreservesExclusiveTurnsAndClusteringCalibration() {
+    @Test func selectedBatchKeepsExclusiveTurnsAndDefaultWarmStart() {
         let defaults = OfflineDiarizerConfig.default
         for batch in FluidAudioSegmentationBatchSize.allCases {
             let config = FluidAudioPyannoteConfiguration.make(FluidAudioDiarizerConfiguration(
@@ -19,14 +19,14 @@ struct FluidAudioDiarizationRuntimeTests {
             #expect(config.segmentation.stepRatio == defaults.segmentation.stepRatio)
             #expect(config.embedding.batchSize == defaults.embedding.batchSize)
             #expect(config.exclusiveSegments)
-            #expect(config.clustering.warmStartFa == 0.07)
-            #expect(config.clustering.warmStartFb == 0.8)
+            #expect(config.clustering.warmStartFa == defaults.clustering.warmStartFa)
+            #expect(config.clustering.warmStartFb == defaults.clustering.warmStartFb)
         }
         let automatic = FluidAudioPyannoteConfiguration.make(FluidAudioDiarizerConfiguration())
         #expect(automatic.clustering.numSpeakers == nil)
         #expect(automatic.exclusiveSegments)
-        #expect(automatic.clustering.warmStartFa == 0.07)
-        #expect(automatic.clustering.warmStartFb == 0.8)
+        #expect(automatic.clustering.warmStartFa == defaults.clustering.warmStartFa)
+        #expect(automatic.clustering.warmStartFb == defaults.clustering.warmStartFb)
         #expect(automatic.segmentation.batchSize == 32)
         #expect(automatic.exposeChunkEmbeddings)
     }
