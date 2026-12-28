@@ -156,11 +156,7 @@ struct PipelineConfiguration: Sendable, Equatable {
             taiwanMandarin: taiwanMandarinTranscript
         )
     }
-    /// Exact number of speakers to pin on the FluidAudio diarizer (`0` = let it
-    /// decide). Only the `.fluidAudio` engine reads it; a pinned count makes the
-    /// pipeline re-cluster the raw speaker embeddings with KMeans instead of
-    /// trusting its VBx step, which collapses to a single speaker on
-    /// far-field/single-mic audio.
+    /// Pyannote uses KMeans if VBx misses this exact count. Zero leaves the count automatic.
     var fluidAudioSpeakerCount: Int = 0
     /// When true, the diarization stage runs a dedicated lighter cleanup on the
     /// original recording (`DiarizationPreprocessor`) and feeds the resulting

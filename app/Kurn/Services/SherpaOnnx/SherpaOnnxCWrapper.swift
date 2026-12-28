@@ -80,10 +80,8 @@ final class SherpaOnnxOfflineSpeakerDiarizationWrapper: @unchecked Sendable {
         Int(SherpaOnnxOfflineSpeakerDiarizationGetSampleRate(handle))
     }
 
-    /// Runs the whole-clip pipeline synchronously: segmentation, embedding,
-    /// clustering. No progress callback exists in the C API for this call —
-    /// callers report progress coarsely around it, same as the heuristic
-    /// engine does.
+    /// Uses the synchronous whole-clip API. Its separate callback variant
+    /// reports progress but cannot interrupt the work.
     func process(samples: [Float]) -> [SherpaOnnxDiarizationSegmentWrapper] {
         guard let result = samples.withUnsafeBufferPointer({ buffer in
             SherpaOnnxOfflineSpeakerDiarizationProcess(handle, buffer.baseAddress, Int32(buffer.count))

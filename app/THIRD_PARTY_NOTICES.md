@@ -8,7 +8,7 @@ when distributing third-party materials.
 
 ## Swift packages
 
-### FluidAudio
+### FluidAudio 0.18.8
 
 - Project: https://github.com/FluidInference/FluidAudio
 - Author: FluidInference Team
@@ -32,7 +32,7 @@ Citation, as requested by the project:
 
 Speech features in Kurn are **Powered by Fluid Inference**.
 
-### sherpa-onnx
+### sherpa-onnx 2.0.4
 
 - Project: https://github.com/k2-fsa/sherpa-onnx
 - Author: The Next-gen Kaldi (k2-fsa) contributors
@@ -43,7 +43,7 @@ Runtime), added alongside FluidAudio's neural engine for far-field/single-mic
 recordings where FluidAudio's clustering step collapses to one speaker (whether
 it does is still being measured — see `docs/roadmap.md`, D4). Linked as a remote Swift package (mirroring
 FluidAudio's integration, not whisper.cpp's local binary wrapper), which
-resolves its own transitive `onnxruntime-libs` dependency.
+pins `onnxruntime-libs` 1.28.2.
 
 > Copyright the Next-gen Kaldi contributors.
 >
@@ -62,8 +62,8 @@ resolves its own transitive `onnxruntime-libs` dependency.
 - Author: Georgi Gerganov and the ggml.ai contributors
 - License: MIT License
 
-Linked as the project's official prebuilt XCFramework, and used for the
-on-device Whisper transcription engine.
+The on-device Whisper engine uses the [b5907 XCFramework](https://github.com/ggml-org/whisper.cpp/releases/tag/b5907)
+(`1.9.6-dev`) referenced by the [v1.9.6 release](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.9.6).
 
 > Copyright (c) 2023-2024 The ggml authors
 >

@@ -29,11 +29,6 @@ enum FluidAudioAutomaticStreamingRuntime {
             .appendingPathComponent("\(chunkMs)ms")
     }
 
-    static var multilingualBaseFiles: [String] {
-        [ModelNames.NemotronMultilingualStreaming.encoderFile,
-         ModelNames.NemotronMultilingualStreaming.metadata, ModelNames.NemotronMultilingualStreaming.tokenizer]
-    }
-
     static var multilingualOptionalModels: [String] {
         [ModelNames.NemotronMultilingualStreaming.decoderFile, ModelNames.NemotronMultilingualStreaming.jointFile,
          "decoder_joint.mlmodelc", "decoder_joint_noencproj.mlmodelc", "decoder_joint_argmax.mlmodelc",
@@ -46,9 +41,13 @@ enum FluidAudioAutomaticStreamingRuntime {
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Bool {
         let directory = multilingualDirectory(chunkMs: chunkMs)
+        // Match loadModels(from:). The loader selects v2 by presence, even if the old bundle is complete.
+        typealias Models = ModelNames.NemotronMultilingualStreaming
+        let hasV2 = fileExists(directory.appendingPathComponent(Models.encoderV2File).path)
+        let encoder = hasV2 ? Models.encoderV2File : Models.encoderFile
         let present = multilingualOptionalModels.filter { fileExists(directory.appendingPathComponent($0).path) }
         guard FluidAudioRuntimePolicy.missingFiles(
-            multilingualBaseFiles + present, in: directory, enumerate: enumerate, fileExists: fileExists
+            [encoder, Models.metadata, Models.tokenizer] + present, in: directory, enumerate: enumerate, fileExists: fileExists
         ).isEmpty else { return false }
         let barePair = present.contains(ModelNames.NemotronMultilingualStreaming.decoderFile)
             && present.contains(ModelNames.NemotronMultilingualStreaming.jointFile)

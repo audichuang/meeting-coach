@@ -3,7 +3,7 @@
 //  Kurn
 //
 //  Optional diarization engine backed by FluidAudio's on-device offline
-//  diarizer (Pyannote/WeSpeaker CoreML models, downloaded on first use).
+//  diarizer (locally installed Pyannote/WeSpeaker Core ML models).
 //  Mirrors SpeakerDiarizer's contract: never throws out of `diarize(url:)` —
 //  falls back to a single speaker turn on any failure, including a missing
 //  model download.
@@ -35,36 +35,12 @@ actor FluidAudioDiarizer: Diarizing {
     /// config at init (it has no per-call config), so a change here forces a
     /// rebuild + re-prepare.
     private var currentConfiguration = FluidAudioDiarizerConfiguration()
-    /// First model preparation of a session also compiles the CoreML artifacts
-    /// (and may finish a download), which is far slower than a warm load.
+    /// Compiling the local Core ML artifacts can take much longer than a warm load.
     private let prepareTimeout: TimeInterval = 300
 
-    /// Override of `OfflineDiarizerConfig.default` for this app's audio.
-    ///
-    /// The VBx warm-start priors are left at the community-1 defaults
-    /// (`Fa=0.07`, `Fb=0.8`) that FluidAudio benchmarks against. Earlier
-    /// versions of this file raised them steeply to fight VBx collapsing every
-    /// cluster into one speaker on far-field/single-mic audio; that traded one
-    /// failure for another (a diffuse Dirichlet prior makes VBx keep the
-    /// agglomerative init's cluster count, which is routinely dozens) and it
-    /// was working around a lever that never actually engaged — see
-    /// `speakerCount` below. Collapse is now handled after the fact by
-    /// `SpeakerClusterRefiner`, so the clustering stage can stay on the
-    /// upstream-tuned defaults.
-    ///
-    /// - Parameter speakerCount: when > 1, pins `clustering.numSpeakers`, which
-    ///   makes the pipeline re-cluster the raw embeddings with KMeans into
-    ///   exactly that many speakers. `0`/`1` leaves the count unconstrained.
-    ///
-    /// This deliberately sets `numSpeakers` rather than `minSpeakers`. FluidAudio
-    /// decides whether to apply a speaker-count constraint by comparing the
-    /// bounds against `VBxOutput.numClusters`, which it reports as the *input*
-    /// agglomerative cluster count, not the number of components VBx kept. That
-    /// count is large (tens) on any real meeting, so a `minSpeakers` floor of 2
-    /// or 3 is always already satisfied and the KMeans re-cluster never runs —
-    /// exactly the case it was meant to rescue. A maximum (which `numSpeakers`
-    /// implies) is the only bound that trips, and it re-clusters to the
-    /// requested count.
+    /// A count above one pins both bounds. FluidAudio checks assigned and active
+    /// VBx clusters and runs KMeans when either count falls outside those bounds.
+    /// Auto leaves collapse recovery to `SpeakerClusterRefiner`.
     ///
     /// `exposeChunkEmbeddings` is now on in **both** modes. It used to be gated
     /// on an unconstrained count, because the collapse rescue was its only
@@ -123,7 +99,7 @@ actor FluidAudioDiarizer: Diarizing {
     ) async -> DiarizationOutcome {
         ensureManager(speakerCount: speakerCount, segmentationBatchSize: segmentationBatchSize)
         if speakerCount > 1 {
-            AppLog.transcription.atNotice.notice("FluidAudioDiarizer: speakerCount=\(speakerCount, privacy: .public) (pinned, KMeans re-cluster)")
+            AppLog.transcription.atNotice.notice("FluidAudioDiarizer: speakerCount=\(speakerCount, privacy: .public) (pinned)")
         }
         if modelsReady == nil {
             let preparationStarted = Date()

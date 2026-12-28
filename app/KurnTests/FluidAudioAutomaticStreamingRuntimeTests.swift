@@ -19,9 +19,6 @@ struct FluidAudioAutomaticStreamingRuntimeTests {
         #expect(Set(FluidAudioAutomaticStreamingRuntime.englishFiles) == [
             "streaming_encoder.mlmodelc", "decoder.mlmodelc", "joint_decision.mlmodelc", "vocab.json"
         ])
-        #expect(Set(FluidAudioAutomaticStreamingRuntime.multilingualBaseFiles) == [
-            "encoder.mlmodelc", "metadata.json", "tokenizer.json"
-        ])
     }
 
     @Test(arguments: MeetingLanguage.allCases)
@@ -40,6 +37,25 @@ struct FluidAudioAutomaticStreamingRuntimeTests {
             #expect(!FluidAudioAutomaticStreamingRuntime.installed(enumerate: { _ in [] }, fileExists: {
                 $0 != missing && complete.contains($0)
             }))
+        }
+    }
+
+    @Test func multilingualPreflightChecksTheEncoderThatFluidAudioWillLoad() {
+        let directory = FluidAudioAutomaticStreamingRuntime.multilingualDirectory()
+        let legacy = paths(["encoder.mlmodelc"], in: directory)
+        let v2 = paths(["encoder_v2.mlmodelc"], in: directory)
+        let shared = englishPaths.union(multilingualPaths().subtracting(legacy))
+        let both = shared.union(legacy).union(v2)
+        for files in [shared.union(legacy), shared.union(v2), both] {
+            #expect(FluidAudioAutomaticStreamingRuntime.installed(enumerate: { _ in [] }, fileExists: files.contains))
+        }
+        #expect(!FluidAudioAutomaticStreamingRuntime.installed(enumerate: { _ in [] }, fileExists: shared.contains))
+        for bundle in ["encoder.mlmodelc", "encoder_v2.mlmodelc"] {
+            let installed = FluidAudioAutomaticStreamingRuntime.installed(
+                enumerate: { $0.hasSuffix("/" + bundle) ? ["weights/weight.bin.partial"] : [] },
+                fileExists: both.contains
+            )
+            #expect(installed == (bundle == "encoder.mlmodelc"))
         }
     }
 
@@ -137,7 +153,7 @@ struct FluidAudioAutomaticStreamingRuntimeTests {
     }
 
     private func multilingualPaths(_ optional: [String] = ["decoder.mlmodelc", "joint.mlmodelc"]) -> Set<String> {
-        paths(FluidAudioAutomaticStreamingRuntime.multilingualBaseFiles + optional,
+        paths(["encoder.mlmodelc", "metadata.json", "tokenizer.json"] + optional,
               in: FluidAudioAutomaticStreamingRuntime.multilingualDirectory())
     }
 

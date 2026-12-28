@@ -93,8 +93,8 @@ actor SherpaOnnxDiarizer: Diarizing {
         do {
             // H8 PR 18: this used to race `processSynchronously` against a
             // sleeping timer in a `TaskGroup` and call it a "timeout" — but
-            // `processSynchronously` is a single blocking C call (sherpa-onnx
-            // exposes no progress/abort hook for it) with no `async` suspension
+            // `processSynchronously` is a single blocking C call with no
+            // cancellation hook or `async` suspension
             // point of its own, so `group.cancelAll()` marked the losing child
             // cancelled without actually stopping it. A `TaskGroup` cannot
             // return until every child task finishes, cancelled or not, so

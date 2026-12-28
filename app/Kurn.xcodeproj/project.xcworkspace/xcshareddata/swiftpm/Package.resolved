@@ -1,13 +1,13 @@
 {
-  "originHash" : "e45cfc7fb75e5690ed20936613ffa6820fb53c2e0091138128eae6287705bf72",
+  "originHash" : "3a17489fb7bd3819f1b64b6376f66974170e362fffa9738fb596ce1426c8d3c9",
   "pins" : [
     {
       "identity" : "fluidaudio",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/FluidInference/FluidAudio.git",
       "state" : {
-        "revision" : "e15287985625dbf544a343df679436789ffb03fb",
-        "version" : "0.18.0"
+        "revision" : "7e73ea3099706a21cf06e478c4440d1e9cdd0830",
+        "version" : "0.18.8"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/k2-fsa/sherpa-onnx.git",
       "state" : {
-        "revision" : "af2d8d81dbfa61c4cea4c568da78f3982edca005",
-        "version" : "2.0.1"
+        "revision" : "4d40f91e0ddedf4bc7937aee5a2ca5862785a745",
+        "version" : "2.0.4"
       }
     }
   ],

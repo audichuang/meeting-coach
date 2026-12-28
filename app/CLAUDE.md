@@ -36,8 +36,8 @@ the filesystem/clock seams, the transcript pipeline value types — compiled and
 tested with `swift test` on Linux, no Xcode needed; see
 `Packages/KurnCore/Package.swift`) and `Packages/WhisperCpp`, whose only target
 is a `.binaryTarget` pointing at whisper.cpp's official prebuilt XCFramework
-release asset (see "On-device Whisper (whisper.cpp)" below). The only remote
-package is FluidAudio.
+release asset (see "On-device Whisper (whisper.cpp)" below). The remote packages are
+FluidAudio and sherpa-onnx. The latter pins onnxruntime-libs.
 
 ### Where documentation lives
 
@@ -1244,11 +1244,8 @@ weight but one to ~1e-20 on far-field/single-mic audio, so the whole meeting
 comes back as one speaker. Four things address that, all outside FluidAudio:
 
 - **`AppSettings.fluidAudioSpeakerCount`** pins an exact count
-  (`clustering.numSpeakers`), which makes the library re-cluster the raw
-  embeddings with KMeans. It deliberately does *not* set `minSpeakers`: FluidAudio
-  decides whether to apply a constraint by comparing the bounds against the
-  *pre-clustering* estimate (tens, on any real meeting), so a floor is always
-  already satisfied and never engages. Only an upper bound trips.
+  (`clustering.numSpeakers`). FluidAudio re-clusters with KMeans if either
+  the assigned or the active VBx cluster count misses the requested count.
 - **`Pipeline/SpeakerClusterRefiner.swift`** is the automatic rescue used when
   the count is left on Auto. `OfflineDiarizerConfig.exposeChunkEmbeddings` hands
   back the per-window speaker embeddings VBx clustered, so a collapse can be
@@ -1367,10 +1364,12 @@ whisper.cpp's own temperature-fallback thresholds (`logprob_thold`,
 `no_speech_thold`, `entropy_thold`) are set from the same constants, so its retry
 and this post-filter judge a segment by one set of numbers.
 
-VBx's warm-start priors are left at FluidAudio's community-1 defaults. Raising
-them to fight the collapse (an earlier attempt) just trades it for the opposite
-failure, since a diffuse prior makes VBx keep the agglomerative init's cluster
-count.
+Pyannote keeps exclusive turns because `TranscriptFusion` allocates words by
+turn duration and `SpeakerTurnSmoothing` uses the gaps between adjacent turns.
+`FluidAudioPyannoteConfiguration` also pins VBx warm-start Fa/Fb to 0.07/0.8
+for both automatic and fixed counts. FluidAudio changed the overlap default
+in 0.18.2 and raised Fa to 0.1 in 0.18.8. The fixes to PLDA scaling and
+clustering on clean speech still apply.
 
 Every stage call is preceded by `ResourceGuard.requireTranscriptionHeadroom()`
 (`Infrastructure/ResourceGuard.swift`, 750MB disk floor), which throws
@@ -1387,13 +1386,13 @@ receiver must hop to the main actor itself.
 
 #### On-device Whisper (whisper.cpp)
 
-`.whisperCpp` is Whisper's accuracy and language coverage with nothing leaving
-the device. It is the one engine whose dependency is a **binary**: the app links
-whisper.cpp's official prebuilt XCFramework through the local
+`.whisperCpp` runs Whisper entirely on the device. The app links whisper.cpp's
+official prebuilt XCFramework through the local
 `Packages/WhisperCpp` package (`.binaryTarget(url:checksum:)`, so nothing large
 lands in git). Bumping the version means bumping the URL *and* the checksum
-(`swift package compute-checksum` on the release zip). Everything that touches
-the library is guarded by `#if canImport(whisper)` with a throwing `#else` stub —
+(`swift package compute-checksum` on the release zip). The v1.9.6 tag has no
+binary assets. Its release page links to b5907, which reports `1.9.6-dev`.
+The library is guarded by `#if canImport(whisper)` with a throwing `#else` stub —
 the same pattern the FluidAudio files use, and required because `KurnTests`
 doesn't link the package.
 
@@ -1460,7 +1459,7 @@ unavailable there), so `TranscriptionScheduler.pipelineUsesCoreML` covers it too
 
 #### FluidAudio on-device models and download consent
 
-FluidAudio is pinned to 0.18.0. Its `Diarizer`, `NemoTextProcessing` and `TTS`
+FluidAudio is pinned to 0.18.8. Its `Diarizer`, `NemoTextProcessing` and `TTS`
 traits are selected explicitly on the Xcode package reference, matching the
 upstream defaults. Without explicit selection Xcode can compile 0.18 without
 its diarization API, leaving `OfflineDiarizerManager` and related types missing.
@@ -1610,7 +1609,10 @@ independent of the post-recording ASR model:
   Auto use `FluidAudioMultilingualStreamingManager`, adapting
   `StreamingNemotronMultilingualAsrManager`. The explicit-language set is
   `en/es/fr/it/pt/de/zh/ja`, plus Auto. `FluidAudioAutomaticStreamingRuntime`
-  validates the relevant local installation before creating either manager.
+  validates both installations before creating either manager. The multilingual
+  loader uses `encoder_v2.mlmodelc` when present and `encoder.mlmodelc` otherwise.
+  Keep preflight aligned with that choice. Only the download path calls
+  `downloadVariant`, which may fetch v2 even when the original encoder works.
 - **`.nemotronUnified`** uses `FluidAudioUnifiedStreamingManager` /
   `StreamingUnifiedAsrManager` with the **fp16 streaming encoder** and the same
   25-language + Auto contract as Unified batch. Batch's offline encoder is not
