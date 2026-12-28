@@ -14,11 +14,8 @@
 //  behind from the record's own state instead of inferring intent from
 //  whichever side happened to change: an operation that never reached its
 //  model commit rolls back (files restored), one that committed replays
-//  forward (purge). The single genuinely in-doubt window — a death between
-//  the model save and the `.committed` marker — is resolved by consulting the
-//  authoritative store for exactly the file names the record itself lists,
-//  the same way a two-phase participant resolves an in-doubt transaction by
-//  asking its coordinator.
+//  forward (purge). For an in-doubt save, only a non-mirrored store can
+//  resolve the ambiguity. A mirrored store can lose rows at sign-out.
 //
 //  `RecordingTrash.sweep` still runs afterwards as the heuristic fallback for
 //  trash folders that predate the journal (or whose record could not be
@@ -81,6 +78,7 @@ enum RecordingOperationJournal {
     @MainActor
     static func performDelete(
         fileNames: [String],
+        fileHistory: LibraryFileHistory? = .active,
         fileManager: FileManager = .default,
         commit: () -> AppError?
     ) -> AppError? {
@@ -103,6 +101,7 @@ enum RecordingOperationJournal {
         }
 
         if journaled { journaled = advance(operationID, to: .committed, fileManager: fileManager) }
+        fileHistory?.enqueue(fileNames)
         RecordingTrash.purge(operationID: operationID)
         removeRecord(operationID, fileManager: fileManager)
         return nil
@@ -139,14 +138,14 @@ enum RecordingOperationJournal {
     /// recorded state; the sweep only ever sees pre-journal leftovers.
     /// Idempotent: every step is a move/remove that tolerates already-done.
     @MainActor
-    static func replay(context: ModelContext) {
+    static func replay(context: ModelContext, fileHistory: LibraryFileHistory? = .active) {
         let records = pendingRecords()
         guard !records.isEmpty else { return }
 
         for record in records {
             switch record.kind {
             case .delete:
-                replayDelete(record, context: context)
+                replayDelete(record, context: context, fileHistory: fileHistory)
             case .replace:
                 // `replaceItemAt` is atomic, so the file holds either the old
                 // or the new bytes — both valid. The only thing a death can
@@ -170,22 +169,21 @@ enum RecordingOperationJournal {
     }
 
     @MainActor
-    private static func replayDelete(_ record: Record, context: ModelContext) {
+    private static func replayDelete(_ record: Record, context: ModelContext, fileHistory: LibraryFileHistory?) {
         switch record.state {
         case .intent:
             // The model commit provably never ran: roll back whatever subset
             // of the moves happened.
             RecordingTrash.restore(operationID: record.id)
         case .trashed:
-            // In-doubt: the death fell between the model save and the
-            // `.committed` marker. The store is the authority — scoped to the
-            // file names this record owns, not a global inference.
-            if anyRowExists(for: record.fileNames, context: context) {
+            // A missing mirrored row cannot prove the save succeeded.
+            if fileHistory != nil || anyRowExists(for: record.fileNames, context: context) {
                 RecordingTrash.restore(operationID: record.id)
             } else {
                 RecordingTrash.purge(operationID: record.id)
             }
         case .committed:
+            fileHistory?.enqueue(record.fileNames)
             RecordingTrash.purge(operationID: record.id)
         }
     }

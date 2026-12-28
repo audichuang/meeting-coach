@@ -13,9 +13,7 @@ extension RecordingsDirectorySuite {
 @MainActor
 struct RecordingRecoveryTests {
 
-    /// With iCloud sync on, a file whose row vanished since the last sweep was
-    /// deleted on another device; re-adopting it would undo that delete.
-    @Test func removesAFileWhoseRowWasDeletedOnAnotherDevice() throws {
+    @Test func missingRowForNeverUploadedRecordingPreservesAudioInQuarantine() throws {
         let defaults = try #require(UserDefaults(suiteName: "RecordingRecoveryTests-\(UUID().uuidString)"))
         let container = TestModelContainer.make()
         let context = container.mainContext
@@ -36,7 +34,23 @@ struct RecordingRecoveryTests {
         RecordingRecovery.recoverOrphansOnActivate(modelContainer: container, syncEnabled: true, defaults: defaults)
 
         #expect(try context.fetch(FetchDescriptor<Recording>()).isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: url.path))
+        let item = try #require(RecordingQuarantine.items().first { $0.fileName == fileName })
+        defer { RecordingQuarantine.delete(item) }
+        #expect(try Data(contentsOf: item.fileURL).count > 0)
+    }
+
+    @Test func syncedAudioWaitsInPlaceForItsRowEvenAcrossEmptySweeps() throws {
+        let defaults = try #require(UserDefaults(suiteName: "RecordingRecoveryTests-\(UUID())"))
+        let container = TestModelContainer.make()
+        let name = AudioFileStore.fileName(meetingID: UUID())
+        let url = try Self.makeToneFile(named: name, seconds: 1.0)
+        defer { AudioFileStore.delete(fileName: name) }
+        defaults.set([name], forKey: LibraryFileSync.syncedFilesKey)
+        LibrarySync.rememberRecordingFiles([name], in: defaults)
+        for _ in 0..<2 {
+            RecordingRecovery.recoverOrphansOnActivate(modelContainer: container, syncEnabled: true, defaults: defaults)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
     }
 
     /// A restored or fresh store loses rows nobody deleted; its files must be

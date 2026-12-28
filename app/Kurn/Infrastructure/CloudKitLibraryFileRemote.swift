@@ -6,14 +6,19 @@ struct CloudKitLibraryFileRemote: LibraryFileRemote {
     static let recordType = "LibraryFile"
     static let assetKey = "file"
 
-    private let database: CKDatabase
+    private let container: CKContainer
+    private var database: CKDatabase { container.privateCloudDatabase }
 
     init(containerIdentifier: String = LibrarySync.containerIdentifier) {
-        database = CKContainer(identifier: containerIdentifier).privateCloudDatabase
+        container = CKContainer(identifier: containerIdentifier)
+    }
+
+    func accountID() async -> String? {
+        try? await container.userRecordID().recordName
     }
 
     private var operations: LibraryCloudOperations {
-        LibraryCloudOperations { database.add($0) }
+        LibraryCloudOperations { [database] in database.add($0) }
     }
 
     func upload(fileName: String, from url: URL, options: LibraryTransferOptions) async throws {

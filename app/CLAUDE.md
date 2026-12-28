@@ -510,16 +510,21 @@ once the iCloud entitlement exists (it also made the 1.7.0 store fail to open);
 the store reads the switch once per launch; launch sweeps that change a
 recording's capture or transcription state skip rows another device recorded
 (`Recording.isRecordedOnThisDevice`); and files travel separately through
-`LibraryFileSync` (one CloudKit `LibraryFile` record per file name),
-reconciled against the names already synced, so a delete anywhere removes the
-file everywhere. Transfer states are per file, not inferred from SwiftData
-mirroring succeeding. `LibraryTransferOutcome` distinguishes
+`LibraryFileSync` (one CloudKit `LibraryFile` record per file name).
+A missing row can mean sign-out or an incomplete import. Only a committed
+local delete (`RecordingOperationJournal` or `LibraryEraser`) queues a remote
+delete in `LibraryFileHistory`. After a successful import, online in the same
+account, drain that queue and keep unconfirmed entries across launches.
+For a delete on another device, remove the local copy only for a previously
+synced name when CloudKit confirms the record is absent and the row is still
+missing. A legacy synced name needs a live row and a positive remote lookup
+to establish its account. Keep synced audio in place during recovery and
+quarantine previously seen, unconfirmed orphans. Transfer states are per file. `LibraryTransferOutcome` distinguishes
 `waitingForNetwork`, `waitingForAccount`, `unknownOutcome`, `retryLater` and
 `failed`: an absent source asset keeps polling without consuming the failure
 budget, and an uncertain upload checks the remote before resending.
-`forgetSyncedFiles` clears both the synced names and uncertain-upload journal
-on store recovery (`ModelStoreRecoveryViewModel`), or missing rows could be
-read as deletes. Compaction stays local-only (no re-upload of synced files)
+`forgetSyncedFiles` resets the file history, including pending deletes,
+when `ModelStoreRecoveryViewModel` replaces the store. Compaction stays local-only (no re-upload of synced files)
 and skips files uploading or with unconfirmed uploads. TestFlight and App
 Store builds use CloudKit's Production environment: deploy the schema from
 the Development environment in the CloudKit console before shipping a model
@@ -2118,7 +2123,9 @@ that writes audio, the store, or the network:
   launch. `RecordingOperationJournal` records every delete/replace boundary with
   `intent` → `trashed` → `committed` states; unreadable records are quarantined
   under `Journal/Unreadable` (never dropped), and `advance(_:to:)` returns `Bool`
-  so a failed rewrite surfaces as a reliability event.
+  so a failed rewrite surfaces as a reliability event. With mirroring on,
+  restore ambiguous trash, even if no rows are visible. Only `committed`
+  authorizes replay of a remote delete.
 - **"Delete All Data" erases the recovery copies too.** Every durability
   mechanism above keeps meeting content somewhere on purpose — store backups
   and quarantined stores are whole copies of every transcript, the recordings'

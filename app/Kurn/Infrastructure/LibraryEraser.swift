@@ -38,13 +38,16 @@ enum LibraryEraser {
     @discardableResult
     static func eraseAll(
         context: ModelContext,
+        fileHistory: LibraryFileHistory? = .active,
         removeFiles: () -> Int = { eraseFiles(appSupportDirectory: ModelStoreBootCoordinator.systemAppSupportDirectory()) }
     ) throws -> Int {
         let runID = OperationID()
         let startedAt = Date()
         ReliabilityLog.record(ReliabilityEvent(operationID: runID, operation: "library_erase", outcome: .started))
         do {
+            let names = fileHistory == nil ? [] : try LibraryFileSync.items(in: context).map(\.fileName)
             try eraseModels(in: context)
+            fileHistory?.enqueue(names)
         } catch {
             ReliabilityLog.record(ReliabilityEvent(
                 operationID: runID, operation: "library_erase", stage: "persistence",

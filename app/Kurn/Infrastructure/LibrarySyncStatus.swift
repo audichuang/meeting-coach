@@ -49,6 +49,7 @@ final class LibrarySyncStatus {
     let isEnabled: Bool
     let fileSync: LibraryFileSync?
     private(set) var accountAvailable: Bool?
+    private var imports: Set<UUID> = []
     private(set) var activity = LibrarySyncActivity()
     @ObservationIgnored private let onSyncRequested: @MainActor () -> Void
     @ObservationIgnored var observers: [NSObjectProtocol] = []
@@ -94,7 +95,10 @@ final class LibrarySyncStatus {
     func record(id: UUID, isImport: Bool, endedAt: Date?, succeeded: Bool) {
         activity.record(id: id, endedAt: endedAt, succeeded: succeeded)
         // Rows from another device have landed; their files can follow now.
-        if isImport, endedAt != nil, succeeded { onSyncRequested() }
+        guard isImport else { return }
+        if endedAt == nil { imports.insert(id) } else { imports.remove(id) }
+        fileSync?.importComplete = endedAt != nil && succeeded && imports.isEmpty
+        if endedAt != nil, succeeded { onSyncRequested() }
     }
 
     func accountChanged() {

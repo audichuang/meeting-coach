@@ -1,0 +1,286 @@
+import CloudKit
+import Foundation
+import KurnCore
+import Testing
+@testable import Kurn
+
+extension RecordingsDirectorySuite.LibraryFileSyncTests {
+    @Test func emptyStoreAfterSignOutAndBackInWhileClosedKeepsBothCopies() async throws {
+        let name = "\(UUID().uuidString)_5.m4a"
+        let url = try writeRecording(name, "old")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
+
+        let relaunched = makeSync(remote)
+        finishImport(relaunched)
+        await relaunched.reconcile([])
+
+        #expect(remote.deleted.isEmpty)
+        #expect(remote.stored[name] == Data("old".utf8))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(LibraryFileSync.syncedFiles(in: defaults) == [name])
+    }
+
+    private func finishImport(_ sync: LibraryFileSync) {
+        let status = LibrarySyncStatus(isEnabled: true, fileSync: sync)
+        status.setAccountAvailable(true)
+        status.record(id: UUID(), isImport: true, endedAt: Date(), succeeded: true)
+    }
+
+    @Test func onlySameAccountConfirmedRemoteAbsenceRemovesLocalCopy() async throws {
+        let name = "\(UUID())_1.m4a"
+        let url = try writeRecording(name, "keep")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        let item = LibraryFileSync.Item(kind: .recording, fileName: name, isReady: true)
+        let original = makeSync(remote)
+        finishImport(original)
+        await original.reconcile([item])
+        remote.removeElsewhere(name)
+
+        let sync = makeSync(remote)
+        sync.accountAvailable = true
+        await sync.reconcile([]) // Initial import hasn't completed.
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        finishImport(sync)
+        for available in [false, nil, true] as [Bool?] {
+            sync.accountAvailable = available
+            remote.account = available == true ? "different" : "original"
+            await sync.reconcile([])
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        }
+        remote.account = nil
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        remote.account = "original"
+        let offline = LibraryFileSync(remote: remote, defaults: defaults, path: {
+            .init(isExpensive: false, isConstrained: false, isConnected: false)
+        })
+        finishImport(offline)
+        await offline.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        remote.beforeExists = { throw CKError(.networkUnavailable) }
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        remote.beforeExists = { remote.account = "different" }
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+
+        remote.account = "original"
+        remote.beforeExists = {}
+        await sync.reconcile([])
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(LibraryFileSync.syncedFiles(in: defaults).isEmpty)
+        #expect(remote.deleted.isEmpty)
+    }
+
+    @Test func lostUploadReplyAndMissingRowNeverAuthorizeDeletion() async throws {
+        let name = "\(UUID()).m4a"
+        let url = try writeRecording(name, "only copy")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        remote.uploadErrors = [CKError(.serverResponseLost)]
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
+        #expect(sync.protectedUploads.contains(name))
+        let next = makeSync(remote)
+        finishImport(next)
+        await next.reconcile([])
+        #expect(remote.deleted.isEmpty)
+        #expect(try Data(contentsOf: url) == Data("only copy".utf8))
+    }
+
+    @Test func outstandingAndFailedImportsDeferDeletionUntilSuccess() async throws {
+        let name = "\(UUID()).m4a"
+        let url = try writeRecording(name, "old")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        let status = LibrarySyncStatus(isEnabled: true, fileSync: sync)
+        status.setAccountAvailable(true)
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
+        remote.removeElsewhere(name)
+        let first = UUID(), second = UUID()
+        status.record(id: first, isImport: true, endedAt: nil, succeeded: false)
+        status.record(id: second, isImport: true, endedAt: nil, succeeded: false)
+        status.record(id: first, isImport: true, endedAt: Date(), succeeded: true)
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        status.record(id: second, isImport: true, endedAt: Date(), succeeded: false)
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        status.record(id: UUID(), isImport: true, endedAt: Date(), succeeded: true)
+        await sync.reconcile([])
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test func switchingDuringUploadCannotCreateEvidenceForTheOldAccount() async throws {
+        let name = "\(UUID()).m4a"
+        let url = try writeRecording(name, "keep")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        remote.beforeUpload = { remote.account = "different" }
+        let sync = makeSync(remote)
+        finishImport(sync)
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
+        remote.account = "original"
+        remote.removeElsewhere(name)
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(remote.deleted.isEmpty)
+    }
+
+    @Test func returningRowDuringRemoteProbePreventsLocalRemoval() async throws {
+        let name = "\(UUID())_2.m4a"
+        let url = try writeRecording(name, "original")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        let item = LibraryFileSync.Item(kind: .recording, fileName: name, isReady: true)
+        await sync.reconcile([item])
+        remote.removeElsewhere(name)
+        remote.beforeExists = { await sync.reconcile([item]) }
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        #expect(remote.deleted.isEmpty)
+    }
+
+    @Test func failedLegacyDownloadCannotProveOwnershipOfARestoredFile() async throws {
+        let name = "\(UUID()).m4a"
+        defaults.set([name], forKey: "librarySync.syncedFiles")
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
+        let url = try writeRecording(name, "restored")
+        defer { AudioFileStore.delete(fileName: name) }
+        await sync.reconcile([])
+        #expect(try Data(contentsOf: url) == Data("restored".utf8))
+        #expect(remote.deleted.isEmpty)
+    }
+
+    @Test func oldSyncedNamesNeedPositiveEvidenceBeforeFollowingAnotherDevicesDelete() async throws {
+        let name = "\(UUID())_3.m4a"
+        let url = try writeRecording(name, "legacy")
+        defer { AudioFileStore.delete(fileName: name) }
+        defaults.set([name], forKey: LibraryFileSync.syncedFilesKey)
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        await sync.reconcile([])
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        remote.seed(name, Data("legacy".utf8))
+        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
+        await sync.reconcile([])
+        #expect(FileManager.default.fileExists(atPath: url.path))
+        remote.removeElsewhere(name)
+        await sync.reconcile([])
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+        #expect(remote.deleted.isEmpty)
+    }
+
+    enum Deletion: CaseIterable {
+        case meeting, selection, recording, photo, attachment, eraseAll
+    }
+
+    @Test(arguments: Deletion.allCases)
+    func committedDeleteSurvivesOfflineRelaunchAndRetriesOnlyOnOriginalAccount(_ action: Deletion) async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Files")
+        let audio = "\(UUID()).m4a", picture = "\(UUID()).jpg", document = "\(UUID()).pdf"
+        let recording = Recording(meeting: meeting, fileName: audio, duration: 1)
+        let photo = MeetingPhoto(recording: recording, fileName: picture, capturedAt: 1)
+        let attachment = MeetingAttachment(meeting: meeting, fileName: document, displayName: "A", pageCount: 1)
+        context.insert(meeting)
+        context.insert(recording)
+        context.insert(photo)
+        context.insert(attachment)
+        try context.save()
+        defer {
+            AudioFileStore.delete(fileName: audio)
+            PhotoFileStore.delete(fileName: picture)
+            AttachmentFileStore.delete(fileName: document)
+        }
+        let remote = FakeLibraryFileRemote()
+        let names: Set<String> = [audio, picture, document]
+        for name in names { remote.seed(name, Data([1])) }
+        let first = makeSync(remote)
+        finishImport(first)
+        await first.sync(context: context)
+        let history = LibraryFileHistory(defaults: defaults)
+        let library = MeetingLibrary(context: context, fileHistory: history)
+        let expected: Set<String>
+        switch action {
+        case .meeting: try library.deleteMeeting(meeting); expected = names
+        case .selection: try library.deleteMeetings([meeting]); expected = names
+        case .recording: try library.deleteRecording(recording); expected = [audio, picture]
+        case .photo: try library.deletePhoto(photo); expected = [picture]
+        case .attachment: try library.deleteAttachment(attachment); expected = [document]
+        case .eraseAll:
+            try LibraryEraser.eraseAll(context: context, fileHistory: history, removeFiles: { 0 })
+            expected = names
+        }
+        let offline = LibraryFileSync(remote: remote, defaults: defaults, path: {
+            .init(isExpensive: false, isConstrained: false, isConnected: false)
+        })
+        finishImport(offline)
+        await offline.sync(context: context)
+        #expect(remote.deleted.isEmpty)
+
+        let next = makeSync(remote)
+        next.accountAvailable = true
+        await next.sync(context: context)
+        #expect(remote.deleted.isEmpty)
+        remote.account = "different"
+        finishImport(next)
+        await next.sync(context: context)
+        #expect(remote.deleted.isEmpty)
+        remote.account = "original"
+        next.accountAvailable = false
+        await next.sync(context: context)
+        next.accountAvailable = nil
+        await next.sync(context: context)
+        #expect(remote.deleted.isEmpty)
+        finishImport(next)
+        remote.deleteFails = true
+        await next.sync(context: context)
+        #expect(remote.deleted == expected.sorted())
+        #expect(Set(remote.stored.keys) == names)
+        remote.deleteFails = false
+        let retry = makeSync(remote)
+        finishImport(retry)
+        await retry.sync(context: context)
+        await retry.sync(context: context)
+        #expect(remote.deleted == expected.sorted() + expected.sorted())
+        #expect(Set(remote.stored.keys) == names.subtracting(expected))
+    }
+
+    @Test func failedModelCommitDoesNotQueueRemoteRemoval() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Keep")
+        let name = "\(UUID()).m4a"
+        context.insert(meeting)
+        context.insert(Recording(meeting: meeting, fileName: name, duration: 1))
+        try context.save()
+        _ = try writeRecording(name, "keep")
+        defer { AudioFileStore.delete(fileName: name) }
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        await sync.sync(context: context)
+        let library = MeetingLibrary(context: context, fileHistory: LibraryFileHistory(defaults: defaults), persist: { _ in .persistenceFailed("test") })
+        #expect(throws: AppError.self) { try library.deleteMeeting(meeting) }
+        await sync.reconcile([])
+        #expect(remote.deleted.isEmpty)
+        #expect(remote.stored[name] != nil)
+    }
+}

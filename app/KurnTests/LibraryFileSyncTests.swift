@@ -18,6 +18,11 @@ final class FakeLibraryFileRemote: LibraryFileRemote {
 
     func seed(_ fileName: String, _ data: Data) { stored[fileName] = data }
 
+    var account: String? = "original"
+    func accountID() async -> String? { account }
+    func removeElsewhere(_ name: String) { stored[name] = nil }
+    var beforeExists: () async throws -> Void = {}
+    var deleteFails = false
     var downloadErrors: [Error] = []
     var uploadErrors: [Error] = []
     var commitBeforeError = false
@@ -28,18 +33,20 @@ final class FakeLibraryFileRemote: LibraryFileRemote {
 
     func exists(fileName: String, options: LibraryTransferOptions) async throws -> Bool {
         calls.append("exists")
+        try await beforeExists()
         return stored[fileName] != nil
     }
 
     func upload(fileName: String, from url: URL, options: LibraryTransferOptions) async throws {
         calls.append("upload")
+        let data = try Data(contentsOf: url)
         await beforeUpload()
         observe(options)
         if !uploadErrors.isEmpty {
-            if commitBeforeError { stored[fileName] = try Data(contentsOf: url) }
+            if commitBeforeError { stored[fileName] = data }
             throw uploadErrors.removeFirst()
         }
-        stored[fileName] = try Data(contentsOf: url)
+        stored[fileName] = data
     }
 
     func download(fileName: String, options: LibraryTransferOptions) async throws -> URL? {
@@ -55,6 +62,7 @@ final class FakeLibraryFileRemote: LibraryFileRemote {
 
     func delete(fileNames: [String]) async -> Set<String> {
         deleted += fileNames
+        if deleteFails { return [] }
         for name in fileNames { stored[name] = nil }
         return Set(fileNames)
     }
@@ -65,9 +73,9 @@ final class FakeLibraryFileRemote: LibraryFileRemote {
 extension RecordingsDirectorySuite {
 @MainActor
 struct LibraryFileSyncTests {
-    private let defaults = UserDefaults(suiteName: "LibraryFileSyncTests-\(UUID().uuidString)")!
+    let defaults = UserDefaults(suiteName: "LibraryFileSyncTests-\(UUID().uuidString)")!
 
-    private func makeSync(
+    func makeSync(
         _ remote: FakeLibraryFileRemote,
         checkSpace: @escaping (Int64) throws -> Void = { _ in },
         now: @escaping () -> Date = Date.init
@@ -76,7 +84,7 @@ struct LibraryFileSyncTests {
                         checkSpace: checkSpace, now: now)
     }
 
-    private func writeRecording(_ fileName: String, _ bytes: String) throws -> URL {
+    func writeRecording(_ fileName: String, _ bytes: String) throws -> URL {
         let url = try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(fileName)
         try Data(bytes.utf8).write(to: url)
         return url
@@ -288,23 +296,6 @@ struct LibraryFileSyncTests {
         #expect(sync.states[name] == .failed(reason: AppError.resourceUnavailable("Space").localizedDescription, retryable: true))
         #expect(remote.calls.isEmpty)
     }
-
-    @Test func deletesASyncedFileWhoseRowIsGone() async throws {
-        let name = "\(UUID().uuidString)_5.m4a"
-        let url = try writeRecording(name, "old")
-        defer { AudioFileStore.delete(fileName: name) }
-        let remote = FakeLibraryFileRemote()
-        let sync = makeSync(remote)
-        await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
-
-        await sync.reconcile([])
-
-        #expect(remote.deleted == [name])
-        #expect(remote.stored.isEmpty)
-        #expect(!FileManager.default.fileExists(atPath: url.path))
-        #expect(LibraryFileSync.syncedFiles(in: defaults).isEmpty)
-    }
-
     @Test func forgettingSyncedFilesKeepsEverything() async throws {
         let name = "\(UUID().uuidString)_6.m4a"
         let url = try writeRecording(name, "keep")

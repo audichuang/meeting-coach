@@ -214,6 +214,9 @@ struct LibraryTransferRecoveryTests {
         try Data([1]).write(to: local)
         defer { try? FileManager.default.removeItem(at: local) }
         let sync = makeSync()
+        let status = LibrarySyncStatus(isEnabled: true, fileSync: sync)
+        status.setAccountAvailable(true)
+        status.record(id: UUID(), isImport: true, endedAt: Date(), succeeded: true)
         remote.uploadErrors = [CKError(.quotaExceeded)]
         await sync.sync(context: context)
         #expect(sync.protectedUploads.isEmpty)
@@ -226,8 +229,7 @@ struct LibraryTransferRecoveryTests {
         let retry = Task { await sync.retry(item, context: context) }
         for await _ in started {}
         #expect(!sync.beginCompaction(item.fileName))
-        context.delete(recording)
-        try context.save()
+        try MeetingLibrary(context: context, fileHistory: LibraryFileHistory(defaults: defaults)).deleteRecording(recording)
         await sync.sync(context: context)
         #expect(remote.deleted.isEmpty)
         resume.finish()

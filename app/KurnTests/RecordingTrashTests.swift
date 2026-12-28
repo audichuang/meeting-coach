@@ -127,7 +127,7 @@ struct RecordingTrashTests {
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
         #expect(!FileManager.default.fileExists(atPath: file.url.path))
 
-        RecordingTrash.sweep(context: context)
+        RecordingTrash.sweep(context: context, syncEnabled: false)
 
         #expect(FileManager.default.fileExists(atPath: file.url.path))
     }
@@ -141,7 +141,7 @@ struct RecordingTrashTests {
         let operationID = UUID()
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
 
-        RecordingTrash.sweep(context: context)
+        RecordingTrash.sweep(context: context, syncEnabled: false)
 
         RecordingTrash.restore(operationID: operationID)
         #expect(!FileManager.default.fileExists(atPath: file.url.path))
@@ -149,7 +149,7 @@ struct RecordingTrashTests {
 
     @Test func sweepWithNoTrashFoldersDoesNotThrowOrCrash() {
         let context = makeContext()
-        RecordingTrash.sweep(context: context)
+        RecordingTrash.sweep(context: context, syncEnabled: false)
     }
 
     // MARK: - capture journal
@@ -182,7 +182,7 @@ struct RecordingTrashTests {
         try context.save()
 
         RecordingTrash.trash(fileNames: [fileName], operationID: UUID())
-        RecordingTrash.sweep(context: context)
+        RecordingTrash.sweep(context: context, syncEnabled: false)
 
         #expect(FileManager.default.fileExists(atPath: journalURL.path))
     }

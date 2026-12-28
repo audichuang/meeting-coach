@@ -102,7 +102,7 @@ struct RecordingOperationJournalTests {
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
         try writeRecord(id: operationID, kind: .delete, fileNames: [file.name], state: .intent)
 
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         #expect(FileManager.default.fileExists(atPath: file.url.path))
         #expect(!hasRecord(operationID))
@@ -125,7 +125,7 @@ struct RecordingOperationJournalTests {
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
         try writeRecord(id: operationID, kind: .delete, fileNames: [file.name], state: .trashed)
 
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         #expect(FileManager.default.fileExists(atPath: file.url.path))
         #expect(!hasRecord(operationID))
@@ -149,7 +149,7 @@ struct RecordingOperationJournalTests {
         RecordingTrash.trash(fileNames: [fileName], operationID: operationID)
         try writeRecord(id: operationID, kind: .delete, fileNames: [fileName], state: .trashed)
 
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         #expect(FileManager.default.fileExists(atPath: AttachmentFileStore.resolveURL(fileName: fileName).path))
         #expect(!hasRecord(operationID))
@@ -164,11 +164,51 @@ struct RecordingOperationJournalTests {
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
         try writeRecord(id: operationID, kind: .delete, fileNames: [file.name], state: .trashed)
 
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         RecordingTrash.restore(operationID: operationID)
         #expect(!FileManager.default.fileExists(atPath: file.url.path))
         #expect(!hasRecord(operationID))
+    }
+
+    @Test func mirroredStoreOnlyReplaysCommittedDeletes() throws {
+        let defaults = try #require(UserDefaults(suiteName: "Journal-\(UUID())"))
+        let history = LibraryFileHistory(defaults: defaults)
+        let context = makeContext()
+        let committed = try makeAudioFile()
+        let interrupted = try makeAudioFile()
+        defer {
+            AudioFileStore.delete(fileName: committed.name)
+            AudioFileStore.delete(fileName: interrupted.name)
+        }
+        history.accounts = [committed.name: "original", interrupted.name: "original"]
+        for (file, state) in [(committed, RecordingOperationJournal.State.committed), (interrupted, .trashed)] {
+            let id = UUID()
+            RecordingTrash.trash(fileNames: [file.name], operationID: id)
+            try writeRecord(id: id, kind: .delete, fileNames: [file.name], state: state)
+        }
+        RecordingOperationJournal.replay(context: context, fileHistory: history)
+        #expect(history.pending == [committed.name])
+        #expect(!FileManager.default.fileExists(atPath: committed.url.path))
+        #expect(FileManager.default.fileExists(atPath: interrupted.url.path))
+    }
+
+    @Test func mirroredTrashWithoutCommitEvidenceSurvivesARestoreCollision() throws {
+        let context = makeContext()
+        let file = try makeAudioFile()
+        let id = UUID()
+        defer {
+            RecordingTrash.purge(operationID: id)
+            AudioFileStore.delete(fileName: file.name)
+        }
+        let original = try Data(contentsOf: file.url)
+        RecordingTrash.trash(fileNames: [file.name], operationID: id)
+        try Data([7]).write(to: file.url)
+        RecordingTrash.sweep(context: context, syncEnabled: true)
+        #expect(try Data(contentsOf: file.url) == Data([7]))
+        try FileManager.default.removeItem(at: file.url)
+        RecordingTrash.sweep(context: context, syncEnabled: true)
+        #expect(try Data(contentsOf: file.url) == original)
     }
 
     @Test func replayPurgesCommittedOperation() throws {
@@ -180,7 +220,7 @@ struct RecordingOperationJournalTests {
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
         try writeRecord(id: operationID, kind: .delete, fileNames: [file.name], state: .committed)
 
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         RecordingTrash.restore(operationID: operationID)
         #expect(!FileManager.default.fileExists(atPath: file.url.path))
@@ -195,8 +235,8 @@ struct RecordingOperationJournalTests {
         RecordingTrash.trash(fileNames: [file.name], operationID: operationID)
         try writeRecord(id: operationID, kind: .delete, fileNames: [file.name], state: .intent)
 
-        RecordingOperationJournal.replay(context: context)
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         #expect(FileManager.default.fileExists(atPath: file.url.path))
         #expect(RecordingOperationJournal.pendingRecords().isEmpty)
@@ -213,7 +253,7 @@ struct RecordingOperationJournalTests {
         let operationID = UUID()
         try writeRecord(id: operationID, kind: .replace, fileNames: [file.name], state: .intent)
 
-        RecordingOperationJournal.replay(context: context)
+        RecordingOperationJournal.replay(context: context, fileHistory: nil)
 
         #expect(FileManager.default.fileExists(atPath: file.url.path))
         #expect(!hasRecord(operationID))

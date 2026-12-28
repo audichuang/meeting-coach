@@ -31,6 +31,7 @@ import SwiftData
 @MainActor
 struct MeetingLibrary {
     let context: ModelContext
+    private let fileHistory: LibraryFileHistory?
     /// Commits the context. Production saves it; a test substitutes a failing
     /// commit to reach the rollback paths, which a real store will not fail on
     /// demand.
@@ -44,11 +45,13 @@ struct MeetingLibrary {
 
     init(
         context: ModelContext,
+        fileHistory: LibraryFileHistory? = .active,
         persist: @escaping @MainActor (ModelContext) -> AppError? = { $0.saveOrError() },
         onMeetingsDeleted: @escaping @MainActor (Set<UUID>) -> Void = { _ in },
         onRecordingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in }
     ) {
         self.context = context
+        self.fileHistory = fileHistory
         self.persist = persist
         self.onMeetingsDeleted = onMeetingsDeleted
         self.onRecordingsDeleted = onRecordingsDeleted
@@ -368,7 +371,7 @@ struct MeetingLibrary {
     }
 
     private func journaledDelete(fileNames: [String], mutation: () -> Void) throws(AppError) {
-        let failure = RecordingOperationJournal.performDelete(fileNames: fileNames) {
+        let failure = RecordingOperationJournal.performDelete(fileNames: fileNames, fileHistory: fileHistory) {
             mutation()
             return persist(context)
         }

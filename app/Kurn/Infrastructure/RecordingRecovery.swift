@@ -159,13 +159,17 @@ enum RecordingRecovery {
             includingPropertiesForKeys: nil
         )) ?? []
 
-        let deletedElsewhere = syncEnabled ? LibrarySync.seenRecordingFiles(in: defaults) : []
+        let history = LibraryFileHistory(defaults: defaults)
+        let synced = syncEnabled ? history.synced : []
+        let seen = syncEnabled ? LibrarySync.seenRecordingFiles(in: defaults).union(history.uncertain) : []
         for url in items where url.pathExtension.lowercased() == "m4a" {
             let fileName = url.lastPathComponent
             guard !known.contains(fileName) else { continue }
-            if deletedElsewhere.contains(fileName) {
-                AudioFileStore.delete(fileName: fileName)
-                AppLog.recorder.atNotice.notice("recovery: removed \(fileName, privacy: .public), deleted on another device")
+            // A mirrored row can disappear during account changes or before import.
+            // Only file sync can verify a remote deletion. Keep its copy in place.
+            guard !synced.contains(fileName) else { continue }
+            if seen.contains(fileName) {
+                RecordingQuarantine.quarantine(fileAt: url, reason: .unknown)
                 continue
             }
             if recover(fileName: fileName, at: url, context: context) {

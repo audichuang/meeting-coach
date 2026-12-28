@@ -3,7 +3,7 @@
 //  Kurn
 //
 //  Opt-in iCloud mirroring of the library (the SwiftData store through
-//  CloudKit's private database; recordings follow in `RecordingAudioSync`).
+//  CloudKit's private database; recordings follow in `LibraryFileSync`).
 //  Off by default. The setting is read once, when the store opens: SwiftData
 //  cannot switch a live container's mirroring, so a change applies at the
 //  next launch. Every other `ModelConfiguration` in the app and its tests
@@ -29,14 +29,11 @@ enum LibrarySync {
         enabled ? .private(containerIdentifier) : .none
     }
 
-    // MARK: - Deletions from another device
+    // MARK: - Orphan recovery
 
     static let seenRecordingFilesKey = "librarySync.seenRecordingFiles"
 
-    /// Recording file names that had a row at the last orphan sweep. A local
-    /// delete moves the file to the trash before the row goes, so with sync on
-    /// a file here whose row has vanished was deleted on another device, and
-    /// recovery must remove it rather than re-adopt it into its meeting.
+    /// A missing previously seen row is not a new orphan to reattach automatically.
     static func seenRecordingFiles(in defaults: UserDefaults = .standard) -> Set<String> {
         Set(defaults.stringArray(forKey: seenRecordingFilesKey) ?? [])
     }
@@ -46,7 +43,7 @@ enum LibrarySync {
     }
 
     /// A restored or fresh store drops rows without anyone deleting them, so
-    /// the last sweep's list no longer means "deleted elsewhere".
+    /// let recovery reattach its orphaned audio.
     static func forgetSeenRecordingFiles(in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: seenRecordingFilesKey)
     }

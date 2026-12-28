@@ -24,6 +24,8 @@ extension LibrarySyncStatus {
         })
         observers.append(center.addObserver(forName: .CKAccountChanged, object: nil, queue: nil) { [weak self] _ in
             Task { @MainActor in
+                self?.setAccountAvailable(nil)
+                self?.fileSync?.importComplete = false
                 await self?.refreshAccount()
                 self?.accountChanged()
             }

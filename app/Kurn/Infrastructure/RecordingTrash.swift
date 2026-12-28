@@ -16,12 +16,8 @@
 //  immediately; a process death leaves a trash folder for `sweep(context:)`
 //  to reconcile on the next launch or foreground activation.
 //
-//  Reconciliation does not have to infer intent from ambiguous state: a
-//  `Recording` row is deleted inside the same `ModelContext.save()` call that
-//  makes its trashed files eligible for purge, and that save is itself
-//  atomic. So a trashed file's row either still exists (the mutation never
-//  committed — restore) or it does not (the mutation committed — purge).
-//  There is no third state to guess at.
+//  Only a local-only store can prove a delete committed by row absence.
+//  A mirrored store restores ambiguous trash and defers to file sync.
 //
 
 import Foundation
@@ -114,14 +110,15 @@ enum RecordingTrash {
     static func restore(operationID: UUID) {
         let fm = FileManager.default
         let opDirectory = operationDirectory(operationID)
-        for source in SourceDirectory.allCases {
-            let sourceDirectory = opDirectory.appendingPathComponent(source.rawValue, isDirectory: true)
-            guard let items = try? fm.contentsOfDirectory(at: sourceDirectory, includingPropertiesForKeys: nil) else {
-                continue
-            }
+        // A re-import may have recreated the destination. Never purge the
+        // original if a directory cannot be read or a move fails.
+        guard let directories = try? fm.contentsOfDirectory(at: opDirectory, includingPropertiesForKeys: nil) else { return }
+        for directory in directories {
+            guard let source = SourceDirectory(rawValue: directory.lastPathComponent),
+                  let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
             for url in items {
                 let destinationURL = source.url.appendingPathComponent(url.lastPathComponent)
-                try? fm.moveItem(at: url, to: destinationURL)
+                guard (try? fm.moveItem(at: url, to: destinationURL)) != nil else { return }
                 RecordingProtection.apply(to: destinationURL)
             }
         }
@@ -131,7 +128,7 @@ enum RecordingTrash {
     /// Launch/foreground reconciliation for trash folders left over by a
     /// process that died between `trash(fileNames:operationID:)` and this
     /// operation's `purge`/`restore`. Safe to call unconditionally.
-    static func sweep(context: ModelContext) {
+    static func sweep(context: ModelContext, syncEnabled: Bool = LibrarySync.enabledAtLaunch) {
         let fm = FileManager.default
         guard let operationFolders = try? fm.contentsOfDirectory(
             at: trashRootURL, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]
@@ -153,7 +150,7 @@ enum RecordingTrash {
 
         for folder in operationFolders {
             guard let operationID = UUID(uuidString: folder.lastPathComponent) else { continue }
-            if containsAnyFile(in: folder, matching: knownFileNames) {
+            if syncEnabled || containsAnyFile(in: folder, matching: knownFileNames) {
                 restore(operationID: operationID)
             } else {
                 purge(operationID: operationID)

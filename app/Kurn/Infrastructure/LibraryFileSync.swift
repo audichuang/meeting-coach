@@ -9,12 +9,9 @@
 //  (`CloudKitLibraryFileRemote`); the files never go into the store, which
 //  would hold a second copy of every recording on each device.
 //
-//  A pass reconciles against `syncedFiles`, the names this device has already
-//  uploaded or downloaded: a device that has a file nobody has synced yet
-//  uploads it, a device missing one downloads it, and a synced name whose
-//  row is gone was deleted (here or on another device), so its remote record
-//  and local copy go too. Many views build their own `MeetingLibrary`, so
-//  deletes are found by this reconciliation rather than by a delete hook.
+//  Row absence may be temporary. Only committed local deletions authorize
+//  remote writes. To follow another device's deletion we also require a
+//  previously confirmed copy in this account and a fresh negative lookup.
 //
 
 import Foundation
@@ -24,6 +21,7 @@ import SwiftData
 
 /// The remote half, injected so the reconciliation is testable without iCloud.
 protocol LibraryFileRemote: Sendable {
+    func accountID() async -> String?
     func upload(fileName: String, from url: URL, options: LibraryTransferOptions) async throws
     func exists(fileName: String, options: LibraryTransferOptions) async throws -> Bool
     /// A local copy of the remote file, or nil when no device has uploaded it yet.
@@ -70,14 +68,12 @@ final class LibraryFileSync {
         }
     }
 
-    static let syncedFilesKey = "librarySync.syncedFiles"
-
-    private static let uncertainUploadsKey = "librarySync.uncertainUploads"
+    nonisolated static let syncedFilesKey = LibraryFileHistory.syncedFilesKey
     private(set) var states: [String: LibraryFileState] = [:]
     @ObservationIgnored private var transfers: [String: Task<Bool, Error>] = [:]
     @ObservationIgnored private var progressTokens: [String: UUID] = [:]
     @ObservationIgnored private let remote: any LibraryFileRemote
-    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let history: LibraryFileHistory
     @ObservationIgnored private let policy: () -> LargeTransferPolicy
     @ObservationIgnored private let path: () -> NetworkPathSnapshot
     @ObservationIgnored private let checkSpace: (Int64) throws -> Void
@@ -97,6 +93,7 @@ final class LibraryFileSync {
     @ObservationIgnored private var needsRerun = false
     @ObservationIgnored private var compacting: Set<String> = []
     var accountAvailable: Bool?
+    var importComplete = false
 
     init(
         remote: any LibraryFileRemote, defaults: UserDefaults = .standard,
@@ -110,7 +107,7 @@ final class LibraryFileSync {
         }
     ) {
         self.remote = remote
-        self.defaults = defaults
+        self.history = LibraryFileHistory(defaults: defaults)
         self.policy = policy
         self.path = path
         self.checkSpace = checkSpace
@@ -181,7 +178,7 @@ final class LibraryFileSync {
     }
 
     private func runPass(_ items: [Item]) async {
-        let synced = Self.syncedFiles(in: defaults)
+        let synced = history.synced
         let live = Set(items.map(\.fileName))
         states = states.filter { name, state in
             guard live.contains(name) else { return false }
@@ -196,17 +193,7 @@ final class LibraryFileSync {
         let ready = Set(items.filter(\.isReady).map(\.fileName))
         deadlines = deadlines.filter { ready.contains($0.key) }
         attempts = attempts.filter { live.contains($0.key) }
-        let gone = synced.union(uncertainUploads).subtracting(live)
-        if !gone.isEmpty {
-            let removed = await remote.delete(fileNames: gone.sorted())
-            for name in gone {
-                AudioFileStore.delete(fileName: name)
-                try? FileManager.default.removeItem(at: Kind.photo.localURL(fileName: name))
-                try? FileManager.default.removeItem(at: Kind.attachment.localURL(fileName: name))
-            }
-            uncertainUploads.subtract(removed)
-            Self.save(Self.syncedFiles(in: defaults).subtracting(removed), in: defaults)
-        }
+        await reconcileDeletions(synced: synced, live: live)
 
         var pending: [Item] = []
         for item in items where item.isReady {
@@ -265,11 +252,20 @@ final class LibraryFileSync {
 }
 
 extension LibraryFileSync {
+    private func transferAccount(_ name: String) async -> String? {
+        guard let account = await remote.accountID(), accountAvailable != false else { return nil }
+        if let previous = history.accounts[name] { return previous == account ? account : nil }
+        // Bind new names before sending: a delete can commit during upload.
+        // A pre-upgrade synced name must first pass the positive metadata probe.
+        if !history.synced.contains(name) { history.accounts[name] = account }
+        return account
+    }
+
     private func runTransfer(_ item: Item, userInitiated: Bool) async throws -> Bool {
         let name = item.fileName
         let local = item.kind.localURL(fileName: name)
         let upload = FileManager.default.fileExists(atPath: local.path)
-        if upload && (userInitiated || Self.syncedFiles(in: defaults).contains(name)) { return true }
+        if upload && (userInitiated || history.synced.contains(name)) { return true }
         if upload && compacting.contains(name) { return false }
 
         deadlines[name] = nil
@@ -279,6 +275,8 @@ extension LibraryFileSync {
         let policy = policy()
         if policy.blocks(snapshot) { states[name] = .waitingForWiFi; return false }
 
+        guard let account = await transferAccount(name) else { states[name] = .waitingForAccount; return false }
+        guard try containsItem?(item) != false else { return false }
         let token = UUID()
         progressTokens[name] = token
         defer { progressTokens[name] = nil }
@@ -290,10 +288,10 @@ extension LibraryFileSync {
         do {
             if upload {
                 states[name] = .uploading(nil)
-                let confirmed = uncertainUploads.contains(name) ? try await remote.exists(fileName: name, options: options) : false
+                let confirmed = history.uncertain.contains(name) ? try await remote.exists(fileName: name, options: options) : false
                 if !confirmed {
                     try Task.checkCancellation()
-                    uncertainUploads.insert(name)
+                    history.uncertain.insert(name)
                     sent = true
                     try await remote.upload(fileName: name, from: local, options: options)
                     sent = false // Subsequent local errors must retain the confirmed remote write in the journal.
@@ -311,14 +309,19 @@ extension LibraryFileSync {
                 try checkSpace(Int64(size) + RecordingStorageMonitor.safetyReserveBytes)
                 try await Self.install(asset, item: item)
             }
+            // A transfer crossing an account switch cannot establish ownership.
+            guard await remote.accountID() == account else {
+                states[name] = .waitingForAccount
+                return false
+            }
+            // Even if the row vanished during install, preserve the confirmed copy.
+            if history.accounts[name] == nil { history.accounts[name] = account }
+            history.synced.insert(name)
+            if history.uncertain.contains(name) { history.uncertain.remove(name) }
             guard try containsItem?(item) != false else {
-                // The upload journal stays durable until the serialized delete pass has succeeded.
-                if !upload { try FileManager.default.removeItem(at: local) }
                 needsRerun = true
                 return false
             }
-            markSynced(name)
-            if uncertainUploads.contains(name) { uncertainUploads.remove(name) }
             resetBackoff(name)
             states[name] = .backedUp
             return true
@@ -332,7 +335,7 @@ extension LibraryFileSync {
         let snapshot = path()
         let blocked = policy().blocks(snapshot)
         let outcome = LibraryTransferOutcome.classify(error, uploadSent: sent, policyBlocked: blocked)
-        if sent && outcome != .unknownOutcome { uncertainUploads.remove(name) }
+        if sent && outcome != .unknownOutcome { history.uncertain.remove(name) }
         switch outcome {
         case .waitingForAccount: states[name] = .waitingForAccount
         case .waitingForNetwork: states[name] = blocked ? .waitingForWiFi : .waitingForNetwork
@@ -375,7 +378,7 @@ extension LibraryFileSync {
     }
 
     var protectedUploads: Set<String> {
-        uncertainUploads.union(states.compactMap { if case .uploading = $0.value { $0.key } else { nil } })
+        history.uncertain.union(states.compactMap { if case .uploading = $0.value { $0.key } else { nil } })
     }
 
     func beginCompaction(_ name: String) -> Bool {
@@ -388,11 +391,6 @@ extension LibraryFileSync {
         Task { await runPasses() }
     }
 
-    private var uncertainUploads: Set<String> {
-        get { Set(defaults.stringArray(forKey: Self.uncertainUploadsKey) ?? []) }
-        set { defaults.set(newValue.sorted(), forKey: Self.uncertainUploadsKey) }
-    }
-
     @concurrent private static func removeAbandonedPartial(at local: URL) async throws {
         let partial = local.appendingPathExtension("download")
         do {
@@ -402,9 +400,7 @@ extension LibraryFileSync {
         }
     }
 
-    /// Every file a row in `context` refers to. Throws rather than returning an
-    /// empty list when the store cannot be read: an empty list would read as
-    /// "everything was deleted" and remove every synced file.
+    /// An unreadable store cannot be reconciled, even with a pending delete.
     static func items(in context: ModelContext) throws -> [Item] {
         let recordings = try context.fetch(FetchDescriptor<Recording>())
         let photos = try context.fetch(FetchDescriptor<MeetingPhoto>())
@@ -425,27 +421,65 @@ extension LibraryFileSync {
         try files.moveItem(at: partial, to: destination)
     }
 
-    private func markSynced(_ fileName: String) {
-        var synced = Self.syncedFiles(in: defaults)
-        synced.insert(fileName)
-        Self.save(synced, in: defaults)
-    }
-
-    // MARK: - Persisted state
-
     static func syncedFiles(in defaults: UserDefaults) -> Set<String> {
-        Set(defaults.stringArray(forKey: syncedFilesKey) ?? [])
+        LibraryFileHistory(defaults: defaults).synced
     }
 
-    private static func save(_ names: Set<String>, in defaults: UserDefaults) {
-        defaults.set(names.sorted(), forKey: syncedFilesKey)
-    }
-
-    /// A restored or fresh store loses rows nobody deleted; without this the
-    /// next pass would delete every synced file locally and in iCloud.
     static func forgetSyncedFiles(in defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: syncedFilesKey)
-        defaults.removeObject(forKey: uncertainUploadsKey)
+        let history = LibraryFileHistory(defaults: defaults)
+        history.reset()
         defaults.removeObject(forKey: "librarySync.retryDates")
+    }
+}
+
+extension LibraryFileSync {
+    private var canDelete: Bool {
+        let snapshot = path()
+        return accountAvailable == true && importComplete && snapshot.isKnown && snapshot.isConnected && !Task.isCancelled
+    }
+
+    private func reconcileDeletions(synced: Set<String>, live: Set<String>) async {
+        let pending = history.pending
+        let owners = history.accounts
+        let absent = synced.union(pending).subtracting(live)
+        let legacy = synced.intersection(live).subtracting(owners.keys)
+        guard !absent.isEmpty || !legacy.isEmpty, canDelete,
+              let account = await remote.accountID(), canDelete else { return }
+
+        let options = LibraryTransferOptions(allowsCellular: policy().allowsExpensiveAccess, userInitiated: false) { _ in }
+        // Upgrade: bind an old synced name only after observing its record here.
+        for name in legacy {
+            guard canDelete, !needsRerun else { return }
+            if (try? await remote.exists(fileName: name, options: options)) == true,
+               await remote.accountID() == account, canDelete {
+                history.accounts[name] = account
+            }
+        }
+
+        let candidates = absent.filter { owners[$0] == account && transfers[$0] == nil && !compacting.contains($0) }
+        let requested = candidates.intersection(pending)
+        var removed = Set<String>()
+        if !requested.isEmpty {
+            guard await remote.accountID() == account, canDelete, !needsRerun else { return }
+            removed = await remote.delete(fileNames: requested.sorted())
+        }
+        for name in candidates.subtracting(pending) {
+            guard canDelete, !needsRerun else { return }
+            // Network errors and unknown outcomes are not an affirmative "missing".
+            if (try? await remote.exists(fileName: name, options: options)) == false {
+                removed.insert(name)
+            }
+        }
+
+        // A store import, account change or disconnect can race any of the awaits.
+        guard !removed.isEmpty, await remote.accountID() == account, canDelete, !needsRerun,
+              let current = try? readItems?() else { return }
+        removed.subtract(current.map(\.fileName))
+        for name in removed {
+            AudioFileStore.delete(fileName: name)
+            PhotoFileStore.delete(fileName: name)
+            AttachmentFileStore.delete(fileName: name)
+        }
+        history.forget(removed)
     }
 }
