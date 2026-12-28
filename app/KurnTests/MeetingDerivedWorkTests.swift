@@ -87,6 +87,25 @@ extension RecordingsDirectorySuite {
             #expect(try context.fetchCount(FetchDescriptor<Recording>()) == 2)
         }
 
+        @Test(arguments: [RecordingCaptureState.preparing, .recording, .finalizing])
+        func eraseIgnoresCaptureOnAnotherDevice(state: RecordingCaptureState) async throws {
+            let container = TestModelContainer.make()
+            let context = container.mainContext
+            let meeting = Meeting(title: "Remote")
+            let capture = Recording(meeting: meeting, fileName: "\(UUID()).m4a", duration: 0, captureState: state)
+            capture.originDeviceID = UUID().uuidString
+            context.insert(meeting)
+            context.insert(capture)
+            try context.save()
+            let environment = AppComposition.makeEnvironment(
+                container: container, settings: MeetingFixtures.isolatedSettings(),
+                eraseLibrary: { try LibraryEraser.eraseAll(context: $0, removeFiles: { 0 }) }
+            )
+            #expect(throws: AppError.self) { try environment.meetingLibrary.deleteRecording(capture) }
+            _ = try await environment.derivedWork.eraseAll()
+            #expect(try context.fetchCount(FetchDescriptor<Recording>()) == 0)
+        }
+
         @Test(.timeLimit(.minutes(1)))
         func eraseCancelsButDoesNotWaitForUninterruptibleEnrichment() async throws {
             let container = TestModelContainer.make()
