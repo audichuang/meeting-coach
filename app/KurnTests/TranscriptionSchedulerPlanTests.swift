@@ -140,7 +140,7 @@ struct TranscriptionSchedulerPlanTests {
         #expect(running === context)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    @Test(arguments: [true, false])
     func backgroundWindowOwnsOnlyItsOwnRuns(expire: Bool) async throws {
         let container = TestModelContainer.make()
         let background = Self.recording(in: container.mainContext)

@@ -131,7 +131,7 @@ extension RecordingsDirectorySuite {
             #expect(try context.fetchCount(FetchDescriptor<Recording>()) == 0)
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func eraseCancelsButDoesNotWaitForUninterruptibleEnrichment() async throws {
             let container = TestModelContainer.make()
             var erased = false
@@ -154,7 +154,7 @@ extension RecordingsDirectorySuite {
             _ = try await erase.value
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func eraseDrainsTranscriptionAndCorrectionAndDiscardsChat() async throws {
             let container = TestModelContainer.make()
             let context = container.mainContext

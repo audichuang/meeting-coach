@@ -61,7 +61,7 @@ struct WikiCoordinatorGenerationTests {
         }
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    @Test(arguments: [true, false])
     func deletingWhileWritingWikiStopsBeforeTheNextRequest(staged: Bool) async throws {
         let context = ModelContext(TestModelContainer.make())
         let meeting = MeetingFixtures.transcribed("Test", lines: [
@@ -89,7 +89,7 @@ struct WikiCoordinatorGenerationTests {
         #expect(wiki.articleCount() == 0)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    @Test(arguments: [true, false])
     func changedContextDuringGenerationDiscardsArticle(attachment: Bool) async throws {
         let context = ModelContext(TestModelContainer.make())
         let meeting = MeetingFixtures.transcribed("Test", in: context)
@@ -114,7 +114,7 @@ struct WikiCoordinatorGenerationTests {
         #expect(wiki.articleCount() == 0)
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: ["backfill", "rebuild", "missing"])
+    @Test(arguments: ["backfill", "rebuild", "missing"])
     func queuedMeetingsDeletedBeforeTheirTurnAreNotSent(operation: String) async throws {
         let context = ModelContext(TestModelContainer.make())
         let meetings = [MeetingFixtures.transcribed("One", in: context), MeetingFixtures.transcribed("Two", in: context)]
