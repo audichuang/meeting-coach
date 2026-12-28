@@ -506,3 +506,23 @@ struct RecorderViewModelStateMachineTests {
     }
     #endif
 }
+
+extension RecorderViewModelStateMachineTests {
+    @Test func finalizationFailureKeepsForcedReasonAheadOfWriteFailureAndReadError() throws {
+        let errors: [any Error] = [RecordingFileFinalizationError.unreadable, CocoaError(.fileReadNoPermission)]
+        for error in errors {
+            for forced in [CaptureRecoveryReason.interruptedDuringFinalization, nil] {
+                let harness = try Harness(finalizer: StubRecordingFileFinalizer(failure: error))
+                let name = "\(UUID()).m4a"
+                let recording = Recording(meeting: harness.meeting, fileName: name, duration: 0, captureState: .finalizing)
+                harness.context.insert(recording)
+                let result = AudioRecordingResult(fileName: name, duration: 3, highlights: [], photos: [], captureFailure: .write)
+                #expect(!harness.viewModel.finalizeCapture(recording, result: result, forcedReason: forced))
+                let saved = ModelContext(harness.container)
+                let row = try #require(try saved.fetch(FetchDescriptor<Recording>()).first)
+                #expect(row.captureState == .recoveryNeeded)
+                #expect(row.captureRecoveryReason == (forced ?? .writeFailed))
+            }
+        }
+    }
+}

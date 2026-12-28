@@ -645,8 +645,10 @@ stop and `RecordingRecovery` use it. The simulator cannot observe iOS file
 protection, so enforcement is covered by the release device matrix while tests
 inject protection failure through the finalizer seam. Stopping from the Watch
 while the phone is locked can close a file that cannot yet be reopened.
-Save highlights and photo rows even on finalization failure. A local
-`.unreadableFile` becomes ready on a later sweep only if finalization succeeds
+Save highlights and photo rows even on finalization failure. Prefer a forced
+recovery reason, then a capture failure, then the finalizer error. Keep that
+reason through later read failures. Only a local take awaiting recovery for
+`.unreadableFile` alone can become ready automatically when the file validates
 and duration is at least 0.5 seconds.
 
 **A killed capture keeps its audio through `CaptureJournal`**

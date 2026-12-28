@@ -538,9 +538,9 @@ final class RecorderViewModel {
         result: AudioRecordingResult?,
         forcedReason: CaptureRecoveryReason? = nil
     ) -> Bool {
+        let recoveryReason = forcedReason ?? result?.captureFailure.map(CaptureRecoveryReason.init)
         do {
             let metadata = try fileFinalizer.finalize(fileName: recording.fileName)
-            let recoveryReason = forcedReason ?? result?.captureFailure.map(CaptureRecoveryReason.init)
             if metadata.duration < 0.5, recoveryReason == nil {
                 return discardShortRecording(recording, result: result)
             }
@@ -550,10 +550,10 @@ final class RecorderViewModel {
             recording.captureRecoveryReason = recoveryReason
         } catch let finalizationError as RecordingFileFinalizationError {
             recording.captureState = .recoveryNeeded
-            recording.captureRecoveryReason = finalizationError.recoveryReason
+            recording.captureRecoveryReason = recoveryReason ?? finalizationError.recoveryReason
         } catch {
             recording.captureState = .recoveryNeeded
-            recording.captureRecoveryReason = .unreadableFile
+            recording.captureRecoveryReason = recoveryReason ?? .unreadableFile
         }
         // A locked phone can close the recording but not reopen it yet.
         // The timeline already belongs to this take, even if the file needs recovery.

@@ -218,12 +218,11 @@ enum RecordingRecovery {
                         }
                     }
                 }
-            } catch let error as RecordingFileFinalizationError {
-                recording.captureState = .recoveryNeeded
-                recording.captureRecoveryReason = error.recoveryReason
             } catch {
                 recording.captureState = .recoveryNeeded
-                recording.captureRecoveryReason = .unreadableFile
+                if recording.captureRecoveryReason == nil {
+                    recording.captureRecoveryReason = (error as? RecordingFileFinalizationError)?.recoveryReason ?? .unreadableFile
+                }
             }
             // Rows already in `.recoveryNeeded` are re-checked on every
             // activation; only a transition is worth a durable event.

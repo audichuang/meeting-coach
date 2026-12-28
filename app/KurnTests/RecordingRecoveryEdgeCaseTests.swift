@@ -31,6 +31,34 @@ struct RecordingRecoveryEdgeCaseTests {
         RecordingQuarantine.items().first { $0.fileName == fileName }
     }
 
+    @Test(arguments: [CaptureRecoveryReason.writeFailed, .interruptedDuringCapture])
+    func unreadableSweepDoesNotMakeAnInterruptedTakeReadyAfterUnlock(_ reason: CaptureRecoveryReason) throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Interrupted")
+        let name = AudioFileStore.fileName(meetingID: meeting.id)
+        let recording = Recording(meeting: meeting, fileName: name, duration: 0, captureState: .recoveryNeeded)
+        recording.captureRecoveryReason = reason
+        context.insert(meeting)
+        context.insert(recording)
+        try context.save()
+        let url = try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(name)
+        defer { AudioFileStore.delete(fileName: name) }
+        try Data([0, 1, 2]).write(to: url)
+        RecordingRecovery.recoverOrphans(modelContainer: container)
+        let locked = ModelContext(container)
+        #expect(try locked.fetch(FetchDescriptor<Recording>()).first?.captureRecoveryReason == reason)
+
+        try FileManager.default.removeItem(at: url)
+        try AudioFixtures.m4aTone(seconds: 1, at: url)
+        RecordingRecovery.recoverOrphans(modelContainer: container)
+        let unlocked = ModelContext(container)
+        let row = try #require(try unlocked.fetch(FetchDescriptor<Recording>()).first)
+        #expect(row.duration > 0.9)
+        #expect(row.captureState == .recoveryNeeded)
+        #expect(row.captureRecoveryReason == reason)
+    }
+
     @Test func unreadableStopBecomesReadyOnlyAfterAValidRecordingCanBeRead() throws {
         let container = TestModelContainer.make()
         let context = container.mainContext
