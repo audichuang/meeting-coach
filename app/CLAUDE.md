@@ -517,7 +517,8 @@ delete in `LibraryFileHistory`. Keep recording these intents for previously
 bound names even while sync is off, including replay of committed deletes.
 Only the in-doubt trash decision depends on whether the store is mirrored.
 Drain the queue online after a successful import in the same account and
-keep unconfirmed entries across launches.
+keep unconfirmed entries across launches. If a row returns after import
+in the same account, cancel its pending delete without losing sync history.
 For a delete on another device, remove the local copy only for a previously
 synced name when CloudKit confirms the record is absent, the row is still
 missing, and at least one recording, photo or attachment row remains on

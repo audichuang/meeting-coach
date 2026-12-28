@@ -36,6 +36,10 @@ struct LibraryFileHistory {
         pending.formUnion(fileNames.filter { owners[$0] != nil })
     }
 
+    func cancelPendingDeletes(_ restored: Set<String>) {
+        pending.subtract(restored)
+    }
+
     func reset() {
         synced = []
         uncertain = []

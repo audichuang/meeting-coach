@@ -300,6 +300,35 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
         #expect(remote.deleted.isEmpty)
     }
 
+    @Test func restoredRowCancelsOnlyItsOwnAccountsPendingDeleteAfterImport() async throws {
+        let history = LibraryFileHistory(defaults: defaults)
+        let name = "\(UUID()).m4a"
+        history.accounts = [name: "original"]
+        history.synced = [name]
+        history.enqueue([name])
+        let remote = FakeLibraryFileRemote()
+        remote.seed(name, Data([1]))
+        let sync = makeSync(remote)
+        let item = LibraryFileSync.Item(kind: .recording, fileName: name, isReady: false)
+        sync.accountAvailable = true
+        await sync.reconcile([item])
+        #expect(history.pending == [name])
+        finishImport(sync)
+        remote.account = "different"
+        await sync.reconcile([item])
+        #expect(history.pending == [name])
+        remote.account = "original"
+        await sync.reconcile([item])
+        #expect(history.pending.isEmpty)
+        #expect(history.accounts[name] == "original")
+        #expect(history.synced == [name])
+        let relaunched = makeSync(remote)
+        finishImport(relaunched)
+        await relaunched.reconcile([])
+        #expect(remote.deleted.isEmpty)
+        #expect(remote.stored[name] == Data([1]))
+    }
+
     enum Deletion: CaseIterable {
         case meeting, selection, recording, photo, attachment, eraseAll
     }

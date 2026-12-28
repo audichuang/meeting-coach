@@ -457,10 +457,21 @@ extension LibraryFileSync {
     private func reconcileDeletions(synced: Set<String>, live: Set<String>) async {
         let pending = history.pending
         let owners = history.accounts
-        let absent = synced.union(pending).subtracting(live)
+        var absent = synced.union(pending).subtracting(live)
         let legacy = synced.intersection(live).subtracting(owners.keys)
-        guard !absent.isEmpty || !legacy.isEmpty, canDelete,
+        guard !pending.isEmpty || !absent.isEmpty || !legacy.isEmpty, canDelete,
               let account = await remote.accountID(), canDelete else { return }
+
+        // A restored row supersedes its old deletion intent. Re-read after
+        // the account lookup in case the row changed while we waited.
+        if !pending.isEmpty {
+            guard let current = try? readItems?() else { return }
+            let restored = pending.intersection(current.map(\.fileName)).filter { owners[$0] == account }
+            if !restored.isEmpty {
+                history.cancelPendingDeletes(restored)
+                absent.subtract(restored)
+            }
+        }
 
         let options = LibraryTransferOptions(allowsCellular: policy().allowsExpensiveAccess, userInitiated: false) { _ in }
         // Upgrade: bind an old synced name only after observing its record here.
