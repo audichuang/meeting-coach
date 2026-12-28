@@ -115,6 +115,12 @@ jobs:
         with:
           path: ${{ runner.temp }}/DerivedData/SourcePackages
           key: ${{ runner.os }}-spm-${{ steps.spmkey.outputs.hash }}
+      # onnxruntime-libs (pinned by sherpa-onnx, still so in 1.32.0) ships macOS zips with dangling
+      # symlinks. Xcode 27.3 refuses to extract them, 27.2 does; 27.3 then reuses the result.
+      - name: Fetch packages with Xcode 27.2
+        run: |
+          DEVELOPER_DIR=/Applications/Xcode_27.2.app xcodebuild -resolvePackageDependencies \
+            -project Kurn.xcodeproj -scheme Kurn -derivedDataPath "$RUNNER_TEMP/DerivedData"
       - name: KurnTests
         run: |
           xcodebuild \
