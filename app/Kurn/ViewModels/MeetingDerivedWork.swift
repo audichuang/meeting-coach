@@ -48,6 +48,9 @@ final class MeetingDerivedWork {
     func recordingsDeleted(_ recordingIDs: Set<UUID>, in meetingIDs: Set<UUID>) {
         stopRecordingWork(recordingIDs)
         summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs)
+        if let index = transcription.semanticIndexCoordinator {
+            Task { await index.backfill() }
+        }
     }
 
     private func stopRecordingWork(_ ids: Set<UUID>) {

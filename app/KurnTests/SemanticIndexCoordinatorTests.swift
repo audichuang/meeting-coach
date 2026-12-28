@@ -22,6 +22,7 @@ struct SemanticIndexCoordinatorTests {
     private final class ScriptedEmbedder: TextEmbedding, @unchecked Sendable {
         let modelIdentifier: String
         private let lock = NSLock()
+        var onEmbed: (@MainActor @Sendable () throws -> Void)?
         private var _calls = 0
         private var _failure: Error?
         private var _emptyVectors = false
@@ -39,6 +40,7 @@ struct SemanticIndexCoordinatorTests {
                 _calls += 1
                 return (_failure, _emptyVectors)
             }
+            try await onEmbed?()
             if let failure { throw failure }
             return texts.map { _ in empty ? [] : [1, 0, 0] }
         }
@@ -76,6 +78,120 @@ struct SemanticIndexCoordinatorTests {
             ))
             try? context.save()
         }
+    }
+
+    @Test(arguments: [true, false])
+    func queuedMeetingsDeletedBeforeTheirTurnAreNotEmbedded(rebuild: Bool) async throws {
+        let harness = Harness()
+        let context = harness.context
+        let meetings = [MeetingFixtures.transcribed("One", in: context), MeetingFixtures.transcribed("Two", in: context)]
+        harness.embedder.onEmbed = {
+            for meeting in meetings where !harness.coordinator.indexingMeetingIDs.contains(meeting.id) {
+                context.delete(meeting)
+            }
+            try context.save()
+            harness.embedder.onEmbed = nil
+        }
+        if rebuild { await harness.coordinator.rebuild() } else { await harness.coordinator.backfill() }
+        #expect(harness.embedder.calls == 1)
+        #expect(harness.coordinator.indexedChunkCount() == 1)
+    }
+
+    @Test func deletionDuringEmbeddingDoesNotRecreateChunks() async throws {
+        let harness = Harness()
+        let meeting = MeetingFixtures.transcribed("Test", in: harness.context)
+        harness.embedder.onEmbed = {
+            // A late index save would commit the pending deletion itself.
+            harness.context.delete(meeting)
+        }
+        await harness.coordinator.index(meeting)
+        harness.embedder.onEmbed = nil
+        #expect(harness.embedder.calls == 1)
+        #expect(harness.context.hasChanges)
+        #expect(harness.coordinator.indexedChunkCount() == 0)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func deletingOneRecordingInvalidatesOnlyDerivedContent(rollback: Bool, withPhoto: Bool) throws {
+        let harness = Harness()
+        let context = harness.context
+        let meeting = MeetingFixtures.transcribed("Test", in: context)
+        let recording = try #require(meeting.recordings.first)
+        harness.staleChunk(for: meeting)
+        let wiki = WikiArticle(meeting: meeting, bodyMarkdown: "old", meetingTitleSnapshot: "Test",
+                               meetingDate: Date(), sourceContentHash: "old", generatorModelIdentifier: "test")
+        context.insert(wiki)
+        if withPhoto {
+            context.insert(MeetingPhoto(recording: recording, fileName: "\(UUID()).jpg", capturedAt: 0))
+        }
+        context.insert(Summary(meeting: meeting, templateName: "Test", provider: .openAI, model: "synthetic"))
+        try context.save()
+        var notified = false
+        let library = MeetingLibrary(
+            context: context, persist: { rollback ? .persistenceFailed("disk") : $0.saveOrError() },
+            onRecordingsDeleted: { _, _ in notified = true }
+        )
+        if rollback {
+            #expect(throws: AppError.self) { try library.deleteRecording(recording) }
+        } else {
+            try library.deleteRecording(recording)
+        }
+        #expect(notified == !rollback)
+        #expect(context.hasChanges == false)
+        #expect(try context.fetchCount(FetchDescriptor<Recording>()) == (rollback ? 1 : 0))
+        #expect(try context.fetchCount(FetchDescriptor<Transcript>()) == (rollback ? 1 : 0))
+        #expect(try context.fetchCount(FetchDescriptor<MeetingPhoto>()) == (rollback && withPhoto ? 1 : 0))
+        #expect(try context.fetchCount(FetchDescriptor<WikiArticle>()) == (rollback ? 1 : 0))
+        #expect(harness.coordinator.indexedChunkCount() == (rollback ? 1 : 0))
+        #expect((meeting.wikiArticle != nil) == rollback)
+        if rollback {
+            #expect(meeting.recordings.first?.transcript?.segments.first?.text == "we ship on monday")
+            #expect(meeting.semanticChunks.first?.text == "stale passage")
+        }
+        #expect(try context.fetchCount(FetchDescriptor<Summary>()) == 1)
+    }
+
+    @Test func deletingOneRecordingReindexesRemainingTranscript() async throws {
+        let harness = Harness()
+        let context = harness.context
+        let meeting = MeetingFixtures.transcribed("Test", in: context)
+        let kept = try #require(meeting.recordings.first)
+        let removed = Recording(meeting: meeting, fileName: "\(UUID()).m4a", duration: 60, transcriptionStatus: .done)
+        context.insert(removed)
+        let transcript = Transcript(
+            recording: removed,
+            segments: [TranscriptSegment(speakerLabel: "A", startTime: 0, endTime: 1, text: "removed content")],
+            language: "en"
+        )
+        context.insert(transcript)
+        removed.transcript = transcript
+        try context.save()
+        await harness.coordinator.index(meeting)
+        #expect(meeting.semanticChunks.contains { $0.recordingID == removed.id })
+        let work = MeetingDerivedWork(
+            summaries: SummaryViewModel(modelContext: context),
+            transcription: TranscriptionCoordinator(modelContext: context, semanticIndexCoordinator: harness.coordinator),
+            enhancement: PlaybackEnhancementViewModel(modelContext: context),
+            chats: MeetingChatStore(modelContext: context), erase: { _ in 0 }
+        )
+        let library = MeetingLibrary(context: context, onRecordingsDeleted: work.recordingsDeleted)
+        try library.deleteRecording(removed)
+        for _ in 0..<100 where harness.embedder.calls < 2 || harness.coordinator.isBackfilling {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(harness.embedder.calls == 2)
+        #expect(meeting.semanticChunks.map(\.recordingID) == [kept.id])
+    }
+
+    @Test func discardingACaptureKeepsTheExistingIndex() throws {
+        let harness = Harness()
+        let meeting = MeetingFixtures.transcribed("Test", in: harness.context)
+        harness.staleChunk(for: meeting)
+        let capture = Recording(meeting: meeting, fileName: "capture.m4a", duration: 0)
+        harness.context.insert(capture)
+        MeetingLibrary.deleteRecordingRows(capture, in: harness.context)
+        try harness.context.save()
+        #expect(harness.coordinator.indexedChunkCount() == 1)
     }
 
     // MARK: - Single meeting

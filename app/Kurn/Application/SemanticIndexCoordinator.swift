@@ -64,7 +64,7 @@ final class SemanticIndexCoordinator {
             let embedded = try await indexService.embed(chunks)
             // The meeting/context could have changed while embedding ran off-main;
             // re-check the object is still live before mutating it.
-            guard !Task.isCancelled, !embedded.isEmpty else { return }
+            guard !Task.isCancelled, !embedded.isEmpty, let meeting = modelContext.existingMeeting(id: meetingID) else { return }
             replaceChunks(of: meeting, with: embedded)
             AppLog.transcription.atNotice.notice("semanticIndex: indexed meeting \(meetingID, privacy: .public) chunks=\(embedded.count, privacy: .public)")
         } catch is CancellationError {
@@ -85,13 +85,10 @@ final class SemanticIndexCoordinator {
         isBackfilling = true
         defer { isBackfilling = false }
 
-        let stale = (try? modelContext.fetch(FetchDescriptor<Meeting>()))?.filter(needsIndexing) ?? []
+        let stale = (try? modelContext.fetch(FetchDescriptor<Meeting>()))?.filter(needsIndexing).map(\.id) ?? []
         guard !stale.isEmpty else { return }
         AppLog.transcription.atNotice.notice("semanticIndex: backfill \(stale.count, privacy: .public) meeting(s)")
-        for meeting in stale {
-            if Task.isCancelled { return }
-            await index(meeting)
-        }
+        await indexMeetings(stale)
     }
 
     /// Delete the whole on-device index (Settings → Clear index).
@@ -108,9 +105,14 @@ final class SemanticIndexCoordinator {
     func rebuild() async {
         clearIndex()
         let meetings = (try? modelContext.fetch(FetchDescriptor<Meeting>()))?
-            .filter(\.hasAnyTranscript) ?? []
-        for meeting in meetings {
+            .filter(\.hasAnyTranscript).map(\.id) ?? []
+        await indexMeetings(meetings)
+    }
+
+    private func indexMeetings(_ ids: [UUID]) async {
+        for id in ids {
             if Task.isCancelled { return }
+            guard let meeting = modelContext.existingMeeting(id: id) else { continue }
             await index(meeting)
         }
     }

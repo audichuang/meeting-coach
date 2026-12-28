@@ -217,7 +217,7 @@ final class SummaryViewModel {
     private func drainNextCoachSummaryIfNeeded() {
         while !pendingCoachSummaries.isEmpty {
             let next = pendingCoachSummaries.removeFirst()
-            guard let meeting = existingMeeting(id: next.meetingID) else { continue }
+            guard let meeting = modelContext.existingMeeting(id: next.meetingID) else { continue }
             beginCoachSummary(next, for: meeting)
             return
         }
@@ -248,7 +248,7 @@ final class SummaryViewModel {
     func restartSummaries(afterRecordingDeletedIn meetingIDs: Set<UUID>) {
         guard let activeID = generation?.meetingID, meetingIDs.contains(activeID) else { return }
         if let coach = activeCoachSummary,
-           existingMeeting(id: activeID)?.hasAnyTranscript == true,
+           modelContext.existingMeeting(id: activeID)?.hasAnyTranscript == true,
            !pendingCoachSummaries.contains(where: { $0.meetingID == activeID }) {
             pendingCoachSummaries.insert(coach, at: 0)
         }
@@ -269,7 +269,7 @@ final class SummaryViewModel {
     /// (killed, or iOS reclaimed it). Run once per store at launch.
     func resumePendingSummaries(resolveSummaryProvider: ProviderFactory.LLMResolver? = nil) {
         for meetingID in pendingCoachSummaryMeetingIDs {
-            guard let meeting = existingMeeting(id: meetingID), meeting.hasAnyTranscript,
+            guard let meeting = modelContext.existingMeeting(id: meetingID), meeting.hasAnyTranscript,
                   claimCoachSummaryResume(meetingID) else {
                 forgetPendingCoachSummary(meetingID)
                 continue
@@ -310,14 +310,6 @@ final class SummaryViewModel {
         pendingCoachDefaults.set(ids.filter { $0 != meetingID }.map(\.uuidString), forKey: Self.pendingCoachSummariesKey)
     }
 
-    private func existingMeeting(id meetingID: UUID) -> Meeting? {
-        let descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.id == meetingID })
-        guard let meeting = try? modelContext.fetch(descriptor).first, !meeting.isDeleted else {
-            return nil
-        }
-        return meeting
-    }
-
     private func generateSummary(
         run: Generation,
         for meeting: Meeting,
@@ -348,7 +340,7 @@ final class SummaryViewModel {
             drainNextCoachSummaryIfNeeded()
         }
 
-        guard !Task.isCancelled, existingMeeting(id: meetingID) != nil else { return }
+        guard !Task.isCancelled, modelContext.existingMeeting(id: meetingID) != nil else { return }
 
         guard !transcriptText.isEmpty else {
             errors[meetingID] = .transcriptionFailed(
@@ -384,7 +376,7 @@ final class SummaryViewModel {
                 }
             )
             try Task.checkCancellation()
-            guard let liveMeeting = existingMeeting(id: meetingID) else {
+            guard let liveMeeting = modelContext.existingMeeting(id: meetingID) else {
                 throw CancellationError()
             }
             // Same reasoning as `saveTranscript`: fail before constructing
@@ -415,14 +407,14 @@ final class SummaryViewModel {
         } catch let AppError.networkError(urlError) where urlError.code == .cancelled || Task.isCancelled {
             AppLog.transcription.atNotice.notice("VM: summary cancelled")
         } catch let appError as AppError {
-            guard !Task.isCancelled, existingMeeting(id: meetingID) != nil else {
+            guard !Task.isCancelled, modelContext.existingMeeting(id: meetingID) != nil else {
                 AppLog.transcription.atNotice.notice("VM: summary cancelled")
                 return
             }
             errors[meetingID] = appError
             AppLog.transcription.atError.error("VM: summary failed code=\(appError.logCode, privacy: .public)")
         } catch {
-            guard !Task.isCancelled, existingMeeting(id: meetingID) != nil else {
+            guard !Task.isCancelled, modelContext.existingMeeting(id: meetingID) != nil else {
                 AppLog.transcription.atNotice.notice("VM: summary cancelled")
                 return
             }
@@ -443,7 +435,7 @@ final class SummaryViewModel {
     /// isn't `Sendable`, and this is called from the `@Sendable` closure
     /// `generateSummary` hands to `SummaryService.generate`.
     private func storeSummaryMapCheckpointDurably(_ checkpoint: SummaryMapCheckpoint, forMeetingID meetingID: UUID) throws {
-        guard !Task.isCancelled, let meeting = existingMeeting(id: meetingID) else {
+        guard !Task.isCancelled, let meeting = modelContext.existingMeeting(id: meetingID) else {
             throw CancellationError()
         }
         meeting.summaryMapCheckpoint = checkpoint
@@ -500,7 +492,7 @@ extension SummaryViewModel {
             translationTask = nil
         }
 
-        guard !Task.isCancelled, existingMeeting(id: meetingID) != nil else { return }
+        guard !Task.isCancelled, modelContext.existingMeeting(id: meetingID) != nil else { return }
 
         guard !sourceSections.isEmpty else {
             errors[meetingID] = .summaryTranslationFailed(
@@ -518,7 +510,7 @@ extension SummaryViewModel {
                 model: model
             )
             try Task.checkCancellation()
-            guard let liveMeeting = existingMeeting(id: meetingID) else {
+            guard let liveMeeting = modelContext.existingMeeting(id: meetingID) else {
                 throw CancellationError()
             }
             guard let sectionsData = JSONStorage.encodeAuthoritative(result.sections) else {
@@ -542,14 +534,14 @@ extension SummaryViewModel {
         } catch let AppError.networkError(urlError) where urlError.code == .cancelled || Task.isCancelled {
             AppLog.transcription.atNotice.notice("VM: summary translation cancelled")
         } catch let appError as AppError {
-            guard !Task.isCancelled, existingMeeting(id: meetingID) != nil else {
+            guard !Task.isCancelled, modelContext.existingMeeting(id: meetingID) != nil else {
                 AppLog.transcription.atNotice.notice("VM: summary translation cancelled")
                 return
             }
             errors[meetingID] = appError
             AppLog.transcription.atError.error("VM: summary translation failed code=\(appError.logCode, privacy: .public)")
         } catch {
-            guard !Task.isCancelled, existingMeeting(id: meetingID) != nil else {
+            guard !Task.isCancelled, modelContext.existingMeeting(id: meetingID) != nil else {
                 AppLog.transcription.atNotice.notice("VM: summary translation cancelled")
                 return
             }

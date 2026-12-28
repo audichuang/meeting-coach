@@ -61,6 +61,62 @@ struct WikiCoordinatorGenerationTests {
         }
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func deletingWhileWritingWikiStopsBeforeTheNextRequest(staged: Bool) async throws {
+        let context = ModelContext(TestModelContainer.make())
+        let meeting = MeetingFixtures.transcribed("Test", lines: [
+            "alpha discussion about architecture roadmap and milestones",
+            "beta discussion about delivery schedule and release risks",
+            "gamma discussion about testing coverage and final signoff"
+        ], in: context)
+        let provider = GatedSummaryLLM()
+        let summary = SummaryService(
+            resolveProvider: { _, _ in provider },
+            resolveBudget: { _, _ in staged ? ContextBudget(inputTokens: 15, mapBlockTokens: 10) : .init(inputTokens: 5000, mapBlockTokens: 4000) }
+        )
+        let wiki = WikiCoordinator(
+            modelContext: context, appSettings: MeetingFixtures.isolatedSettings(),
+            providerCircuitBreaker: MeetingFixtures.freshCircuit(), wikiService: WikiService(summaryService: summary),
+            isProviderUsable: { _ in true }
+        )
+        let task = Task { await wiki.generate(meeting) }
+        for _ in 0..<2_000 where provider.callCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        context.delete(meeting)
+        try context.save()
+        provider.release()
+        #expect(await task.value == .skipped)
+        #expect(provider.callCount == 1)
+        #expect(wiki.articleCount() == 0)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: ["backfill", "rebuild", "missing"])
+    func queuedMeetingsDeletedBeforeTheirTurnAreNotSent(operation: String) async throws {
+        let context = ModelContext(TestModelContainer.make())
+        let meetings = [MeetingFixtures.transcribed("One", in: context), MeetingFixtures.transcribed("Two", in: context)]
+        let provider = GatedSummaryLLM()
+        let settings = MeetingFixtures.isolatedSettings()
+        settings.wikiEnabled = true
+        let wiki = WikiCoordinator(
+            modelContext: context, appSettings: settings, providerCircuitBreaker: MeetingFixtures.freshCircuit(),
+            wikiService: WikiService(summaryService: SummaryService(resolveProvider: { _, _ in provider })),
+            isProviderUsable: { _ in true }
+        )
+        let task = Task {
+            switch operation {
+            case "rebuild": await wiki.rebuildWiki()
+            case "missing": await wiki.generateMissing()
+            default: await wiki.backfill()
+            }
+        }
+        for _ in 0..<2_000 where provider.callCount == 0 { try await Task.sleep(for: .milliseconds(5)) }
+        for meeting in meetings where !wiki.generatingMeetingIDs.contains(meeting.id) { context.delete(meeting) }
+        try context.save()
+        provider.release()
+        await task.value
+        #expect(provider.callCount == 1)
+        #expect(wiki.articleCount() == 1)
+    }
+
     // MARK: - Single meeting
 
     @Test func generatingBuildsAnArticleFromTheTranscript() async {

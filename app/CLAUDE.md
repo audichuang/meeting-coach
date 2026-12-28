@@ -2219,7 +2219,9 @@ loaded once via the `EmbeddingModelStore` actor — same coalesced-load pattern 
   into short passages (absolute meeting timestamps + dominant speaker),
   `SemanticIndexService` embeds them off-main, and `SemanticIndexCoordinator`
   (`Application/`, `@MainActor`, app-wide, built by `AppComposition`) persists them as `SemanticChunk`
-  rows. Indexing is automatic after transcription completion and a low-priority
+  rows. Deleting a recording removes the meeting's chunks and wiki article in the
+  same save and requests backfill from the remaining transcripts. Discarding a
+  capture leaves both intact. Indexing is automatic after transcription completion and a low-priority
   launch/foreground **backfill** re-indexes meetings transcribed before the
   feature existed (or by an older embedder, tracked via `modelIdentifier`). Gated
   by `AppSettings.semanticSearchEnabled` (on by default). Title generation,

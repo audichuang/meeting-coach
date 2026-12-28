@@ -142,8 +142,26 @@ final class MeetingLibrary {
         let recordingID = recording.id
         let meetingIDs = Set([recording.meeting?.id].compactMap { $0 })
         let fileNames = [recording.fileName] + recording.photos.map(\.fileName)
-        try journaledDelete(fileNames: fileNames) {
-            Self.deleteRecordingRows(recording, in: context)
+        do {
+            try journaledDelete(fileNames: fileNames) {
+                // A discarded capture never contributed to either artifact. Invalidate
+                // only for a user deletion, in the same save as the removed transcript.
+                if let meeting = recording.meeting {
+                    for chunk in meeting.semanticChunks { context.delete(chunk) }
+                    if let article = meeting.wikiArticle {
+                        meeting.wikiArticle = nil
+                        article.meeting = nil
+                        context.delete(article)
+                    }
+                }
+                Self.deleteRecordingRows(recording, in: context)
+            }
+        } catch {
+            // Finish the cascade before rollback snapshots it. Otherwise SwiftData
+            // can trap on the transcript's unfinished backing data.
+            context.processPendingChanges()
+            context.rollback()
+            throw error
         }
         onRecordingsDeleted([recordingID], meetingIDs)
     }

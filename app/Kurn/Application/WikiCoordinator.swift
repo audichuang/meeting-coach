@@ -114,7 +114,7 @@ final class WikiCoordinator {
             AppLog.transcription.atInfo.info("wiki: provider circuit blocked automatic generation")
             return .skipped
         }
-        guard !Task.isCancelled else { return .skipped }
+        guard !Task.isCancelled, let meeting = modelContext.existingMeeting(id: meetingID) else { return .skipped }
         let model = settings.summaryModel(for: provider)
         let generator = Self.generatorIdentifier(provider: provider, model: model)
 
@@ -146,7 +146,7 @@ final class WikiCoordinator {
                 }
             )
             try Task.checkCancellation()
-            guard !markdown.isEmpty, !Task.isCancelled else { return .skipped }
+            guard !markdown.isEmpty, let meeting = modelContext.existingMeeting(id: meetingID) else { return .skipped }
             // The staged run (if any) is fully done, so the checkpoint that
             // got it here no longer describes work still owed (H4).
             // `replaceArticle` below persists this alongside the new article.
@@ -209,10 +209,12 @@ final class WikiCoordinator {
         let stale = ((try? modelContext.fetch(FetchDescriptor<Meeting>())) ?? [])
             .filter { needsWiki($0, generator: generator) }
             .prefix(Self.backfillBatchLimit)
+            .map(\.id)
         guard !stale.isEmpty else { return }
         AppLog.transcription.atNotice.notice("wiki: backfill \(stale.count, privacy: .public) meeting(s)")
-        for meeting in stale {
+        for id in stale {
             if Task.isCancelled { return }
+            guard let meeting = modelContext.existingMeeting(id: id) else { continue }
             if await generate(meeting) == .failed { return }
         }
     }
@@ -240,6 +242,7 @@ final class WikiCoordinator {
         guard hasProviderKey else { return }
         let meetings = ((try? modelContext.fetch(FetchDescriptor<Meeting>())) ?? [])
             .filter(\.hasAnyTranscript)
+            .map(\.id)
         await runBulkGeneration(.rebuildAll, over: meetings, force: true)
     }
 
@@ -257,6 +260,7 @@ final class WikiCoordinator {
         )
         let meetings = ((try? modelContext.fetch(FetchDescriptor<Meeting>())) ?? [])
             .filter { needsWiki($0, generator: generator) }
+            .map(\.id)
         await runBulkGeneration(.missingOnly, over: meetings, force: false)
     }
 
@@ -266,13 +270,14 @@ final class WikiCoordinator {
     /// Bails at the first outright failure (a provider error, not a skip) the
     /// same way `backfill()` does, rather than burning through the rest of a
     /// list against a provider that just started failing.
-    private func runBulkGeneration(_ kind: BulkOperationKind, over meetings: [Meeting], force: Bool) async {
+    private func runBulkGeneration(_ kind: BulkOperationKind, over meetings: [UUID], force: Bool) async {
         guard bulkOperation == nil, !meetings.isEmpty else { return }
         bulkOperation = (kind, 0, meetings.count)
         defer { bulkOperation = nil }
-        for (index, meeting) in meetings.enumerated() {
+        for (index, id) in meetings.enumerated() {
             if Task.isCancelled { return }
-            if await generate(meeting, trigger: .explicit, force: force) == .failed { return }
+            if let meeting = modelContext.existingMeeting(id: id),
+               await generate(meeting, trigger: .explicit, force: force) == .failed { return }
             bulkOperation = (kind, index + 1, meetings.count)
         }
     }
@@ -365,8 +370,9 @@ final class WikiCoordinator {
     /// isn't `Sendable`, and this is called from the `@Sendable` closure
     /// `generate` hands to `WikiService.generate`.
     private func storeSummaryMapCheckpointDurably(_ checkpoint: SummaryMapCheckpoint, forMeetingID meetingID: UUID) throws {
-        let descriptor = FetchDescriptor<Meeting>(predicate: #Predicate { $0.id == meetingID })
-        guard let meeting = try? modelContext.fetch(descriptor).first else { return }
+        guard !Task.isCancelled, let meeting = modelContext.existingMeeting(id: meetingID) else {
+            throw CancellationError()
+        }
         meeting.summaryMapCheckpoint = checkpoint
         do {
             try modelContext.save()
