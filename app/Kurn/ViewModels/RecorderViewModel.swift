@@ -461,7 +461,9 @@ final class RecorderViewModel {
     private func recognizePhotoText(_ photo: MeetingPhoto) {
         let photoID = photo.id
         let url = photo.fileURL
-        Task {
+        Task { [modelContext, container = modelContext.container] in
+            // OCR may finish after the recorder and its store owner have gone away.
+            defer { withExtendedLifetime(container) {} }
             let operationID = OperationID()
             do {
                 let text = try await withResourceReservation(.photoTextRecognition) {
@@ -544,10 +546,20 @@ final class RecorderViewModel {
             }
             recording.duration = metadata.duration
             recording.fileSize = metadata.fileSize
-            recording.highlights = result?.highlights ?? recording.highlights
             recording.captureState = recoveryReason == nil ? .ready : .recoveryNeeded
             recording.captureRecoveryReason = recoveryReason
-            for capturedPhoto in result?.photos ?? [] {
+        } catch let finalizationError as RecordingFileFinalizationError {
+            recording.captureState = .recoveryNeeded
+            recording.captureRecoveryReason = finalizationError.recoveryReason
+        } catch {
+            recording.captureState = .recoveryNeeded
+            recording.captureRecoveryReason = .unreadableFile
+        }
+        // A locked phone can close the recording but not reopen it yet.
+        // The timeline already belongs to this take, even if the file needs recovery.
+        if let result {
+            recording.highlights = result.highlights
+            for capturedPhoto in result.photos {
                 let photo = MeetingPhoto(
                     id: capturedPhoto.id,
                     recording: recording,
@@ -558,12 +570,6 @@ final class RecorderViewModel {
                 modelContext.insert(photo)
                 recognizePhotoText(photo)
             }
-        } catch let finalizationError as RecordingFileFinalizationError {
-            recording.captureState = .recoveryNeeded
-            recording.captureRecoveryReason = finalizationError.recoveryReason
-        } catch {
-            recording.captureState = .recoveryNeeded
-            recording.captureRecoveryReason = .unreadableFile
         }
         CaptureReliability.finalized(fileName: recording.fileName, reason: recording.captureRecoveryReason)
 

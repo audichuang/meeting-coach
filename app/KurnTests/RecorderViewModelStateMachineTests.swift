@@ -306,11 +306,35 @@ struct RecorderViewModelStateMachineTests {
         #expect(harness.recordingsSaved == 0)
     }
 
+    @Test func finalizationErrorsPreserveHighlightsAndPhotosInTheStore() async throws {
+        let failures: [any Error] = [
+            RecordingFileFinalizationError.unreadable, RecordingFileFinalizationError.protectionFailed,
+            CocoaError(.fileReadNoPermission)
+        ]
+        for failure in failures {
+            let harness = try Harness(finalizer: StubRecordingFileFinalizer(failure: failure))
+            await harness.viewModel.startRecording()
+            harness.viewModel.markHighlight()
+            let captured = try #require(harness.recorder.registerPhoto(fileName: "\(UUID()).jpg"))
+            #expect(!harness.viewModel.stopAndSave())
+
+            let saved = ModelContext(harness.container)
+            let recording = try #require(try saved.fetch(FetchDescriptor<Recording>()).first)
+            #expect(recording.captureState == .recoveryNeeded)
+            #expect(recording.highlights.count == 1)
+            #expect(recording.photos.map(\.id) == [captured.id])
+            #expect(recording.photos.first?.capturedAt == captured.capturedAt)
+            #expect(recording.photos.first?.fileName == captured.fileName)
+        }
+    }
+
     @Test func tooShortRecordingIsDiscardedButStillCompletesTheSheet() async throws {
         let harness = try Harness(
             finalizer: StubRecordingFileFinalizer(result: FinalizedRecordingFile(duration: 0.2, fileSize: 64))
         )
         await harness.viewModel.startRecording()
+        harness.viewModel.markHighlight()
+        _ = try #require(harness.recorder.registerPhoto(fileName: "\(UUID()).jpg"))
 
         let finalized = harness.viewModel.stopAndSave()
 
@@ -318,6 +342,7 @@ struct RecorderViewModelStateMachineTests {
         #expect(harness.viewModel.didSaveRecording)
         #expect(harness.viewModel.error == nil)
         #expect(try harness.recordings().isEmpty)
+        #expect(try harness.context.fetch(FetchDescriptor<MeetingPhoto>()).isEmpty)
         #expect(harness.recordingsSaved == 0)
     }
 

@@ -31,6 +31,45 @@ struct RecordingRecoveryEdgeCaseTests {
         RecordingQuarantine.items().first { $0.fileName == fileName }
     }
 
+    @Test func unreadableStopBecomesReadyOnlyAfterAValidRecordingCanBeRead() throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Recovery")
+        context.insert(meeting)
+        let name = AudioFileStore.fileName(meetingID: meeting.id)
+        let recording = Recording(meeting: meeting, fileName: name, duration: 0, captureState: .recoveryNeeded)
+        recording.captureRecoveryReason = .unreadableFile
+        context.insert(recording)
+        try context.save()
+        let url = try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(name)
+        defer { AudioFileStore.delete(fileName: name) }
+
+        func sweep(_ verify: (Recording) -> Void) throws {
+            RecordingRecovery.recoverOrphans(modelContainer: container)
+            let saved = ModelContext(container)
+            verify(try #require(try saved.fetch(FetchDescriptor<Recording>()).first))
+        }
+
+        try Data([0, 1, 2]).write(to: url)
+        try sweep { damaged in
+            #expect(damaged.captureState == .recoveryNeeded)
+            #expect(damaged.captureRecoveryReason == .unreadableFile)
+        }
+        try FileManager.default.removeItem(at: url)
+        try AudioFixtures.m4aTone(seconds: 0.1, at: url)
+        try sweep { short in
+            #expect(short.captureState == .recoveryNeeded)
+        }
+        try FileManager.default.removeItem(at: url)
+        try AudioFixtures.m4aTone(seconds: 1, at: url)
+        try sweep { ready in
+            #expect(ready.captureState == .ready)
+            #expect(ready.captureRecoveryReason == nil)
+            #expect(ready.duration > 0.9)
+            #expect(ready.fileSize == AudioFileStore.byteSize(fileName: name))
+        }
+    }
+
     @Test func fileWithoutUnderscoreIsQuarantined() throws {
         let container = TestModelContainer.make()
         let fileName = "nounderscore-\(UUID().uuidString).m4a"

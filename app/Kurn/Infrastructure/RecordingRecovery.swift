@@ -198,8 +198,11 @@ enum RecordingRecovery {
                 let metadata = try finalizer.finalize(fileName: recording.fileName)
                 recording.duration = metadata.duration
                 recording.fileSize = metadata.fileSize
-                if previousState == .finalizing, recording.captureRecoveryReason == nil {
+                let readableAgain = previousState == .recoveryNeeded
+                    && recording.captureRecoveryReason == .unreadableFile && metadata.duration >= 0.5
+                if readableAgain || (previousState == .finalizing && recording.captureRecoveryReason == nil) {
                     recording.captureState = .ready
+                    recording.captureRecoveryReason = nil
                 } else {
                     recording.captureState = .recoveryNeeded
                     if recording.captureRecoveryReason == nil {
@@ -224,7 +227,7 @@ enum RecordingRecovery {
             }
             // Rows already in `.recoveryNeeded` are re-checked on every
             // activation; only a transition is worth a durable event.
-            if previousState != .recoveryNeeded {
+            if previousState != recording.captureState {
                 CaptureReliability.finalized(
                     fileName: recording.fileName,
                     reason: recording.captureRecoveryReason,

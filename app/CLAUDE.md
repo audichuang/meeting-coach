@@ -634,7 +634,11 @@ production definition of ready: after the sink closes, it reopens the file,
 measures duration/bytes, and applies/verifies `.completeUnlessOpen`; both normal
 stop and `RecordingRecovery` use it. The simulator cannot observe iOS file
 protection, so enforcement is covered by the release device matrix while tests
-inject protection failure through the finalizer seam.
+inject protection failure through the finalizer seam. Stopping from the Watch
+while the phone is locked can close a file that cannot yet be reopened.
+Save highlights and photo rows even on finalization failure. A local
+`.unreadableFile` becomes ready on a later sweep only if finalization succeeds
+and duration is at least 0.5 seconds.
 
 **A killed capture keeps its audio through `CaptureJournal`**
 (`Services/CaptureJournal.swift`). An `.m4a`'s sample table (`moov`) is only
@@ -2143,8 +2147,9 @@ that writes audio, the store, or the network:
   `.corrupted(originalData:)` from `.unsupportedVersion(_, originalData:)` and
   preserves the original bytes in both cases. `RecordingProtection`,
   `RecordingQuarantine` and `RecordingRecovery` handle protected audio,
-  quarantine of files that fail integrity checks, and explicit (never automatic)
-  recovery; `TranscriptionRecovery` resumes from durable checkpoints keyed by a
+  quarantine of files that fail integrity checks, and explicit recovery
+  for interrupted captures. A validated retry after a temporary read failure
+  can complete automatically. `TranscriptionRecovery` resumes from durable checkpoints keyed by a
   pipeline fingerprint (`PipelineDigest`).
 - **Capture failures are visible.** `CaptureReliability` and
   `RecordingSink`/`RecordingFileFinalizer` treat sink write failures, stalls
