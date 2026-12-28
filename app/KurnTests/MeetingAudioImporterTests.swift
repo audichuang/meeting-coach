@@ -30,7 +30,7 @@ struct MeetingAudioImporterTests {
             .appendingPathComponent("Weekly sync \(UUID().uuidString.prefix(4)).m4a"))
         defer { try? FileManager.default.removeItem(at: source) }
 
-        let imported = try await MeetingAudioImporter(context: context, language: .chinese, coachUserName: nil)
+        let imported = try await MeetingAudioImporter(library: MeetingLibrary(context: context), language: .chinese, coachUserName: nil)
             .importAudio(from: source)
         defer { recordingFiles(of: context).forEach(AudioFileStore.delete(fileName:)) }
 
@@ -55,7 +55,7 @@ struct MeetingAudioImporterTests {
         let source = try AudioFixtures.m4aTone(seconds: 1.0)
         defer { try? FileManager.default.removeItem(at: source) }
 
-        let imported = try await MeetingAudioImporter(context: context, language: .chinese, coachUserName: "測試者")
+        let imported = try await MeetingAudioImporter(library: MeetingLibrary(context: context), language: .chinese, coachUserName: "測試者")
             .importAudio(from: source)
         defer { recordingFiles(of: context).forEach(AudioFileStore.delete(fileName:)) }
 
@@ -72,7 +72,7 @@ struct MeetingAudioImporterTests {
         let source = try AudioFixtures.wav(segments: [(hz: 440, seconds: 1.5)])
         defer { try? FileManager.default.removeItem(at: source) }
 
-        let imported = try await MeetingAudioImporter(context: context, language: .chinese, coachUserName: nil)
+        let imported = try await MeetingAudioImporter(library: MeetingLibrary(context: context), language: .chinese, coachUserName: nil)
             .importAudio(from: source)
         defer { recordingFiles(of: context).forEach(AudioFileStore.delete(fileName:)) }
 
@@ -87,7 +87,7 @@ struct MeetingAudioImporterTests {
         let source = try AudioFixtures.undecodableM4A(at: AudioFixtures.tempURL(ext: "m4a"))
         defer { try? FileManager.default.removeItem(at: source) }
         await #expect(throws: AppError.self) {
-            _ = try await MeetingAudioImporter(context: context, language: .chinese, coachUserName: nil)
+            _ = try await MeetingAudioImporter(library: MeetingLibrary(context: context), language: .chinese, coachUserName: nil)
                 .importAudio(from: source)
         }
 

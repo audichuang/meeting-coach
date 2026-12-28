@@ -59,6 +59,116 @@ extension RecordingsDirectorySuite {
             #expect(!AudioFileStore.hasEnhancedAudio(fileName: name))
         }
 
+        @Test(arguments: [RecordingCaptureState.preparing, .recording, .finalizing])
+        func eraseRechecksStoredCaptureAfterWaiting(state: RecordingCaptureState) async throws {
+            let container = TestModelContainer.make()
+            let context = container.mainContext
+            let renderer = DelayedRenderer()
+            let meeting = MeetingFixtures.transcribed("Existing", in: context)
+            let recording = try #require(meeting.recordings.first)
+            let name = recording.fileName
+            defer { AudioFileStore.delete(fileName: name) }
+            var erased = false
+            let environment = AppComposition.makeEnvironment(
+                container: container, settings: MeetingFixtures.isolatedSettings(),
+                enhancementRenderer: renderer, eraseLibrary: { _ in erased = true; return 0 }
+            )
+            environment.playbackEnhancement.ensureEnhancedAudio(for: recording)
+            await renderer.waitForStart()
+            let erase = Task { try await environment.derivedWork.eraseAll() }
+            while !environment.derivedWork.isErasing { await Task.yield() }
+            let capture = Recording(meeting: meeting, fileName: "active.m4a", duration: 0, captureState: state)
+            context.insert(capture)
+            try context.save()
+            await renderer.release()
+            await #expect(throws: AppError.self) { try await erase.value }
+            #expect(!erased)
+            #expect(!environment.derivedWork.isErasing)
+            #expect(try context.fetchCount(FetchDescriptor<Recording>()) == 2)
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func eraseCancelsButDoesNotWaitForUninterruptibleEnrichment() async throws {
+            let container = TestModelContainer.make()
+            var erased = false
+            let environment = AppComposition.makeEnvironment(
+                container: container, settings: MeetingFixtures.isolatedSettings(),
+                eraseLibrary: { _ in erased = true; return 0 }
+            )
+            // Waiting on an unstructured system download ignores the caller's cancellation.
+            let download = Task {
+                do { try await Task.sleep(for: .seconds(30)) } catch { }
+            }
+            let task = Task { await download.value }
+            environment.transcription.postTranscriptionTasks[UUID()] = task
+            let erase = Task { try await environment.derivedWork.eraseAll() }
+            for _ in 0..<100 where !erased { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(erased)
+            #expect(task.isCancelled)
+            download.cancel()
+            await task.value
+            _ = try await erase.value
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func eraseDrainsTranscriptionAndCorrectionAndDiscardsChat() async throws {
+            let container = TestModelContainer.make()
+            let context = container.mainContext
+            let meeting = MeetingFixtures.transcribed("Synthetic", in: context)
+            let corrected = try #require(meeting.recordings.first)
+            let fileName = "\(UUID()).wav"
+            let source = try AudioFixtures.wav(segments: [(220, 3.0)])
+            let file = try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(fileName)
+            try FileManager.default.moveItem(at: source, to: file)
+            defer { AudioFileStore.delete(fileName: fileName) }
+            let recording = Recording(meeting: meeting, fileName: fileName, duration: 3)
+            context.insert(recording)
+            try context.save()
+            let engines = FakeEngines(regions: [SpeechRegion(start: 0.2, end: 1.2), SpeechRegion(start: 1.8, end: 2.8)])
+            engines.transcriber.holdAfterFirstChunk()
+            let coordinator = TranscriptionCoordinator(
+                modelContext: context, transcriptionService: TranscriptionService(engines: engines.catalog),
+                configuration: {
+                    var config = PipelineConfiguration()
+                    config.preprocessing = .none
+                    config.diarization = .heuristic
+                    config.transcription = .whisperAPI
+                    config.cloudTranscriptionConsented = true
+                    config.correction = .llm
+                    config.correctionConsented = true
+                    return config
+                }
+            )
+            let chats = MeetingChatStore(modelContext: context) { _ in
+                MeetingChatService(resolveProvider: { _, _ in GatedSummaryLLM() })
+            }
+            let chat = chats.viewModel(for: meeting)
+            let work = MeetingDerivedWork(
+                summaries: SummaryViewModel(modelContext: context), transcription: coordinator,
+                enhancement: PlaybackEnhancementViewModel(modelContext: context), chats: chats,
+                erase: { context in
+                    #expect(!coordinator.isTranscribing(recording))
+                    #expect(!coordinator.isRetryingCorrection(corrected))
+                    #expect(!chat.isResponding)
+                    #expect(chats.viewModel(for: meeting) !== chat)
+                    return try LibraryEraser.eraseAll(context: context, removeFiles: { 0 })
+                }
+            )
+            let task = try #require(coordinator.startTranscription(recording, trigger: .manual))
+            for _ in 0..<2_000 where recording.transcriptionCheckpointData == nil {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(recording.transcriptionCheckpointData != nil)
+            coordinator.retryCorrection(corrected)
+            let correction = try #require(coordinator.correctionTasks[corrected.id])
+            chat.send(question: "Why?", transcriptText: "Test", candidates: [], provider: .openAI, model: "synthetic")
+            #expect(chat.isResponding)
+            _ = try await work.eraseAll()
+            #expect(task.isCancelled)
+            #expect(correction.isCancelled)
+            #expect(try context.fetchCount(FetchDescriptor<Transcript>()) == 0)
+        }
+
         @Test func eraseWaitsForBothSummaryAndTranslation() async throws {
             let container = TestModelContainer.make()
             let context = container.mainContext
@@ -127,6 +237,22 @@ extension RecordingsDirectorySuite {
             let erase = Task { try await work.eraseAll() }
             while !work.isErasing && !erased { await Task.yield() }
             #expect(!erased)
+            let settings = MeetingFixtures.isolatedSettings()
+            #expect(!environment.recordingSession.begin(meeting: meeting))
+            let launcher = RecordingLauncher.shared
+            launcher.configure(library: environment.meetingLibrary, settings: settings)
+            #expect(!launcher.requestAutoStart())
+            _ = launcher.consumePendingAutoStart()
+            #expect(throws: AppError.self) { try environment.meetingLibrary.createMeeting(title: "During erase") }
+            let importer = MeetingAudioImporter(
+                library: environment.meetingLibrary, language: .english, coachUserName: nil,
+                transcode: { _, _ in
+                    Issue.record("Transcoded audio during erase")
+                    throw CancellationError()
+                }
+            )
+            let source = FileManager.default.temporaryDirectory.appendingPathComponent("blocked.wav")
+            await #expect(throws: AppError.self) { _ = try await importer.importAudio(from: source) }
             #expect(try context.fetchCount(FetchDescriptor<Meeting>()) == 1)
             #expect(environment.transcription.startTranscription(recording, trigger: .manual) == nil)
             environment.summaries.startSummary(for: meeting, provider: .openAI, model: "synthetic", template: .general)

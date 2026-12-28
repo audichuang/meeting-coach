@@ -30,7 +30,7 @@ import SwiftUI
 
 struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.modelContext) private var modelContext
+    @Environment(MeetingLibrary.self) private var meetingLibrary
     @Environment(IncomingFileInbox.self) private var incomingFiles
     @Environment(AppSettings.self) private var settings
     @Environment(TranscriptionCoordinator.self) private var transcription
@@ -68,7 +68,7 @@ struct ContentView: View {
             get: { incomingFiles.hasPendingFiles },
             set: { if !$0 { incomingFiles.finish() } }
         )) {
-            AttachToMeetingView(files: incomingFiles.pendingFiles, modelContext: modelContext) {
+            AttachToMeetingView(files: incomingFiles.pendingFiles, library: meetingLibrary) {
                 incomingFiles.finish()
             }
         }
@@ -114,7 +114,7 @@ struct ContentView: View {
         guard !isImportingAudio, let url = incomingFiles.pendingAudio.first else { return }
         isImportingAudio = true
         let importer = MeetingAudioImporter(
-            context: modelContext,
+            library: meetingLibrary,
             language: settings.defaultLanguage,
             coachUserName: MeetingAudioImporter.coachUserName(settings: settings)
         )
@@ -148,6 +148,7 @@ struct ContentView: View {
             .environment(settings)
             .environment(RecordingAccessGate())
             .environment(IncomingFileInbox())
+            .environment(MeetingLibrary(context: container.mainContext))
             .environment(TranscriptionCoordinator(modelContext: container.mainContext, appSettings: settings))
             .environment(RecordingSessionController(modelContext: container.mainContext, settings: settings))
             .environment(ReviewPromptCoordinator())

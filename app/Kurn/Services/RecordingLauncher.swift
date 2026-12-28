@@ -31,7 +31,7 @@ import SwiftData
 final class RecordingLauncher {
     static let shared = RecordingLauncher()
 
-    private var modelContext: ModelContext?
+    private var library: MeetingLibrary?
     private var settings: AppSettings?
 
     /// Set by `requestAutoStart()`, observed by `RecordingSessionPresenter` to
@@ -64,8 +64,8 @@ final class RecordingLauncher {
     /// Called once from `KurnApp.init()`, alongside the app's other app-wide
     /// coordinators, so this singleton can create a `Meeting` without a View
     /// ever having to hand it a `ModelContext`.
-    func configure(modelContext: ModelContext, settings: AppSettings) {
-        self.modelContext = modelContext
+    func configure(library: MeetingLibrary, settings: AppSettings) {
+        self.library = library
         self.settings = settings
     }
 
@@ -77,17 +77,17 @@ final class RecordingLauncher {
     /// already holds. Returns `false` only when the app genuinely couldn't
     /// act on the request — `configure()` hasn't run yet, a cold-launch race
     /// `StartRecordingIntent` needs to report truthfully rather than assume
-    /// (H8 PR 20, item 8) — or the new meeting could not be saved.
+    /// (H8 PR 20, item 8) — or the library is being erased or the new meeting could not be saved.
     @discardableResult
     func requestAutoStart() -> Bool {
-        guard !RecordingCommandRouter.shared.hasActiveSession else { return true }
-        guard let modelContext, let settings else {
+        guard let library, let settings else {
             AppLog.recorderUI.atError.error("RecordingLauncher: auto-start requested before configure() ran")
             return false
         }
+        guard !library.isErasing() else { return false }
+        guard !RecordingCommandRouter.shared.hasActiveSession else { return true }
         do throws(AppError) {
-            pendingAutoStartMeeting = try MeetingLibrary(context: modelContext)
-                .createMeeting(title: "", language: settings.defaultLanguage)
+            pendingAutoStartMeeting = try library.createMeeting(title: "", language: settings.defaultLanguage)
             return true
         } catch {
             AppLog.recorderUI.atError.error("RecordingLauncher: could not save the new meeting code=\(error.logCode, privacy: .public)")

@@ -68,7 +68,8 @@ final class AppComposition {
             return environment
         }
         let built = Self.makeEnvironment(container: container, settings: settings)
-        Self.runLaunchSweeps(container: container, settings: settings)
+        RecordingLauncher.shared.configure(library: built.meetingLibrary, settings: settings)
+        Self.runLaunchSweeps(container: container)
         built.summaries.resumePendingSummaries()
         environment = built
         return built
@@ -121,7 +122,7 @@ final class AppComposition {
             chats: meetingChats, erase: eraseLibrary
         )
         let meetingLibrary = MeetingLibrary(
-            context: context,
+            context: context, isErasing: { derivedWork.isErasing },
             onMeetingsDeleted: derivedWork.meetingsDeleted,
             onRecordingsDeleted: derivedWork.recordingsDeleted
         )
@@ -133,7 +134,7 @@ final class AppComposition {
             semanticIndex: semanticIndex,
             wiki: wiki,
             recordingSession: RecordingSessionController(
-                modelContext: context, settings: settings,
+                modelContext: context, settings: settings, isErasing: meetingLibrary.isErasing,
                 onCoachRecordingSaved: { coachFollowUp.start(meeting: $0, recordingID: $1) },
                 // Upload now: otherwise the other device waits for this one's next activation.
                 onRecordingSaved: { if let fileSync { Task { await fileSync.sync(context: context) } } }
@@ -164,13 +165,9 @@ final class AppComposition {
 
     /// The launch recovery sweeps, run once per container so every entry point
     /// converges on identical behavior once a store exists.
-    private static func runLaunchSweeps(container: ModelContainer, settings: AppSettings) {
+    private static func runLaunchSweeps(container: ModelContainer) {
         let context = container.mainContext
 
-        // Lets `StartRecordingIntent` (Siri/Shortcuts/Control Center/Action
-        // Button) create a meeting and queue it for `RecordingSessionPresenter`
-        // to start, without any View having to hand it a `ModelContext`.
-        RecordingLauncher.shared.configure(modelContext: context, settings: settings)
         // Clean up after a process that died mid-recording (orphaned Live
         // Activity + an unsaved audio file with no matching `Recording` row).
         RecordingRecovery.recoverOrphans(modelContainer: container)

@@ -34,6 +34,7 @@ final class RecordingSessionController {
 
     private let modelContext: ModelContext
     private let makeViewModel: @MainActor (Meeting, ModelContext) -> RecorderViewModel
+    private let isErasing: @MainActor () -> Bool
     private let prepare: @MainActor (RecorderViewModel) async -> Void
     /// Runs the post-meeting work for a saved meeting-coach recording.
     private let onCoachRecordingSaved: (@MainActor (Meeting, UUID) -> Void)?
@@ -49,6 +50,7 @@ final class RecordingSessionController {
     init(
         modelContext: ModelContext,
         settings: AppSettings,
+        isErasing: @escaping @MainActor () -> Bool = { false },
         makeViewModel: (@MainActor (Meeting, ModelContext) -> RecorderViewModel)? = nil,
         prepare: @escaping @MainActor (RecorderViewModel) async -> Void = { await $0.prepareToRecord() },
         onCoachRecordingSaved: (@MainActor (Meeting, UUID) -> Void)? = nil,
@@ -64,6 +66,7 @@ final class RecordingSessionController {
                 RecordingSessionController.defaultViewModel(meeting: meeting, modelContext: context, settings: settings)
             }
         }
+        self.isErasing = isErasing
         self.prepare = prepare
     }
 
@@ -94,6 +97,7 @@ final class RecordingSessionController {
     /// session was started.
     @discardableResult
     func begin(meeting: Meeting) -> Bool {
+        guard !isErasing() else { return false }
         guard viewModel == nil else {
             isExpanded = true
             return false

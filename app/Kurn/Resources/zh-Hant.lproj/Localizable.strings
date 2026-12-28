@@ -268,6 +268,7 @@
 "recorder.mini.hint" = "開啟錄音器。";
 "detail.recording_in_progress" = "正在錄音…";
 "detail.open_active_recording" = "正在錄製另一個會議 — 開啟";
+"library.erasing" = "正在刪除所有資料，請等候刪除完成。";
 "library.delete_while_recording" = "此會議正在錄音。請先停止錄音再刪除。";
 "settings.delete_all.while_recording" = "正在錄音。請先停止錄音再刪除所有資料。";
 

@@ -10,6 +10,7 @@ import SwiftData
 import SwiftUI
 
 struct MeetingFormView: View {
+    @Environment(MeetingLibrary.self) private var meetingLibrary
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(AppSettings.self) private var settings
@@ -130,8 +131,7 @@ struct MeetingFormView: View {
             }
         } else {
             do throws(AppError) {
-                try MeetingLibrary(context: modelContext)
-                    .createMeeting(title: title, notes: notes, language: language)
+                try meetingLibrary.createMeeting(title: title, notes: notes, language: language)
             } catch {
                 saveError = error
                 return

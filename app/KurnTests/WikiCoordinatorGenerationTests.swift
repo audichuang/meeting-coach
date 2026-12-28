@@ -17,6 +17,22 @@ import Testing
 @MainActor
 struct WikiCoordinatorGenerationTests {
 
+    @Test func cancellationAtProviderCheckDoesNotSendTranscript() async {
+        let context = ModelContext(TestModelContainer.make())
+        let meeting = MeetingFixtures.transcribed("Test", in: context)
+        let wiki = WikiCoordinator(
+            modelContext: context, appSettings: MeetingFixtures.isolatedSettings(),
+            providerCircuitBreaker: MeetingFixtures.freshCircuit(),
+            wikiService: WikiService(summaryService: SummaryService(resolveProvider: { _, _ in
+                Issue.record("Resolved a provider after cancellation")
+                throw CancellationError()
+            }))
+        )
+        let task = Task { await wiki.generate(meeting) }
+        task.cancel()
+        #expect(await task.value == .skipped)
+    }
+
     private struct ProviderDown: Error {}
 
     @MainActor

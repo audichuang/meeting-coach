@@ -2080,7 +2080,7 @@ Rules that keep it safe:
 `StartRecordingControl` in `KurnLiveActivityExtension` (Control Center, Lock
 Screen, Action Button) and that target's `StartRecordingWidget` (Home Screen,
 Lock Screen accessory and StandBy on iPhone and iPad) all open the app and post a process-local start request;
-`RecordingLauncher` creates and queues the meeting, which
+`RecordingLauncher` rejects requests during a library erase. Otherwise it creates and queues the meeting, which
 `RecordingSessionPresenter` starts through the same session a tap uses, and the existing pause/resume/stop commands still
 converge on `RecordingCommandRouter`. Capture deliberately starts **without**
 waiting for `RecordingAccessGate` — a control that first demanded Face ID would
@@ -2156,8 +2156,10 @@ that writes audio, the store, or the network:
   mechanism above keeps meeting content somewhere on purpose — store backups
   and quarantined stores are whole copies of every transcript, the recordings'
   trash/quarantine/journal hold audio — so the user's explicit erase goes
-  through `MeetingDerivedWork.eraseAll()`. It cancels work and waits for writers
-  to finish before `LibraryEraser` (`Infrastructure/`) deletes every content model (including library-wide `ChatSession`s
+  through `MeetingDerivedWork.eraseAll()`. It blocks new meetings, audio imports and recording
+  starts, cancels background enrichment without waiting for system model downloads,
+  and drains summary, translation, transcription, correction and enhancement tasks.
+  It rechecks capture rows before `LibraryEraser` (`Infrastructure/`) deletes every content model (including library-wide `ChatSession`s
   and `GeneratedDocument`s, which no meeting cascade reaches), saves, and only
   then removes audio, photos, attachments and every recovery location
   (`ModelStoreBackupManager.eraseAllRecoveryCopies()` is that type's one

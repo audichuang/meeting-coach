@@ -114,6 +114,7 @@ final class WikiCoordinator {
             AppLog.transcription.atInfo.info("wiki: provider circuit blocked automatic generation")
             return .skipped
         }
+        guard !Task.isCancelled else { return .skipped }
         let model = settings.summaryModel(for: provider)
         let generator = Self.generatorIdentifier(provider: provider, model: model)
 

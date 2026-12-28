@@ -73,7 +73,8 @@ extension TranscriptionCoordinator {
     func waitUntilIdle() async {
         await awaitActiveTranscriptions()
         for task in correctionTasks.values { await task.value }
-        for task in postTranscriptionTasks.values { await task.value }
+        // The system embedding download may ignore cancellation. Its cancelled
+        // task checks cancellation before publishing, so it must not block erase.
     }
 
     /// Cancels any in-flight transcription and post-transcription work for

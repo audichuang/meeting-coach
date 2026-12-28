@@ -23,7 +23,7 @@ struct RecordingLauncherTests {
         let settings = AppSettings()
         settings.defaultLanguage = defaultLanguage
         let launcher = RecordingLauncher.shared
-        launcher.configure(modelContext: context, settings: settings)
+        launcher.configure(library: MeetingLibrary(context: context), settings: settings)
         // Leave no state behind from a previous test in this suite.
         _ = launcher.consumePendingAutoStart()
         RecordingCommandRouter.shared.unregister()

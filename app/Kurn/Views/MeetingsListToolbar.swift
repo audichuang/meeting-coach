@@ -93,8 +93,7 @@ extension MeetingsListView {
             return
         }
         do throws(AppError) {
-            let meeting = try MeetingLibrary(context: modelContext)
-                .createMeeting(title: "", language: settings.defaultLanguage)
+            let meeting = try meetingLibrary.createMeeting(title: "", language: settings.defaultLanguage)
             recordingSession.begin(meeting: meeting)
         } catch {
             saveError = error

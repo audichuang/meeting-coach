@@ -21,8 +21,8 @@ struct AttachToMeetingView: View {
     @Query(sort: \Meeting.createdAt, order: .reverse) private var meetings: [Meeting]
     @State private var viewModel: AttachToMeetingViewModel
 
-    init(files: [URL], modelContext: ModelContext, onFinished: @escaping () -> Void) {
-        _viewModel = State(initialValue: AttachToMeetingViewModel(files: files, modelContext: modelContext))
+    init(files: [URL], library: MeetingLibrary, onFinished: @escaping () -> Void) {
+        _viewModel = State(initialValue: AttachToMeetingViewModel(files: files, importer: MeetingAttachmentImporter(library: library)))
         self.onFinished = onFinished
     }
 

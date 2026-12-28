@@ -268,6 +268,7 @@
 "recorder.mini.hint" = "レコーダーを開きます。";
 "detail.recording_in_progress" = "録音中…";
 "detail.open_active_recording" = "別の会議を録音中 — 開く";
+"library.erasing" = "すべてのデータを削除しています。削除が完了するまでお待ちください。";
 "library.delete_while_recording" = "この会議は録音中です。削除する前に録音を停止してください。";
 "settings.delete_all.while_recording" = "録音中です。すべてのデータを削除する前に停止してください。";
 

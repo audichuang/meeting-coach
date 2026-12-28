@@ -34,6 +34,7 @@ import SwiftData
 final class MeetingLibrary {
     let context: ModelContext
     private let fileHistory: LibraryFileHistory
+    let isErasing: @MainActor () -> Bool
     /// Commits the context. Production saves it; a test substitutes a failing
     /// commit to reach the rollback paths, which a real store will not fail on
     /// demand.
@@ -48,18 +49,26 @@ final class MeetingLibrary {
     init(
         context: ModelContext,
         fileHistory: LibraryFileHistory = .init(defaults: .standard),
+        isErasing: @escaping @MainActor () -> Bool = { false },
         persist: @escaping @MainActor (ModelContext) -> AppError? = { $0.saveOrError() },
         onMeetingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in },
         onRecordingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in }
     ) {
         self.context = context
         self.fileHistory = fileHistory
+        self.isErasing = isErasing
         self.persist = persist
         self.onMeetingsDeleted = onMeetingsDeleted
         self.onRecordingsDeleted = onRecordingsDeleted
     }
 
     // MARK: - Meetings
+
+    func requireCreationAllowed() throws(AppError) {
+        if isErasing() {
+            throw .resourceUnavailable(NSLocalizedString("library.erasing", comment: "Library erase in progress"))
+        }
+    }
 
     /// Inserts and saves a new meeting. A blank title becomes the localized
     /// dated default. When the save fails the insert is undone, so no caller
@@ -70,6 +79,7 @@ final class MeetingLibrary {
         notes: String = "",
         language: MeetingLanguage = .autoDetect
     ) throws(AppError) -> Meeting {
+        try requireCreationAllowed()
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalTitle = trimmed.isEmpty
             ? String(format: NSLocalizedString("meeting.default_title", comment: "Default title"),
@@ -113,7 +123,7 @@ final class MeetingLibrary {
     func deleteMeetings(_ meetings: [Meeting]) throws(AppError) {
         guard !meetings.isEmpty else { return }
         let recordings = meetings.flatMap(\.recordings)
-        try requireNoCaptureInProgress(recordings)
+        try Self.requireNoCaptureInProgress(recordings)
         let meetingIDs = Set(meetings.map(\.id))
         let recordingIDs = Set(recordings.map(\.id))
         let fileNames = recordings.map(\.fileName)
@@ -128,7 +138,7 @@ final class MeetingLibrary {
     /// Deletes one recording segment, its audio and the photos taken during
     /// it, through the same journaled path as `deleteMeeting`.
     func deleteRecording(_ recording: Recording) throws(AppError) {
-        try requireNoCaptureInProgress([recording])
+        try Self.requireNoCaptureInProgress([recording])
         let recordingID = recording.id
         let meetingIDs = Set([recording.meeting?.id].compactMap { $0 })
         let fileNames = [recording.fileName] + recording.photos.map(\.fileName)
@@ -160,7 +170,7 @@ final class MeetingLibrary {
     /// minimized recorder leaves the meeting reachable mid-capture, and
     /// deleting the row under it would leave the recorder finalizing into a
     /// deleted model and its audio file without an owner.
-    private func requireNoCaptureInProgress(_ recordings: [Recording]) throws(AppError) {
+    static func requireNoCaptureInProgress(_ recordings: [Recording]) throws(AppError) {
         guard recordings.contains(where: \.isCaptureInProgress) else { return }
         throw AppError.audioError(NSLocalizedString(
             "library.delete_while_recording",
@@ -171,7 +181,7 @@ final class MeetingLibrary {
     /// Deletes one page of handwritten notes. Refused while its recording is
     /// still being captured: the live recorder keeps writing to that row.
     func deletePaperNote(_ note: PaperNote, in meeting: Meeting) throws(AppError) {
-        try requireNoCaptureInProgress(meeting.recordings.filter { $0.id == note.recordingID })
+        try Self.requireNoCaptureInProgress(meeting.recordings.filter { $0.id == note.recordingID })
         context.delete(note)
         try save()
     }

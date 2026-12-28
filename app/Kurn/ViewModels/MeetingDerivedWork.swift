@@ -71,6 +71,9 @@ final class MeetingDerivedWork {
         await summaries.waitUntilIdle()
         await transcription.waitUntilIdle()
         await enhancement.waitUntilIdle()
+        // Capture rows exist before the recording command router becomes active.
+        let recordings = try context.fetch(FetchDescriptor<Recording>())
+        try MeetingLibrary.requireNoCaptureInProgress(recordings)
         return try erase(context)
     }
 }

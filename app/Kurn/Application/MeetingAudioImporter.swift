@@ -47,7 +47,7 @@ struct MeetingAudioImporter {
         let isCoach: Bool
     }
 
-    private let context: ModelContext
+    private let library: MeetingLibrary
     private let language: MeetingLanguage
     /// The coach user's name when the coach can run; `nil` imports a plain recording.
     private let coachUserName: String?
@@ -55,13 +55,13 @@ struct MeetingAudioImporter {
     private let finalizer: RecordingFileFinalizing
 
     init(
-        context: ModelContext,
+        library: MeetingLibrary,
         language: MeetingLanguage,
         coachUserName: String?,
         transcode: @escaping Transcode = MeetingAudioImporter.liveTranscode,
         finalizer: RecordingFileFinalizing = RecordingFileFinalizer()
     ) {
-        self.context = context
+        self.library = library
         self.language = language
         self.coachUserName = coachUserName
         self.transcode = transcode
@@ -83,6 +83,7 @@ struct MeetingAudioImporter {
     }
 
     func importAudio(from source: URL) async throws(AppError) -> Imported {
+        try library.requireCreationAllowed()
         let temp = FileManager.default.temporaryDirectory
             .appendingPathComponent("kurn_import_\(UUID().uuidString).m4a")
         defer { try? FileManager.default.removeItem(at: temp) }
@@ -100,7 +101,7 @@ struct MeetingAudioImporter {
         }
 
         // From here to the save there is no `await` (see the file header).
-        let library = MeetingLibrary(context: context)
+        let context = library.context
         let meeting = try library.createMeeting(title: Self.title(for: source), language: language)
         let recordingID = UUID()
         let fileName = AudioFileStore.fileName(meetingID: meeting.id, recordingID: recordingID)

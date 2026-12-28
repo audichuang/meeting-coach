@@ -71,6 +71,7 @@ final class AITitleCoordinator {
             return nil
         }
 
+        guard !Task.isCancelled else { return nil }
         let groups = meeting.recordings
             .sorted { $0.recordedAt < $1.recordedAt }
             .compactMap { recording -> SummaryService.TranscriptGroup? in

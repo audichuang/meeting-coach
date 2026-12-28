@@ -18,6 +18,15 @@ import Testing
 @MainActor
 struct AITitleCoordinatorGenerationTests {
 
+    @Test func cancellationAtProviderCheckDoesNotSendTranscript() async {
+        let harness = Harness()
+        let meeting = MeetingFixtures.transcribed("Test", in: harness.context)
+        let task = Task { await harness.coordinator.generateTitle(for: meeting, settings: harness.settings) }
+        task.cancel()
+        _ = await task.value
+        #expect(harness.llm.summarizeCalls.isEmpty)
+    }
+
     private struct ProviderDown: Error {}
 
     @MainActor
