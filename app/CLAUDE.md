@@ -513,8 +513,11 @@ recording's capture or transcription state skip rows another device recorded
 `LibraryFileSync` (one CloudKit `LibraryFile` record per file name).
 A missing row can mean sign-out or an incomplete import. Only a committed
 local delete (`RecordingOperationJournal` or `LibraryEraser`) queues a remote
-delete in `LibraryFileHistory`. After a successful import, online in the same
-account, drain that queue and keep unconfirmed entries across launches.
+delete in `LibraryFileHistory`. Keep recording these intents for previously
+bound names even while sync is off, including replay of committed deletes.
+Only the in-doubt trash decision depends on whether the store is mirrored.
+Drain the queue online after a successful import in the same account and
+keep unconfirmed entries across launches.
 For a delete on another device, remove the local copy only for a previously
 synced name when CloudKit confirms the record is absent, the row is still
 missing, and at least one recording, photo or attachment row remains on

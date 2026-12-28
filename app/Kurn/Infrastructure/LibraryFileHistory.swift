@@ -5,10 +5,6 @@ struct LibraryFileHistory {
     let defaults: UserDefaults
     static let syncedFilesKey = "librarySync.syncedFiles"
 
-    static var active: Self? {
-        LibrarySync.enabledAtLaunch ? Self(defaults: .standard) : nil
-    }
-
     var synced: Set<String> {
         get { names(Self.syncedFilesKey) }
         nonmutating set { defaults.set(newValue.sorted(), forKey: Self.syncedFilesKey) }

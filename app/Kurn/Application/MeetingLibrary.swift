@@ -31,7 +31,7 @@ import SwiftData
 @MainActor
 struct MeetingLibrary {
     let context: ModelContext
-    private let fileHistory: LibraryFileHistory?
+    private let fileHistory: LibraryFileHistory
     /// Commits the context. Production saves it; a test substitutes a failing
     /// commit to reach the rollback paths, which a real store will not fail on
     /// demand.
@@ -45,7 +45,7 @@ struct MeetingLibrary {
 
     init(
         context: ModelContext,
-        fileHistory: LibraryFileHistory? = .active,
+        fileHistory: LibraryFileHistory = .init(defaults: .standard),
         persist: @escaping @MainActor (ModelContext) -> AppError? = { $0.saveOrError() },
         onMeetingsDeleted: @escaping @MainActor (Set<UUID>) -> Void = { _ in },
         onRecordingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in }

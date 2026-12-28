@@ -78,7 +78,7 @@ enum RecordingOperationJournal {
     @MainActor
     static func performDelete(
         fileNames: [String],
-        fileHistory: LibraryFileHistory? = .active,
+        fileHistory: LibraryFileHistory = .init(defaults: .standard),
         fileManager: FileManager = .default,
         commit: () -> AppError?
     ) -> AppError? {
@@ -101,7 +101,7 @@ enum RecordingOperationJournal {
         }
 
         if journaled { journaled = advance(operationID, to: .committed, fileManager: fileManager) }
-        fileHistory?.enqueue(fileNames)
+        fileHistory.enqueue(fileNames)
         RecordingTrash.purge(operationID: operationID)
         removeRecord(operationID, fileManager: fileManager)
         return nil
@@ -138,14 +138,18 @@ enum RecordingOperationJournal {
     /// recorded state; the sweep only ever sees pre-journal leftovers.
     /// Idempotent: every step is a move/remove that tolerates already-done.
     @MainActor
-    static func replay(context: ModelContext, fileHistory: LibraryFileHistory? = .active) {
+    static func replay(
+        context: ModelContext,
+        fileHistory: LibraryFileHistory = .init(defaults: .standard),
+        syncEnabled: Bool = LibrarySync.enabledAtLaunch
+    ) {
         let records = pendingRecords()
         guard !records.isEmpty else { return }
 
         for record in records {
             switch record.kind {
             case .delete:
-                replayDelete(record, context: context, fileHistory: fileHistory)
+                replayDelete(record, context: context, fileHistory: fileHistory, syncEnabled: syncEnabled)
             case .replace:
                 // `replaceItemAt` is atomic, so the file holds either the old
                 // or the new bytes — both valid. The only thing a death can
@@ -169,7 +173,7 @@ enum RecordingOperationJournal {
     }
 
     @MainActor
-    private static func replayDelete(_ record: Record, context: ModelContext, fileHistory: LibraryFileHistory?) {
+    private static func replayDelete(_ record: Record, context: ModelContext, fileHistory: LibraryFileHistory, syncEnabled: Bool) {
         switch record.state {
         case .intent:
             // The model commit provably never ran: roll back whatever subset
@@ -177,13 +181,13 @@ enum RecordingOperationJournal {
             RecordingTrash.restore(operationID: record.id)
         case .trashed:
             // A missing mirrored row cannot prove the save succeeded.
-            if fileHistory != nil || anyRowExists(for: record.fileNames, context: context) {
+            if syncEnabled || anyRowExists(for: record.fileNames, context: context) {
                 RecordingTrash.restore(operationID: record.id)
             } else {
                 RecordingTrash.purge(operationID: record.id)
             }
         case .committed:
-            fileHistory?.enqueue(record.fileNames)
+            fileHistory.enqueue(record.fileNames)
             RecordingTrash.purge(operationID: record.id)
         }
     }
