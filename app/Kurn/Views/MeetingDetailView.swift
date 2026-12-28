@@ -36,7 +36,7 @@ struct MeetingDetailView: View {
     @Environment(TranscriptionCoordinator.self) private var sharedTranscription
     /// Shared summary generation/translation state, so a summary still
     /// running shows its progress when this screen is reopened.
-    @Environment(SummaryViewModel.self) private var sharedSummaries
+    @Environment(SummaryViewModel.self) var summaries
     /// Shared by all detail screens so a long enhancement remains observable
     /// across back-navigation instead of being orphaned with the old view.
     @Environment(PlaybackEnhancementViewModel.self) var enhancement
@@ -74,7 +74,6 @@ struct MeetingDetailView: View {
     /// Optional passthroughs, so a preview or test host without the
     /// environment objects renders instead of trapping.
     var transcription: TranscriptionCoordinator? { sharedTranscription }
-    var summaries: SummaryViewModel? { sharedSummaries }
     /// This screen's own action failures (playback, delete, rename). Kept
     /// here rather than written into a shared coordinator's `error`, which
     /// would surface on whichever screen happens to observe it next. Not
@@ -267,7 +266,10 @@ struct MeetingDetailView: View {
         .errorAlert($autoTagError)
         .errorAlert(Binding(get: { wiki.lastError }, set: { wiki.lastError = $0 }))
         .errorAlert($actionError)
-        .errorAlert(Binding(get: { summaries?.error }, set: { summaries?.error = $0 }))
+        .errorAlert(Binding(
+            get: { summaries.state(for: meeting.id).error },
+            set: { _ in summaries.clearError(for: meeting.id) }
+        ))
         .errorAlert(Binding(get: { transcription?.error }, set: { transcription?.error = $0 }))
         .sheet(item: $autoTagSuggestion) { suggestion in
             AutoTagConfirmView(
@@ -376,22 +378,15 @@ extension MeetingDetailView {
                 SummaryTab(
                     meeting: meeting,
                     settings: settings,
-                    isSummarizing: summaries?.isSummarizing == true,
-                    isCancellingSummary: summaries?.isCancellingSummary == true,
-                    isTranslatingSummary: summaries?.isTranslatingSummary == true,
-                    translationTargetLanguage: summaries?.translationTargetLanguage,
-                    summaryProgress: summaries?.summaryProgress,
-                    summaryWordsReceived: summaries?.summaryWordsReceived,
-                    summaryDraft: summaries?.summaryDraft ?? "",
-                    summaryRequestStartedAt: summaries?.summaryRequestStartedAt,
+                    state: summaries.state(for: meeting.id),
                     selectedSummaryID: selectedSummaryID,
                     hasAnyTranscript: hasAnyTranscript,
                     onGenerate: { generateSummary() },
-                    onCancel: { cancelSummary() },
+                    onCancel: { summaries.cancelSummary(for: meeting.id) },
                     onSelectSummary: { selectedSummaryID = $0.id },
                     onDeleteSummary: { pendingDeleteSummary = $0 },
                     onTranslateSummary: { pendingTranslateSummary = $0 },
-                    onCancelTranslateSummary: { cancelTranslateSummary() },
+                    onCancelTranslateSummary: { summaries.cancelTranslation(for: meeting.id) },
                     onShowPhoto: allPhotos.isEmpty ? nil : { showPhoto(atMeetingRelativeTime: $0) }
                 )
                 .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, 24)

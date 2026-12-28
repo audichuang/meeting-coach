@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "Aucun modèle de résumé sélectionné";
 "detail.summary.new" = "Nouveau Résumé";
 "detail.summary.untitled" = "Résumé";
+"detail.summary.generating_elsewhere" = "Création du résumé d’une autre réunion en cours.";
+"detail.summary.translating_elsewhere" = "Traduction du résumé d’une autre réunion en cours.";
 "detail.summary.generate" = "Générer le résumé";
 "detail.summary.cancel" = "Annuler le résumé";
 "detail.summary.cancelling" = "Annulation du résumé…";

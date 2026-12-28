@@ -155,9 +155,7 @@ struct MeetingCoachFollowUpTests {
                 await Task.yield()
                 try? await Task.sleep(for: .milliseconds(5))
             }
-            if let summaryTask = summaries.summaryTask {
-                await summaryTask.value
-            }
+            await summaries.waitUntilIdle()
         }
     }
 
@@ -172,9 +170,9 @@ struct MeetingCoachFollowUpTests {
 
         #expect(harness.recording.transcriptionStatus == .pending)
         #expect(harness.coachRecord.costUSD == 0)
-        #expect(harness.summaries.summaryTask == nil)
+        #expect(harness.summaries.state(for: harness.meeting.id).generation == nil)
         #expect(harness.meeting.summaries.isEmpty)
-        #expect(harness.summaries.error == nil)
+        #expect(harness.summaries.state(for: harness.meeting.id).error == nil)
 
         // Foreground / background resume via the coordinator's resume pass.
         harness.engines.transcriber.clearHold()
@@ -267,7 +265,7 @@ struct MeetingCoachFollowUpTests {
         #expect(harness.recording.transcriptionStatus == .failed)
         #expect(harness.recording.transcript?.segments.map(\.text) == ["old text"])
         #expect(harness.coachRecord.costUSD == 0)
-        #expect(harness.summaries.error == nil)
+        #expect(harness.summaries.state(for: harness.meeting.id).error == nil)
         #expect(harness.meeting.summaries.isEmpty)
     }
 
@@ -280,12 +278,6 @@ struct MeetingCoachFollowUpTests {
         context.insert(transcript)
         recording.transcript = transcript
         recording.transcriptionStatus = .done
-    }
-
-    private func awaitAllSummaries(_ summaries: SummaryViewModel) async {
-        while let task = summaries.summaryTask {
-            await task.value
-        }
     }
 
     @Test func coachRecapQueuedWhileAnotherSummaryRunsCompletesAfterIt() async throws {
@@ -321,7 +313,7 @@ struct MeetingCoachFollowUpTests {
         for _ in 0..<2_000 where gatedLLM.callCount == 0 {
             try? await Task.sleep(for: .milliseconds(5))
         }
-        #expect(summaries.isSummarizing)
+        #expect(summaries.state(for: meetingY.id).generation != nil)
 
         MeetingCoachFollowUp.finishAfterTranscript(
             meeting: meetingX,
@@ -331,7 +323,7 @@ struct MeetingCoachFollowUpTests {
         )
 
         gatedLLM.release()
-        await awaitAllSummaries(summaries)
+        await summaries.waitUntilIdle()
 
         #expect(meetingY.summaries.count == 1)
         #expect(meetingX.summaries.count == 1)
@@ -397,7 +389,7 @@ struct MeetingCoachFollowUpTests {
         )
 
         gatedLLM.release()
-        await awaitAllSummaries(summaries)
+        await summaries.waitUntilIdle()
 
         #expect(meetingY.summaries.count == 1)
         #expect(meetingX.summaries.count == 1)
@@ -450,8 +442,8 @@ struct MeetingCoachFollowUpTests {
             resolveSummaryProvider: { _, _ in coachLLM }
         )
 
-        summaries.cancelSummary()
-        await awaitAllSummaries(summaries)
+        summaries.cancelSummary(for: meetingY.id)
+        await summaries.waitUntilIdle()
 
         #expect(meetingY.summaries.isEmpty)
         #expect(meetingX.summaries.count == 1)
@@ -504,11 +496,11 @@ struct MeetingCoachFollowUpTests {
 
         // Delete the queued meeting while Meeting Y is still summarizing.
         try library.deleteMeeting(meetingX)
-        #expect(summaries.isSummarizing)
-        #expect(!summaries.isCancellingSummary)
+        #expect(summaries.state(for: meetingY.id).generation != nil)
+        #expect(summaries.state(for: meetingY.id).generation?.isCancelling == false)
 
         gatedLLM.release()
-        await awaitAllSummaries(summaries)
+        await summaries.waitUntilIdle()
 
         #expect(meetingY.summaries.count == 1)
         #expect(coachLLM.summarizeCalls.isEmpty)
@@ -561,12 +553,12 @@ struct MeetingCoachFollowUpTests {
 
         // Bulk delete cancels the running summary immediately without needing gatedLLM.release().
         try library.deleteMeetings([meetingY, meetingX])
-        await awaitAllSummaries(summaries)
+        await summaries.waitUntilIdle()
 
         #expect(coachLLM.summarizeCalls.isEmpty)
         #expect(try context.fetch(FetchDescriptor<Summary>()).isEmpty)
-        #expect(summaries.error == nil)
-        #expect(!summaries.isSummarizing)
+        #expect(summaries.state(for: meetingY.id).error == nil)
+        #expect(summaries.state(for: meetingY.id).generation == nil)
     }
 
     @Test func deletingMeetingMidFormalTranscriptionStopsChunksAndSkipsTranscriptAndRecap() async throws {
@@ -587,7 +579,7 @@ struct MeetingCoachFollowUpTests {
         #expect(try harness.context.fetch(FetchDescriptor<Transcript>()).isEmpty)
         #expect(try harness.context.fetch(FetchDescriptor<Summary>()).isEmpty)
         #expect(harness.transcription.transcriptionError(for: harness.recording) == nil)
-        #expect(!harness.summaries.isSummarizing)
+        #expect(harness.summaries.state(for: harness.meeting.id).generation == nil)
     }
 
     @Test func deletingRecordingCancelsHeldFormalTranscriptionImmediately() async throws {

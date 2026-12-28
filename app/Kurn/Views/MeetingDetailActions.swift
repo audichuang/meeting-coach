@@ -352,7 +352,6 @@ extension MeetingDetailView {
     }
 
     func runSummary(with template: SummaryTemplate) {
-        guard let summaries else { return }
         settings.lastSummaryTemplateID = template.id
         let provider = settings.aiProvider
         let model = settings.summaryModel(for: provider)
@@ -364,12 +363,7 @@ extension MeetingDetailView {
         )
     }
 
-    func cancelSummary() {
-        summaries?.cancelSummary()
-    }
-
     func runTranslateSummary(_ summary: Summary, to language: MeetingLanguage) {
-        guard let summaries else { return }
         let provider = settings.aiProvider
         let model = settings.summaryModel(for: provider)
         summaries.startTranslateSummary(
@@ -379,10 +373,6 @@ extension MeetingDetailView {
             provider: provider,
             model: model
         )
-    }
-
-    func cancelTranslateSummary() {
-        summaries?.cancelTranslateSummary()
     }
 
     func deleteSummary(_ summary: Summary) {

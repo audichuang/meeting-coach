@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "Kein Zusammenfassungsmodell ausgewählt";
 "detail.summary.new" = "Neue Zusammenfassung";
 "detail.summary.untitled" = "Zusammenfassung";
+"detail.summary.generating_elsewhere" = "Die Zusammenfassung einer anderen Besprechung wird erstellt.";
+"detail.summary.translating_elsewhere" = "Die Zusammenfassung einer anderen Besprechung wird übersetzt.";
 "detail.summary.generate" = "Zusammenfassung erstellen";
 "detail.summary.cancel" = "Zusammenfassung abbrechen";
 "detail.summary.cancelling" = "Zusammenfassung wird abgebrochen…";

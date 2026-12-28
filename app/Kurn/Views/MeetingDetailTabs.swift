@@ -15,23 +15,7 @@ import SwiftUI
 struct SummaryTab: View {
     let meeting: Meeting
     let settings: AppSettings
-    let isSummarizing: Bool
-    let isCancellingSummary: Bool
-    let isTranslatingSummary: Bool
-    /// The language an in-flight translation targets, to label the inline
-    /// progress chip. `nil` whenever `isTranslatingSummary` is false.
-    var translationTargetLanguage: MeetingLanguage?
-    /// (stage, total) when a long transcript is summarized in parts; nil for
-    /// single-pass summaries.
-    var summaryProgress: (stage: Int, total: Int)?
-    /// Approximate words the model has streamed so far in the current
-    /// request; nil until text starts arriving.
-    var summaryWordsReceived: Int?
-    /// The unformatted draft streaming in for the request in flight; empty
-    /// before its first fragment.
-    var summaryDraft = ""
-    /// When the request in flight started, for the "thinking" timer.
-    var summaryRequestStartedAt: Date?
+    let state: SummaryViewModel.MeetingState
     /// Currently selected summary's id; falls back to the newest when nil or
     /// no longer present (e.g. it was just deleted).
     let selectedSummaryID: UUID?
@@ -58,13 +42,18 @@ struct SummaryTab: View {
         if let selectedSummary {
             VStack(alignment: .leading, spacing: 16) {
                 summarySwitcher(selected: selectedSummary)
-                if isSummarizing {
+                generationNotice
+                if state.translatingElsewhere {
+                    Text(NSLocalizedString("detail.summary.translating_elsewhere", comment: "Translation busy"))
+                        .font(Theme.footnote).foregroundStyle(Theme.textSecondary)
+                }
+                if state.generation != nil {
                     summaryProgressPanel
                 }
                 ReadAloudControl(item: .summary(selectedSummary, meeting: meeting))
                 SummaryView(summary: selectedSummary, onShowPhoto: onShowPhoto)
             }
-        } else if isSummarizing {
+        } else if state.generation != nil {
             summaryProgressPanel
                 .padding(.top, 24)
         } else if hasAnyTranscript {
@@ -90,7 +79,7 @@ struct SummaryTab: View {
                         } label: {
                             Label(NSLocalizedString("detail.summary.translate", comment: "Translate"), systemImage: "character.bubble")
                         }
-                        .disabled(isTranslatingSummary)
+                        .disabled(state.translationTarget != nil || state.translatingElsewhere)
                         Button(role: .destructive) {
                             onDeleteSummary(summary)
                         } label: {
@@ -98,13 +87,13 @@ struct SummaryTab: View {
                         }
                     }
                 }
-                if isTranslatingSummary, let translationTargetLanguage {
+                if let translationTargetLanguage = state.translationTarget {
                     translatingChip(to: translationTargetLanguage)
                 }
                 FilterChip(title: "+ " + NSLocalizedString("detail.summary.new", comment: "New Summary"), isSelected: false) {
                     onGenerate()
                 }
-                .disabled(isSummarizing)
+                .disabled(state.generation != nil || state.generatingElsewhere)
                 .accessibilityLabel(NSLocalizedString("detail.summary.new", comment: "New Summary"))
             }
         }
@@ -148,6 +137,15 @@ struct SummaryTab: View {
         return "\(name) · \(summary.createdAt.shortTime)"
     }
 
+    @ViewBuilder private var generationNotice: some View {
+        if state.generatingElsewhere {
+            Text(NSLocalizedString("detail.summary.generating_elsewhere", comment: "Generation busy"))
+                .font(Theme.footnote).foregroundStyle(Theme.textSecondary)
+        }
+    }
+
+    private var isCancellingSummary: Bool { state.generation?.isCancelling == true }
+
     private var summaryProgressPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 12) {
@@ -188,7 +186,7 @@ struct SummaryTab: View {
             }
 
             if !isCancellingSummary {
-                SummaryDraftView(draft: summaryDraft, startedAt: summaryRequestStartedAt)
+                SummaryDraftView(draft: state.generation?.draft ?? "", startedAt: state.generation?.startedAt)
             }
 
             Button(role: .cancel) {
@@ -240,13 +238,16 @@ struct SummaryTab: View {
             .padding(.horizontal, 14).padding(.vertical, 6)
             .background(Theme.fill, in: Capsule())
 
-            if canGenerate { generateButton(title: NSLocalizedString("detail.summary.generate", comment: "Generate Summary")) }
+            if canGenerate {
+                generateButton(title: NSLocalizedString("detail.summary.generate", comment: "Generate Summary"))
+                generationNotice
+            }
         }
         .frame(maxWidth: .infinity).padding(.top, 40)
     }
 
     private var summarizingLabel: String {
-        if let progress = summaryProgress {
+        if let progress = state.generation?.progress {
             return String(
                 format: NSLocalizedString("detail.summarizing.progress", comment: "Summarizing part i of n"),
                 progress.stage, progress.total
@@ -265,20 +266,20 @@ struct SummaryTab: View {
         if isCancellingSummary {
             return NSLocalizedString("detail.summary.cancelling.subtitle", comment: "Cancelling summary subtitle")
         }
-        if let words = summaryWordsReceived {
+        if let words = state.generation?.words {
             return String(
                 format: NSLocalizedString("detail.summary.progress.streaming", comment: "Words streamed so far"),
                 words
             )
         }
-        if summaryProgress != nil {
+        if state.generation?.progress != nil {
             return NSLocalizedString("detail.summary.progress.subtitle", comment: "Staged summary subtitle")
         }
         return NSLocalizedString("detail.summary.progress.single.subtitle", comment: "Single-pass summary subtitle")
     }
 
     private var progressValue: Double? {
-        guard let progress = summaryProgress, progress.total > 0 else { return nil }
+        guard let progress = state.generation?.progress, progress.total > 0 else { return nil }
         return Double(progress.stage) / Double(progress.total)
     }
 
@@ -308,7 +309,7 @@ struct SummaryTab: View {
         .buttonStyle(.glassProminent)
         .tint(Theme.tint)
         .controlSize(.large)
-        .disabled(isSummarizing)
+        .disabled(state.generation != nil || state.generatingElsewhere)
     }
 }
 

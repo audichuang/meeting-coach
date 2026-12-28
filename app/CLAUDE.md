@@ -1683,7 +1683,7 @@ keyed by `recordingID` (cascade only through `Meeting`), so
   `gpt-6.1-terra` and `SummaryTemplate.meetingCoach` (agreements,
   disagreements, action items, open questions). A recap's meeting id stays in
   `UserDefaults` (`SummaryViewModel.pendingCoachSummariesKey`) from queueing until the
-  run ends, and `AppComposition.environment(for:)` starts any left over again (at most
+  run ends, and `SummaryViewModel.resumePendingSummaries` restarts unfinished recaps at launch (at most
   `maxCoachSummaryResumes` times), so a process killed between the formal transcript
   and its summary still gets one. The live transcript stays in
   `CoachRecord`. Cloud consent is implied for that run because the coach
@@ -1923,8 +1923,8 @@ a blank line), photo-reference lines and fence lines — holding back only the
 start of a line while it could still be one of those; plus a word count
 (`StreamedWordCount`). `SummaryService` reports it as numbered
 `SummaryDraftSnapshot`s — empty at the start of every map block and the
-reduce — and `SummaryViewModel.recordSummaryDraft` ignores one that lands
-after a newer snapshot or after the run ended. The on-device model and test
+reduce — and each `SummaryViewModel.Generation` ignores older snapshots. Late updates
+stay with that run. The tab reads progress and errors by meeting id. The on-device model and test
 doubles fall back to the extension default, which is just `summarize`, so
 they show only the thinking row. Summary generation is
 owned by `SummaryViewModel.startSummary`, which keeps the Summary tab in a

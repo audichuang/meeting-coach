@@ -68,7 +68,7 @@ final class AppComposition {
         }
         let built = Self.makeEnvironment(container: container, settings: settings)
         Self.runLaunchSweeps(container: container, settings: settings)
-        MeetingCoachFollowUp.resumePendingSummaries(summaries: built.summaries)
+        built.summaries.resumePendingSummaries()
         environment = built
         return built
     }

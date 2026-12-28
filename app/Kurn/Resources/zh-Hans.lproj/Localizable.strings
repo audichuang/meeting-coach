@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "未选择摘要模型";
 "detail.summary.new" = "新建摘要";
 "detail.summary.untitled" = "摘要";
+"detail.summary.generating_elsewhere" = "正在生成另一场会议的摘要。";
+"detail.summary.translating_elsewhere" = "正在翻译另一场会议的摘要。";
 "detail.summary.generate" = "生成摘要";
 "detail.summary.cancel" = "取消摘要";
 "detail.summary.cancelling" = "正在取消摘要…";

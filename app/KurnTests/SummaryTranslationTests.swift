@@ -47,6 +47,8 @@ struct SummaryTranslationTests {
             try context.save()
         }
 
+        var state: SummaryViewModel.MeetingState { viewModel.state(for: meeting.id) }
+
         func translate(to language: MeetingLanguage = .portuguese) async {
             viewModel.startTranslateSummary(
                 source: source,
@@ -55,7 +57,7 @@ struct SummaryTranslationTests {
                 provider: .openAI,
                 model: "gpt-4o"
             )
-            await viewModel.translationTask?.value
+            await viewModel.waitUntilIdle()
         }
 
         var translations: [Summary] {
@@ -73,10 +75,8 @@ struct SummaryTranslationTests {
             provider: .openAI,
             model: "gpt-4o"
         )
-        #expect(harness.viewModel.isTranslatingSummary)
-        #expect(harness.viewModel.translatingSummaryID == harness.source.id)
-        #expect(harness.viewModel.translationTargetLanguage == .portuguese)
-        await harness.viewModel.translationTask?.value
+        #expect(harness.state.translationTarget == .portuguese)
+        await harness.viewModel.waitUntilIdle()
 
         let translated = try #require(harness.translations.first)
         #expect(harness.translations.count == 1)
@@ -84,11 +84,8 @@ struct SummaryTranslationTests {
         #expect(translated.sections.first?.items == ["lançar"])
         #expect(translated.model == "gpt-4o")
         #expect(harness.source.sections.first?.items == ["ship it"])
-        #expect(!harness.viewModel.isTranslatingSummary)
-        #expect(harness.viewModel.translatingSummaryID == nil)
-        #expect(harness.viewModel.translationTargetLanguage == nil)
-        #expect(harness.viewModel.translationTask == nil)
-        #expect(harness.viewModel.error == nil)
+        #expect(harness.state.translationTarget == nil)
+        #expect(harness.state.error == nil)
         #expect(harness.llm.summarizeCalls.first?.userPrompt.contains("ship it") == true)
     }
 
@@ -101,19 +98,20 @@ struct SummaryTranslationTests {
     @Test func anEmptySourceFailsBeforeTheProvider() async throws {
         let harness = try Harness(sections: [])
         await harness.translate()
-        guard case .summaryTranslationFailed = harness.viewModel.error else {
+        #expect(harness.viewModel.state(for: UUID()).error == nil)
+        #expect(harness.state.translationTarget == nil)
+        guard case .summaryTranslationFailed = harness.state.error else {
             Issue.record("expected the empty-source error")
             return
         }
         #expect(harness.llm.summarizeCalls.isEmpty)
         #expect(harness.translations.isEmpty)
-        #expect(!harness.viewModel.isTranslatingSummary)
     }
 
     @Test func anAppErrorSurfacesUnchanged() async throws {
         let harness = try Harness(reply: { _ in throw AppError.noAPIKey(provider: "OpenAI") })
         await harness.translate()
-        guard case .noAPIKey = harness.viewModel.error else {
+        guard case .noAPIKey = harness.state.error else {
             Issue.record("expected the provider's AppError")
             return
         }
@@ -123,7 +121,7 @@ struct SummaryTranslationTests {
     @Test func aNonAppErrorIsWrappedAsAnAPIError() async throws {
         let harness = try Harness(reply: { _ in throw ProviderDown() })
         await harness.translate()
-        guard case .apiError(let statusCode, _) = harness.viewModel.error else {
+        guard case .apiError(let statusCode, _) = harness.state.error else {
             Issue.record("expected an apiError wrapper")
             return
         }
@@ -133,15 +131,22 @@ struct SummaryTranslationTests {
 
     @Test func cancellationIsSilentAndCancelWithoutARunIsANoOp() async throws {
         let harness = try Harness(reply: { _ in throw CancellationError() })
-        harness.viewModel.cancelTranslateSummary()
+        harness.viewModel.cancelTranslation(for: harness.meeting.id)
         await harness.translate()
-        #expect(harness.viewModel.error == nil)
+        #expect(harness.state.error == nil)
         #expect(harness.translations.isEmpty)
     }
 
     @Test func aSecondStartWhileTranslatingIsIgnored() async throws {
         let harness = try Harness()
-        harness.viewModel.isTranslatingSummary = true
+        let other = UUID()
+        harness.viewModel.startTranslateSummary(
+            source: harness.source, meeting: harness.meeting, targetLanguage: .spanish, provider: .openAI, model: "gpt-4o"
+        )
+        let state = harness.viewModel.state(for: other)
+        #expect(state.translationTarget == nil)
+        #expect(state.translatingElsewhere)
+        harness.viewModel.cancelTranslation(for: other)
         harness.viewModel.startTranslateSummary(
             source: harness.source,
             meeting: harness.meeting,
@@ -149,7 +154,9 @@ struct SummaryTranslationTests {
             provider: .openAI,
             model: "gpt-4o"
         )
-        #expect(harness.viewModel.translationTask == nil)
-        #expect(harness.llm.summarizeCalls.isEmpty)
+        #expect(harness.state.translationTarget == .spanish)
+        await harness.viewModel.waitUntilIdle()
+        #expect(harness.llm.summarizeCalls.count == 1)
+        #expect(harness.translations.count == 1)
     }
 }

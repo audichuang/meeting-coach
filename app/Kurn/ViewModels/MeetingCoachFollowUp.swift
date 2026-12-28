@@ -73,49 +73,7 @@ final class MeetingCoachFollowUp {
         // chunks is overcounted. Upgrade by summing the `usage.seconds` each chunk reports.
         let recordSpend: @MainActor (Double, CoachCostStep) -> Void = { addSpend($0, to: $1, recordID: recordID, in: context) }
         recordSpend(recording.duration / 60 * CoachPricing.transcribePerMinute, .formalTranscript)
-        enqueueSummary(meeting: meeting, recordID: recordID, summaries: summaries, resolveSummaryProvider: resolveSummaryProvider)
-    }
-
-    /// Starts again every coach recap the last process queued but never finished
-    /// (killed, or iOS reclaimed it). Run once per store at launch.
-    static func resumePendingSummaries(
-        summaries: SummaryViewModel,
-        resolveSummaryProvider: ProviderFactory.LLMResolver? = nil
-    ) {
-        for meetingID in summaries.pendingCoachSummaryMeetingIDs {
-            guard let meeting = summaries.existingMeeting(id: meetingID), meeting.hasAnyTranscript,
-                  summaries.claimCoachSummaryResume(meetingID) else {
-                summaries.forgetPendingCoachSummary(meetingID)
-                continue
-            }
-            let recordID = meeting.coachRecords.max { $0.createdAt < $1.createdAt }?.id
-            enqueueSummary(meeting: meeting, recordID: recordID, summaries: summaries, resolveSummaryProvider: resolveSummaryProvider)
-        }
-    }
-
-    private static func enqueueSummary(
-        meeting: Meeting,
-        recordID: UUID?,
-        summaries: SummaryViewModel,
-        resolveSummaryProvider: ProviderFactory.LLMResolver?
-    ) {
-        let context = meeting.modelContext
-        let recordSpend: @MainActor (Double, CoachCostStep) -> Void = { addSpend($0, to: $1, recordID: recordID, in: context) }
-        let resolver: ProviderFactory.LLMResolver = resolveSummaryProvider ?? { _, model in
-            let backend = CoachBackend.current()
-            try backend?.requireReady()
-            try LLMHTTP.requireAPIKey(backend?.token ?? "", provider: .meetingCoach)
-            guard let backend else { throw AppError.invalidProviderURL }
-            return CoachSummaryProvider(client: CoachResponsesClient(backend: backend), model: model) { usage in
-                var meter = CoachCostMeter()
-                meter.addTokens(model: model, usage: usage, step: .summary)
-                Task { await recordSpend(meter.totalUSD, .summary) }
-            }
-        }
-        summaries.enqueueCoachSummary(
-            for: meeting, provider: .meetingCoach, model: CoachPricing.cardModel, template: .meetingCoach,
-            resolveProvider: resolver
-        )
+        summaries.enqueueCoachSummary(for: meeting, recordID: recordID, resolveSummaryProvider: resolveSummaryProvider)
     }
 
     static func addSpend(_ usd: Double, to step: CoachCostStep, recordID: UUID?, in context: ModelContext?) {

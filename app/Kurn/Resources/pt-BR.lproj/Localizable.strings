@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "Nenhum modelo de resumo selecionado";
 "detail.summary.new" = "Novo Resumo";
 "detail.summary.untitled" = "Resumo";
+"detail.summary.generating_elsewhere" = "Gerando o resumo de outra reunião.";
+"detail.summary.translating_elsewhere" = "Traduzindo o resumo de outra reunião.";
 "detail.summary.generate" = "Gerar Resumo";
 "detail.summary.cancel" = "Cancelar Resumo";
 "detail.summary.cancelling" = "Cancelando resumo…";

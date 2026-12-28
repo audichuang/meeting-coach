@@ -4,7 +4,7 @@
 //
 //  `SummaryViewModel.startSummary`/`cancelSummary` over a
 //  `SummaryService` whose LLM is a scripted `LLMProvider` (no keychain, no
-//  network): the `isSummarizing`/`isCancellingSummary` flags, what gets
+//  network): per-meeting progress, what gets
 //  persisted on success, how a provider failure surfaces, that cancellation
 //  is silent, and that a run with no transcript text never reaches the LLM.
 //
@@ -110,12 +110,14 @@ struct SummaryViewModelStateTests {
             try context.save()
         }
 
+        var state: SummaryViewModel.MeetingState { viewModel.state(for: meeting.id) }
+
         func start() {
             viewModel.startSummary(for: meeting, provider: .openAI, model: "gpt-4o", template: .general)
         }
 
         func awaitSummary() async {
-            await viewModel.summaryTask?.value
+            await viewModel.waitUntilIdle()
         }
 
         func waitUntilLLMCalled() async {
@@ -125,17 +127,36 @@ struct SummaryViewModelStateTests {
         }
     }
 
+    @Test func anotherMeetingCannotSeeOrCancelTheRunOrDismissItsError() async throws {
+        let harness = try Harness()
+        let vm = harness.viewModel
+        let other = UUID()
+        harness.llm.fail(with: AppError.noAPIKey(provider: "OpenAI"))
+        harness.start()
+
+        let idle = vm.state(for: other)
+        #expect(idle.generation == nil)
+        #expect(idle.generatingElsewhere)
+        vm.cancelSummary(for: other)
+        #expect(vm.state(for: harness.meeting.id).generation?.isCancelling == false)
+        await harness.awaitSummary()
+
+        #expect(vm.state(for: other).error == nil)
+        vm.clearError(for: other)
+        #expect(vm.state(for: harness.meeting.id).error != nil)
+        vm.clearError(for: harness.meeting.id)
+        #expect(vm.state(for: harness.meeting.id).error == nil)
+    }
+
     @Test func successPersistsASummaryAndClearsTheRunFlags() async throws {
         let harness = try Harness()
 
         harness.start()
-        #expect(harness.viewModel.isSummarizing)
+        #expect(harness.state.generation != nil)
         await harness.awaitSummary()
 
-        #expect(!harness.viewModel.isSummarizing)
-        #expect(!harness.viewModel.isCancellingSummary)
-        #expect(harness.viewModel.summaryTask == nil)
-        #expect(harness.viewModel.error == nil)
+        #expect(harness.state.generation == nil)
+        #expect(harness.state.error == nil)
         #expect(harness.meeting.summaries.count == 1)
         #expect(harness.meeting.summaries.first?.sections.first?.items == ["ship it"])
         #expect(harness.meeting.summaries.first?.provider == .openAI)
@@ -147,37 +168,34 @@ struct SummaryViewModelStateTests {
 
     @Test func theDraftIsShownOnlyWhileARunIsInFlightAndNeverGoesBackwards() async throws {
         let harness = try Harness()
-        let vm = harness.viewModel
-        vm.recordSummaryDraft(SummaryDraftSnapshot(sequence: 1, text: "early", words: 1))
-        #expect(vm.summaryDraft.isEmpty)
-
+        #expect(harness.state.generation == nil)
         harness.llm.holdUntilCancelled()
         harness.start()
-        #expect(vm.summaryRequestStartedAt != nil)
+        let run = try #require(harness.state.generation)
         await harness.waitUntilLLMCalled()
         // Let the run's own opening (empty) draft land before scripting updates.
         try await Task.sleep(for: .milliseconds(50))
 
-        vm.recordSummaryDraft(SummaryDraftSnapshot(sequence: 10, text: "Decisions\nwe", words: 2))
-        #expect(vm.summaryDraft == "Decisions\nwe")
-        #expect(vm.summaryWordsReceived == 2)
+        run.recordDraft(SummaryDraftSnapshot(sequence: 10, text: "Decisions\nwe", words: 2))
+        #expect(run.draft == "Decisions\nwe")
+        #expect(run.words == 2)
 
         // An older snapshot landing late is ignored.
-        vm.recordSummaryDraft(SummaryDraftSnapshot(sequence: 9, text: "Deci", words: 1))
-        #expect(vm.summaryDraft == "Decisions\nwe")
+        run.recordDraft(SummaryDraftSnapshot(sequence: 9, text: "Deci", words: 1))
+        #expect(run.draft == "Decisions\nwe")
 
         // A new staged request opens with an empty draft and restarts the timer.
-        let before = try #require(vm.summaryRequestStartedAt)
+        let before = run.startedAt
         try await Task.sleep(for: .milliseconds(10))
-        vm.recordSummaryDraft(SummaryDraftSnapshot(sequence: 11, text: "", words: 0))
-        #expect(vm.summaryDraft.isEmpty)
-        #expect(vm.summaryWordsReceived == nil)
-        #expect(try #require(vm.summaryRequestStartedAt) > before)
+        run.recordDraft(SummaryDraftSnapshot(sequence: 11, text: "", words: 0))
+        #expect(run.draft.isEmpty)
+        #expect(run.words == nil)
+        #expect(run.startedAt > before)
 
-        vm.cancelSummary()
+        #expect(harness.viewModel.state(for: UUID()).generation == nil)
+        harness.viewModel.cancelSummary(for: harness.meeting.id)
         await harness.awaitSummary()
-        #expect(vm.summaryDraft.isEmpty)
-        #expect(vm.summaryRequestStartedAt == nil)
+        #expect(harness.state.generation == nil)
     }
 
     @Test func providerFailureSurfacesTheAppErrorAndPersistsNothing() async throws {
@@ -187,11 +205,11 @@ struct SummaryViewModelStateTests {
         harness.start()
         await harness.awaitSummary()
 
-        guard case .noAPIKey = harness.viewModel.error else {
+        guard case .noAPIKey = harness.state.error else {
             Issue.record("expected the provider's AppError to surface")
             return
         }
-        #expect(!harness.viewModel.isSummarizing)
+        #expect(harness.state.generation == nil)
         #expect(harness.meeting.summaries.isEmpty)
     }
 
@@ -202,7 +220,7 @@ struct SummaryViewModelStateTests {
         harness.start()
         await harness.awaitSummary()
 
-        guard case .apiError(let statusCode, _) = harness.viewModel.error else {
+        guard case .apiError(let statusCode, _) = harness.state.error else {
             Issue.record("expected an apiError wrapper")
             return
         }
@@ -216,7 +234,7 @@ struct SummaryViewModelStateTests {
         harness.start()
         await harness.awaitSummary()
 
-        guard case .transcriptionFailed = harness.viewModel.error else {
+        guard case .transcriptionFailed = harness.state.error else {
             Issue.record("expected the no-transcript error")
             return
         }
@@ -230,29 +248,28 @@ struct SummaryViewModelStateTests {
 
         harness.start()
         await harness.waitUntilLLMCalled()
-        harness.viewModel.cancelSummary()
-        #expect(harness.viewModel.isCancellingSummary)
+        harness.viewModel.cancelSummary(for: harness.meeting.id)
+        #expect(harness.state.generation?.isCancelling == true)
         await harness.awaitSummary()
 
-        #expect(!harness.viewModel.isSummarizing)
-        #expect(!harness.viewModel.isCancellingSummary)
-        #expect(harness.viewModel.error == nil)
+        #expect(harness.state.generation == nil)
+        #expect(harness.state.error == nil)
         #expect(harness.meeting.summaries.isEmpty)
     }
 
     @Test func secondStartWhileRunningIsIgnoredAndCancelWithoutRunIsANoOp() async throws {
         let harness = try Harness()
-        harness.viewModel.cancelSummary()
-        #expect(!harness.viewModel.isCancellingSummary)
+        harness.viewModel.cancelSummary(for: harness.meeting.id)
+        #expect(harness.state.generation == nil)
 
         harness.llm.holdUntilCancelled()
         harness.start()
         await harness.waitUntilLLMCalled()
-        let first = harness.viewModel.summaryTask
+        let first = try #require(harness.state.generation)
         harness.start()
-        #expect(harness.viewModel.summaryTask == first)
+        #expect(harness.state.generation === first)
 
-        harness.viewModel.cancelSummary()
+        harness.viewModel.cancelSummary(for: harness.meeting.id)
         await harness.awaitSummary()
         #expect(harness.llm.calls == 1)
     }
@@ -278,8 +295,8 @@ struct SummaryViewModelStateTests {
 
         #expect(harness.llm.calls == 1)
         #expect(try harness.context.fetch(FetchDescriptor<Summary>()).isEmpty)
-        #expect(harness.viewModel.error == nil)
-        #expect(!harness.viewModel.isSummarizing)
+        #expect(harness.state.error == nil)
+        #expect(harness.state.generation == nil)
         #expect(harness.reviewPrompt.state.successfulMoments == 0)
     }
 
@@ -295,8 +312,8 @@ struct SummaryViewModelStateTests {
         await harness.awaitSummary()
 
         #expect(try harness.context.fetch(FetchDescriptor<Summary>()).isEmpty)
-        #expect(harness.viewModel.error == nil)
-        #expect(!harness.viewModel.isSummarizing)
+        #expect(harness.state.error == nil)
+        #expect(harness.state.generation == nil)
         #expect(harness.reviewPrompt.state.successfulMoments == 0)
     }
 }

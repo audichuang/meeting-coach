@@ -27,12 +27,6 @@ struct MeetingCoachRecapQueueTests {
         recording.transcriptionStatus = .done
     }
 
-    private func awaitAllSummaries(_ summaries: SummaryViewModel) async {
-        while let task = summaries.summaryTask {
-            await task.value
-        }
-    }
-
     @Test func coachRecapRunningWhenTheProcessDiedRunsAgainAtNextLaunch() async throws {
         let container = TestModelContainer.make()
         let context = container.mainContext
@@ -55,22 +49,22 @@ struct MeetingCoachRecapQueueTests {
         for _ in 0..<2_000 where gatedLLM.callCount == 0 {
             try? await Task.sleep(for: .milliseconds(5))
         }
-        #expect(first.pendingCoachSummaryMeetingIDs == [meeting.id])
+        #expect(defaults.stringArray(forKey: SummaryViewModel.pendingCoachSummariesKey) == [meeting.id.uuidString])
 
         let coachLLM = ScriptedLLMProvider(provider: .meetingCoach)
         let relaunched = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-        MeetingCoachFollowUp.resumePendingSummaries(summaries: relaunched, resolveSummaryProvider: { _, _ in coachLLM })
-        await awaitAllSummaries(relaunched)
+        relaunched.resumePendingSummaries(resolveSummaryProvider: { _, _ in coachLLM })
+        await relaunched.waitUntilIdle()
 
         #expect(coachLLM.summarizeCalls.count == 1)
         #expect(meeting.summaries.count == 1)
-        #expect(relaunched.pendingCoachSummaryMeetingIDs.isEmpty)
+        #expect(defaults.stringArray(forKey: SummaryViewModel.pendingCoachSummariesKey) == [])
         // Resuming the recap does not bill the formal transcript a second time.
         #expect(abs(record.costUSD - CoachPricing.transcribePerMinute) < 1e-9)
 
         first.cancelAllSummaries()
         gatedLLM.release()
-        await awaitAllSummaries(first)
+        await first.waitUntilIdle()
     }
 
     @Test func recapKilledOnEveryLaunchStopsBeingRestarted() async throws {
@@ -90,17 +84,17 @@ struct MeetingCoachRecapQueueTests {
         var launches: [SummaryViewModel] = []
         for _ in 0...SummaryViewModel.maxCoachSummaryResumes {
             let launch = SummaryViewModel(modelContext: context, pendingCoachDefaults: defaults)
-            MeetingCoachFollowUp.resumePendingSummaries(summaries: launch, resolveSummaryProvider: { _, _ in gated })
+            launch.resumePendingSummaries(resolveSummaryProvider: { _, _ in gated })
             launches.append(launch)
         }
 
-        #expect(launches.prefix(SummaryViewModel.maxCoachSummaryResumes).allSatisfy { $0.isSummarizing })
-        #expect(launches.last?.isSummarizing == false)
-        #expect(launches.last?.pendingCoachSummaryMeetingIDs.isEmpty == true)
+        #expect(launches.prefix(SummaryViewModel.maxCoachSummaryResumes).allSatisfy { $0.state(for: meeting.id).generation != nil })
+        #expect(launches.last?.state(for: meeting.id).generation == nil)
+        #expect(defaults.stringArray(forKey: SummaryViewModel.pendingCoachSummariesKey) == [])
 
-        for launch in launches { launch.cancelSummary() }
+        for launch in launches { launch.cancelSummary(for: meeting.id) }
         gated.release()
-        for launch in launches { await awaitAllSummaries(launch) }
+        for launch in launches { await launch.waitUntilIdle() }
     }
 
     @Test func deletingARecordingRerunsTheRunningCoachRecapOnTheTranscriptsLeft() async throws {
@@ -132,11 +126,11 @@ struct MeetingCoachRecapQueueTests {
         }
 
         try library.deleteRecording(removed)
-        await awaitAllSummaries(summaries)
+        await summaries.waitUntilIdle()
 
         #expect(gated.callCount == 2)
         #expect(meeting.summaries.count == 1)
-        #expect(summaries.pendingCoachSummaryMeetingIDs.isEmpty)
+        #expect(defaults.stringArray(forKey: SummaryViewModel.pendingCoachSummariesKey) == [])
     }
 
     @Test func deletingARecordingKeepsAQueuedCoachRecap() async throws {
@@ -175,7 +169,7 @@ struct MeetingCoachRecapQueueTests {
 
         try library.deleteRecording(removed)
         gated.release()
-        await awaitAllSummaries(summaries)
+        await summaries.waitUntilIdle()
 
         #expect(coachLLM.summarizeCalls.count == 1)
         #expect(coachLLM.summarizeCalls.first?.userPrompt.contains("removed segment") == false)
@@ -188,9 +182,9 @@ struct MeetingCoachRecapQueueTests {
         defaults.set([UUID().uuidString], forKey: SummaryViewModel.pendingCoachSummariesKey)
         let summaries = SummaryViewModel(modelContext: container.mainContext, pendingCoachDefaults: defaults)
 
-        MeetingCoachFollowUp.resumePendingSummaries(summaries: summaries)
+        summaries.resumePendingSummaries()
 
-        #expect(summaries.pendingCoachSummaryMeetingIDs.isEmpty)
-        #expect(!summaries.isSummarizing)
+        #expect(defaults.stringArray(forKey: SummaryViewModel.pendingCoachSummariesKey) == [])
+        #expect(summaries.state(for: UUID()).generatingElsewhere == false)
     }
 }

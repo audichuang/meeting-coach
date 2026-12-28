@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "要約モデルが選択されていません";
 "detail.summary.new" = "新規要約";
 "detail.summary.untitled" = "要約";
+"detail.summary.generating_elsewhere" = "別の会議の要約を生成中です。";
+"detail.summary.translating_elsewhere" = "別の会議の要約を翻訳中です。";
 "detail.summary.generate" = "要約を生成";
 "detail.summary.cancel" = "要約をキャンセル";
 "detail.summary.cancelling" = "要約をキャンセル中…";

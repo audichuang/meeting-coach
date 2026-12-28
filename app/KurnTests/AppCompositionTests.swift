@@ -91,13 +91,13 @@ struct AppCompositionTests {
         for _ in 0..<2_000 where !llm.called {
             try? await Task.sleep(for: .milliseconds(5))
         }
-        #expect(environment.summaries.isSummarizing)
+        #expect(environment.summaries.state(for: meeting.id).generation != nil)
 
         try environment.meetingLibrary.deleteMeeting(meeting)
-        await environment.summaries.summaryTask?.value
+        await environment.summaries.waitUntilIdle()
 
-        #expect(!environment.summaries.isSummarizing)
-        #expect(environment.summaries.error == nil)
+        #expect(environment.summaries.state(for: meeting.id).generation == nil)
+        #expect(environment.summaries.state(for: meeting.id).error == nil)
         #expect(try context.fetch(FetchDescriptor<Summary>()).isEmpty)
     }
 
@@ -131,9 +131,9 @@ struct AppCompositionTests {
         }
 
         try environment.meetingLibrary.deleteRecording(deleted)
-        await environment.summaries.summaryTask?.value
+        await environment.summaries.waitUntilIdle()
 
-        #expect(!environment.summaries.isSummarizing)
+        #expect(environment.summaries.state(for: meeting.id).generation == nil)
         #expect(try context.fetch(FetchDescriptor<Summary>()).isEmpty)
     }
 

@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "No summary model selected";
 "detail.summary.new" = "New Summary";
 "detail.summary.untitled" = "Summary";
+"detail.summary.generating_elsewhere" = "Generating a summary for another meeting.";
+"detail.summary.translating_elsewhere" = "Translating a summary for another meeting.";
 "detail.summary.generate" = "Generate Summary";
 "detail.summary.cancel" = "Cancel Summary";
 "detail.summary.cancelling" = "Cancelling summary…";

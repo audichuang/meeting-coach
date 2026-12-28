@@ -45,7 +45,7 @@ extension SettingsView {
         meetingChats?.discardAll()
         transcription?.cancelAllWork()
         Task {
-            await summaries?.summaryTask?.value
+            await summaries?.waitUntilIdle()
             await transcription?.awaitActiveTranscriptions()
             let residual: Int
             do {

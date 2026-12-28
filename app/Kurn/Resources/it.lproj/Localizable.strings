@@ -482,6 +482,8 @@
 "detail.summary.model_missing" = "Nessun modello di riassunto selezionato";
 "detail.summary.new" = "Nuovo Riassunto";
 "detail.summary.untitled" = "Riassunto";
+"detail.summary.generating_elsewhere" = "Creazione del riepilogo di un’altra riunione in corso.";
+"detail.summary.translating_elsewhere" = "Traduzione del riepilogo di un’altra riunione in corso.";
 "detail.summary.generate" = "Genera Riassunto";
 "detail.summary.cancel" = "Annulla Riassunto";
 "detail.summary.cancelling" = "Annullamento riassunto…";
