@@ -87,6 +87,31 @@ extension RecordingsDirectorySuite {
             #expect(try context.fetchCount(FetchDescriptor<Recording>()) == 2)
         }
 
+        @Test func eraseStopsReadingADocumentWithoutAMeeting() async throws {
+            let container = TestModelContainer.make()
+            let settings = MeetingFixtures.isolatedSettings()
+            let reader = ReadAloudController.shared
+            let document = GeneratedDocument(
+                title: "Plan", bodyMarkdown: "Test document", userPrompt: "Plan",
+                sourceKind: .transcripts, sourceNames: [], sourceMeetingIDs: [], generatorModelIdentifier: "test"
+            )
+            container.mainContext.insert(document)
+            try container.mainContext.save()
+            let environment = AppComposition.makeEnvironment(
+                container: container, settings: settings,
+                eraseLibrary: { context in
+                    #expect(!reader.isActive)
+                    return try LibraryEraser.eraseAll(context: context, removeFiles: { 0 })
+                }
+            )
+            defer { reader.stop() }
+            reader.start(.document(document), settings: settings)
+            try #require(reader.item?.ownerID == document.id)
+
+            _ = try await environment.derivedWork.eraseAll()
+            #expect(reader.item == nil)
+        }
+
         @Test(arguments: [RecordingCaptureState.preparing, .recording, .finalizing])
         func eraseIgnoresCaptureOnAnotherDevice(state: RecordingCaptureState) async throws {
             let container = TestModelContainer.make()

@@ -59,12 +59,8 @@ final class MeetingDerivedWork {
     }
 
     func eraseAll() async throws -> Int {
+        ReadAloudController.shared.stop()
         let context = transcription.modelContext
-        let reader = ReadAloudController.shared
-        if let id = reader.item?.ownerID,
-           try context.fetchCount(FetchDescriptor<Meeting>(predicate: #Predicate { $0.id == id })) > 0 {
-            reader.stop(owner: id)
-        }
         isErasing = true
         defer { isErasing = false }
         summaries.cancelAllSummaries()
