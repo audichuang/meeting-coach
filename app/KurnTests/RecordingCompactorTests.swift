@@ -261,6 +261,32 @@ struct RecordingCompactorTests {
         }
     }
 
+    @Test(arguments: [true, false])
+    func interruptedReplacementDiscardsTemporaryAudio(cancel: Bool) async throws {
+        let name = "\(UUID()).m4a"
+        let directory = try AudioFileStore.ensureRecordingsDirectory()
+        let original = directory.appendingPathComponent(name)
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {
+            AudioFileStore.delete(fileName: name)
+            try? FileManager.default.removeItem(at: temporary)
+        }
+        if cancel { try Data([1, 2]).write(to: original) }
+        try Data([3]).write(to: temporary)
+        let task = Task {
+            if cancel { withUnsafeCurrentTask { $0?.cancel() } }
+            return try RecordingCompactor.install(temporary, replacing: original, fileName: name, originalSize: 2)
+        }
+        if cancel {
+            await #expect(throws: CancellationError.self) { try await task.value }
+            #expect(try Data(contentsOf: original) == Data([1, 2]))
+        } else {
+            #expect(try await task.value == 0)
+            #expect(!FileManager.default.fileExists(atPath: original.path))
+        }
+        #expect(!FileManager.default.fileExists(atPath: temporary.path))
+    }
+
     @Test func compactingAMissingFileIsANoOp() async throws {
         let saved = try await RecordingCompactor().compact(fileName: "missing-\(UUID().uuidString).m4a")
         #expect(saved == 0)

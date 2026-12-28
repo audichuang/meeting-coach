@@ -161,13 +161,6 @@ final class RecordingCompactionViewModel {
         guard let recordings = try? modelContext.fetch(FetchDescriptor<Recording>()) else { return }
         let compactor = RecordingCompactor(targetBitRate: targetBitRate)
 
-        // Index by file name so each result can be written back to its row
-        // without holding the model objects across a suspension.
-        var byFileName: [String: Recording] = [:]
-        for recording in recordings where recording.isReadyForConsumption
-            && recording.transcriptionStatus == .done {
-            byFileName[recording.fileName] = recording
-        }
         let candidates = compactor.candidates(from: compactionInputs(recordings))
         guard !candidates.isEmpty else {
             completedSavings = 0
@@ -198,7 +191,11 @@ final class RecordingCompactionViewModel {
                 error = .audioError(failure.localizedDescription)
                 break
             }
-            byFileName[candidate.fileName]?.refreshFileSize()
+            let name = candidate.fileName
+            let descriptor = FetchDescriptor<Recording>(predicate: #Predicate { $0.fileName == name })
+            if let current = try? modelContext.fetch(descriptor).first, !current.isDeleted {
+                current.refreshFileSize()
+            }
         }
 
         if let failure = modelContext.saveOrError() { error = failure }

@@ -688,7 +688,8 @@ more than `minimumExcessRatio` above the target, never upsampling, no DSP chain
 (the diarizer reads this file and depends on natural timbre), and a re-encode to
 `kurn_compact_*` in the temp directory that is verified (frames rendered, then
 decodable and long enough) and `RecordingProtection`-stamped before
-`replaceItemAt` swaps it in. Any failure leaves the original untouched.
+`replaceItemAt` swaps it in. Cancellation or deletion of the original discards the
+temporary copy. The size update looks up the current row by file name.
 
 `OfflineAudioRenderer` (`Services/Pipeline/OfflineAudioRenderer.swift`) is the
 shared offline manual-rendering loop behind `AudioPreprocessor`,

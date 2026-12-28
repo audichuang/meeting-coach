@@ -123,20 +123,25 @@ struct RecordingCompactor: Sendable {
 
         let tempURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("kurn_compact_\(UUID().uuidString).m4a")
-        var swapped = false
+        var encoded = false
         defer {
-            if !swapped { try? FileManager.default.removeItem(at: tempURL) }
+            if !encoded { try? FileManager.default.removeItem(at: tempURL) }
         }
 
-        guard try await reencode(
+        encoded = try await reencode(
             from: originalURL,
             to: tempURL,
             outputSampleRate: outputSampleRate,
             expectedDuration: inputDuration
-        ) else {
-            return 0
-        }
+        )
+        guard encoded else { return 0 }
 
+        return try Self.install(tempURL, replacing: originalURL, fileName: fileName, originalSize: originalSize)
+    }
+
+    static func install(_ tempURL: URL, replacing originalURL: URL, fileName: String, originalSize: Int64) throws -> Int64 {
+        var swapped = false
+        defer { if !swapped { try? FileManager.default.removeItem(at: tempURL) } }
         let newSize = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
         guard newSize > 0, Int64(newSize) < originalSize else {
             AppLog.recorder.atInfo.info("compact: \(fileName, privacy: .public) did not get smaller (\(originalSize, privacy: .public) -> \(newSize, privacy: .public)); keeping the original")
@@ -149,6 +154,8 @@ struct RecordingCompactor: Sendable {
         RecordingProtection.apply(to: tempURL)
         // Journal the swap's intent so a death right after `replaceItemAt`
         // still replays the post-swap protection re-stamp on next launch.
+        try Task.checkCancellation()
+        guard FileManager.default.fileExists(atPath: originalURL.path) else { return 0 }
         let operationID = RecordingOperationJournal.beginReplace(fileName: fileName)
         do {
             _ = try FileManager.default.replaceItemAt(originalURL, withItemAt: tempURL)
