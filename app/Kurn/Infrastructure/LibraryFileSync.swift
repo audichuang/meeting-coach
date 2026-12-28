@@ -152,7 +152,23 @@ final class LibraryFileSync {
     func sync(context: ModelContext) async {
         readItems = { try Self.items(in: context) }
         containsItem = { try $0.exists(in: context) }
+        await bindUntransferredFiles(in: context)
         await runPasses()
+    }
+
+    // A user can delete a queued file while the first transfer is still running.
+    private func bindUntransferredFiles(in context: ModelContext) async {
+        guard importComplete, accountAvailable == true,
+              let items = try? Self.items(in: context) else { return }
+        let names = Set(items.map(\.fileName)).subtracting(history.synced).subtracting(history.accounts.keys)
+        guard !names.isEmpty, let account = await remote.accountID(),
+              importComplete, accountAvailable == true,
+              let current = try? Self.items(in: context), current == items else { return }
+
+        // Re-read the bindings after the await so concurrent transfers take precedence.
+        var owners = history.accounts
+        for name in names.subtracting(history.synced) where owners[name] == nil { owners[name] = account }
+        history.accounts = owners
     }
 
     func reconcile(_ items: [Item]) async {

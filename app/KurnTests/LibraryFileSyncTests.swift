@@ -19,7 +19,11 @@ final class FakeLibraryFileRemote: LibraryFileRemote {
     func seed(_ fileName: String, _ data: Data) { stored[fileName] = data }
 
     var account: String? = "original"
-    func accountID() async -> String? { account }
+    var beforeAccountID: () -> Void = {}
+    func accountID() async -> String? {
+        beforeAccountID()
+        return account
+    }
     func removeElsewhere(_ name: String) { stored[name] = nil }
     var beforeExists: () async throws -> Void = {}
     var deleteFails = false

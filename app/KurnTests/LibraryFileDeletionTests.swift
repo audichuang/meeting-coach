@@ -81,6 +81,69 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
         [.init(kind: .recording, fileName: "other.m4a", isReady: false)]
     }
 
+    @Test func deletingBeforeTransferTurnRemovesRemoteAttachment() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Queued")
+        let audio = "\(UUID()).m4a", document = "\(UUID()).pdf"
+        let attachment = MeetingAttachment(meeting: meeting, fileName: document, displayName: "A", pageCount: 1)
+        context.insert(meeting)
+        context.insert(Recording(meeting: meeting, fileName: audio, duration: 1))
+        context.insert(attachment)
+        try context.save()
+        let history = LibraryFileHistory(defaults: defaults)
+        let remote = FakeLibraryFileRemote()
+        remote.seed(document, Data([1]))
+        let sync = makeSync(remote)
+        finishImport(sync)
+        remote.beforeDownload = {
+            remote.beforeDownload = {}
+            do {
+                try MeetingLibrary(context: context, fileHistory: history).deleteAttachment(attachment)
+            } catch { Issue.record(error) }
+        }
+        await sync.sync(context: context)
+        #expect(history.pending == [document])
+        await sync.sync(context: context)
+        #expect(remote.deleted == [document])
+        #expect(remote.stored[document] == nil)
+    }
+
+    @Test func prebindingRequiresStableRowsAndNeverReassignsExistingOwnersOrLegacyNames() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Pending")
+        context.insert(meeting)
+        let first = "\(UUID()).m4a", old = "\(UUID()).m4a", legacy = "\(UUID()).m4a"
+        for name in [first, old, legacy] {
+            context.insert(Recording(meeting: meeting, fileName: name, duration: 0, captureState: .recording))
+        }
+        try context.save()
+        let history = LibraryFileHistory(defaults: defaults)
+        history.accounts = [old: "different"]
+        history.synced = [legacy]
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        sync.accountAvailable = true
+        await sync.sync(context: context)
+        #expect(history.accounts == [old: "different"])
+        finishImport(sync)
+        sync.accountAvailable = nil
+        await sync.sync(context: context)
+        #expect(history.accounts == [old: "different"])
+        sync.accountAvailable = true
+        let additional = "\(UUID()).m4a"
+        remote.beforeAccountID = {
+            remote.beforeAccountID = {}
+            context.insert(Recording(meeting: meeting, fileName: additional, duration: 0, captureState: .recording))
+            do { try context.save() } catch { Issue.record(error) }
+        }
+        await sync.sync(context: context)
+        #expect(history.accounts == [old: "different"])
+        await sync.sync(context: context)
+        #expect(history.accounts == [first: "original", additional: "original", old: "different"])
+    }
+
     @Test func onlySameAccountConfirmedRemoteAbsenceRemovesLocalCopy() async throws {
         let name = "\(UUID())_1.m4a"
         let url = try writeRecording(name, "keep")

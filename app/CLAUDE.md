@@ -523,8 +523,10 @@ synced name when CloudKit confirms the record is absent, the row is still
 missing, and at least one recording, photo or attachment row remains on
 recheck. An empty store can follow an iCloud data reset. Forget confirmed
 losses in that case and keep local files except for explicit pending deletes.
-A legacy synced name needs a live row and a positive remote lookup
-to establish its account. Keep synced audio in place during recovery and
+After import, bind new unsynced names before starting the transfer queue.
+The file rows must still match after looking up the account. Keep existing
+bindings and require a live row and a positive remote lookup to establish
+the account of a legacy synced name. Keep synced audio in place during recovery and
 quarantine previously seen, unconfirmed orphans. Transfer states are per file. `LibraryTransferOutcome` distinguishes
 `waitingForNetwork`, `waitingForAccount`, `unknownOutcome`, `retryLater` and
 `failed`: an absent source asset keeps polling without consuming the failure
