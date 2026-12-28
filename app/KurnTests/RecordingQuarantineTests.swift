@@ -175,6 +175,45 @@ struct RecordingQuarantineTests {
         #expect(!FileManager.default.fileExists(atPath: (readable ? item.fileURL : url).path))
     }
 
+    @Test(arguments: [true, false])
+    func recoveringAfterRowAndAudioReturnPreservesDistinctFiles(identical: Bool) throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Restored")
+        let name = AudioFileStore.fileName(meetingID: meeting.id)
+        let url = try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(name)
+        defer {
+            AudioFileStore.delete(fileName: name)
+            purgeQuarantined(fileName: name)
+            for row in meeting.recordings { AudioFileStore.delete(fileName: row.fileName) }
+        }
+        try AudioFixtures.m4aTone(at: url)
+        let original = try Data(contentsOf: url)
+        try #require(RecordingQuarantine.quarantine(fileAt: url, reason: .unknown))
+        let item = try #require(RecordingQuarantine.items().first { $0.fileName == name })
+        let restored = Recording(meeting: meeting, fileName: name, duration: 7)
+        context.insert(meeting)
+        context.insert(restored)
+        try context.save()
+        if identical {
+            try original.write(to: url)
+        } else {
+            try AudioFixtures.m4aTone(hz: 880, at: url)
+        }
+        let downloaded = try Data(contentsOf: url)
+
+        let error = RecordingQuarantine.recover(item, context: context)
+        try #require(error == nil)
+        #expect(!FileManager.default.fileExists(atPath: item.fileURL.path))
+        #expect(try Data(contentsOf: url) == downloaded)
+        #expect(restored.fileName == name)
+        #expect(meeting.recordings.count == (identical ? 1 : 2))
+        if !identical {
+            let recovered = try #require(meeting.recordings.first { $0.fileName != name })
+            #expect(try Data(contentsOf: recovered.fileURL) == original)
+        }
+    }
+
     @Test func recoverCreatesAMeetingWhenTheOriginalIsGone() throws {
         let container = TestModelContainer.make()
         let context = container.mainContext

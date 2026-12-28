@@ -229,9 +229,15 @@ enum RecordingQuarantine {
         } catch {
             return .persistenceFailed(error.localizedDescription)
         }
-        let meeting = hasRow ? nil : resolveMeeting(for: item, context: context)
+        let originalURL = recordingsURL.appendingPathComponent(original)
+        let hasFile = fm.fileExists(atPath: originalURL.path)
+        if hasRow && hasFile && fm.contentsEqual(atPath: item.fileURL.path, andPath: originalURL.path) {
+            delete(item)
+            return nil
+        }
+        let meeting = hasRow && !hasFile ? nil : resolveMeeting(for: item, context: context)
         var fileName = original
-        if let meeting, fm.fileExists(atPath: recordingsURL.appendingPathComponent(fileName).path) {
+        if let meeting, hasFile {
             fileName = AudioFileStore.fileName(meetingID: meeting.id, recordingID: UUID())
         }
         let destination = recordingsURL.appendingPathComponent(fileName)
