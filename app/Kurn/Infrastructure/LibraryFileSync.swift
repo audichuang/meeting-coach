@@ -150,20 +150,23 @@ final class LibraryFileSync {
     }
 
     func sync(context: ModelContext) async {
-        readItems = { try Self.items(in: context) }
+        readItems = { [history] in
+            let items = try Self.items(in: context)
+            history.observeRows(Set(items.map(\.fileName)))
+            return items
+        }
         containsItem = { try $0.exists(in: context) }
-        await bindUntransferredFiles(in: context)
+        await bindUntransferredFiles()
         await runPasses()
     }
 
     // A user can delete a queued file while the first transfer is still running.
-    private func bindUntransferredFiles(in context: ModelContext) async {
-        guard importComplete, accountAvailable == true,
-              let items = try? Self.items(in: context) else { return }
+    private func bindUntransferredFiles() async {
+        guard let readItems, let items = try? readItems(), importComplete, accountAvailable == true else { return }
         let names = Set(items.map(\.fileName)).subtracting(history.synced).subtracting(history.accounts.keys)
         guard !names.isEmpty, let account = await remote.accountID(),
               importComplete, accountAvailable == true,
-              let current = try? Self.items(in: context), current == items else { return }
+              let current = try? readItems(), current == items else { return }
 
         // Re-read the bindings after the await so concurrent transfers take precedence.
         var owners = history.accounts
@@ -173,6 +176,7 @@ final class LibraryFileSync {
 
     func reconcile(_ items: [Item]) async {
         let names = Set(items.map(\.fileName))
+        history.observeRows(names)
         readItems = { items }
         containsItem = { names.contains($0.fileName) }
         await runPasses()
@@ -503,9 +507,8 @@ extension LibraryFileSync {
         guard !removed.isEmpty, await remote.accountID() == account, canDelete, !needsRerun,
               let current = try? readItems?() else { return }
         removed.subtract(current.map(\.fileName))
-        // Clearing the app's iCloud data also removes every row and asset.
-        // Forget those sync receipts but keep the local originals for recovery.
-        for name in removed where !current.isEmpty || pending.contains(name) {
+        let preserved = history.seenInEmptyLibrary.subtracting(pending)
+        for name in removed.subtracting(preserved) {
             AudioFileStore.delete(fileName: name)
             PhotoFileStore.delete(fileName: name)
             AttachmentFileStore.delete(fileName: name)

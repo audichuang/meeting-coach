@@ -30,6 +30,75 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
         status.record(id: UUID(), isImport: true, endedAt: Date(), succeeded: true)
     }
 
+    enum FirstRowArrival: CaseIterable { case duringProbe, afterFailedProbe, afterRelaunch }
+
+    @Test(arguments: FirstRowArrival.allCases)
+    func firstNewRowAfterEmptyStoreDoesNotEraseOldAudio(_ arrival: FirstRowArrival) async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let name = "\(UUID()).m4a"
+        let url = try writeRecording(name, "original")
+        defer { AudioFileStore.delete(fileName: name) }
+        let history = LibraryFileHistory(defaults: defaults)
+        history.synced = [name]
+        history.accounts = [name: "original"]
+        let remote = FakeLibraryFileRemote()
+        var sync = makeSync(remote)
+        func addFirstRow() throws {
+            let meeting = Meeting(title: "New")
+            context.insert(meeting)
+            context.insert(Recording(meeting: meeting, fileName: "\(UUID()).m4a", duration: 0, captureState: .recording))
+            try context.save()
+        }
+        switch arrival {
+        case .duringProbe:
+            finishImport(sync)
+            remote.beforeExists = { try addFirstRow() }
+        case .afterFailedProbe:
+            finishImport(sync)
+            remote.beforeExists = { throw CKError(.networkUnavailable) }
+            await sync.sync(context: context)
+            #expect(history.synced == [name])
+            remote.beforeExists = {}
+            try addFirstRow()
+        case .afterRelaunch:
+            await sync.sync(context: context) // No account or completed import yet.
+            #expect(history.synced == [name])
+            sync = makeSync(remote)
+            finishImport(sync)
+            try addFirstRow()
+        }
+        await sync.sync(context: context)
+        #expect(history.synced.isEmpty)
+        #expect(FileManager.default.contents(atPath: url.path) == Data("original".utf8))
+    }
+
+    @Test func partialImportOnlyRestoresDeletionForReturningRows() async throws {
+        let first = "\(UUID()).m4a", missing = "\(UUID()).m4a"
+        let firstURL = try writeRecording(first, "compacted")
+        let missingURL = try writeRecording(missing, "keep")
+        defer {
+            AudioFileStore.delete(fileName: first)
+            AudioFileStore.delete(fileName: missing)
+        }
+        let history = LibraryFileHistory(defaults: defaults)
+        history.synced = [first, missing]
+        history.accounts = [first: "original", missing: "original"]
+        let remote = FakeLibraryFileRemote()
+        remote.seed(first, Data("original".utf8))
+        let sync = makeSync(remote)
+        await sync.reconcile([])
+        #expect(history.synced == [first, missing])
+        await sync.reconcile([.init(kind: .recording, fileName: first, isReady: true)])
+        #expect(remote.stored[first] == Data("original".utf8))
+        remote.removeElsewhere(first)
+        finishImport(sync)
+        await sync.reconcile(remainingRows)
+        #expect(!FileManager.default.fileExists(atPath: firstURL.path))
+        #expect(FileManager.default.contents(atPath: missingURL.path) == Data("keep".utf8))
+        #expect(history.synced.isEmpty)
+    }
+
     @Test func emptyStoreOnRecheckForgetsRemoteLossButKeepsAllLocalFiles() async throws {
         let container = TestModelContainer.make()
         let context = container.mainContext
