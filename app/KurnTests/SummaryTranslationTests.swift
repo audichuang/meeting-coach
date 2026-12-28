@@ -137,6 +137,22 @@ struct SummaryTranslationTests {
         #expect(harness.translations.isEmpty)
     }
 
+    @Test(arguments: ["recording", "meeting", "all"])
+    func translationSurvivesOnlyRecordingDeletion(scope: String) async throws {
+        let harness = try Harness()
+        let summaries = harness.viewModel
+        summaries.startTranslateSummary(
+            source: harness.source, meeting: harness.meeting, targetLanguage: .portuguese, provider: .openAI, model: "gpt-4o"
+        )
+        switch scope {
+        case "recording": summaries.restartSummaries(afterRecordingDeletedIn: [harness.meeting.id])
+        case "meeting": summaries.cancelSummaries(for: [harness.meeting.id])
+        default: summaries.cancelAllSummaries()
+        }
+        await summaries.waitUntilIdle()
+        #expect(harness.translations.count == (scope == "recording" ? 1 : 0))
+    }
+
     @Test func aSecondStartWhileTranslatingIsIgnored() async throws {
         let harness = try Harness()
         let other = UUID()

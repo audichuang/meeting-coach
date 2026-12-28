@@ -313,8 +313,7 @@ final class TranscriptionCoordinator {
     }
 
     /// Cancel every in-flight transcription started via `startTranscription`.
-    /// Used when a `BGProcessingTask` window expires: each run checkpoints and
-    /// parks as `.pending` for the next resume pass.
+    /// A background window cancels only the tasks it resumed.
     func cancelAllTranscriptions() {
         for task in transcriptionTasks.values {
             task.cancel()
@@ -708,18 +707,23 @@ final class TranscriptionCoordinator {
     /// with its progress checkpointed. Called when the app becomes active;
     /// safe to call repeatedly (in-flight recordings are skipped by the
     /// re-entrancy guards).
-    func resumePendingTranscriptions(inBackground: Bool = false) {
+    @discardableResult
+    func resumePendingTranscriptions(inBackground: Bool = false) -> [Task<Void, Never>] {
         let pendingRaw = TranscriptionStatus.pending.rawValue
         let descriptor = FetchDescriptor<Recording>(
             predicate: #Predicate { $0.transcriptionStatusRaw == pendingRaw }
         )
-        guard let pending = try? modelContext.fetch(descriptor), !pending.isEmpty else { return }
+        guard let pending = try? modelContext.fetch(descriptor), !pending.isEmpty else { return [] }
         AppLog.transcription.atNotice.notice("VM: resuming \(pending.count, privacy: .public) pending transcription(s)")
-        for recording in pending where recording.isRecordedOnThisDevice {
+        var started: [Task<Void, Never>] = []
+        for recording in pending where recording.isRecordedOnThisDevice && transcriptionTasks[recording.id] == nil {
             let route = route(for: recording)
             if inBackground, !route.canRunInBackground { continue }
-            _ = start(recording, route: route, trigger: .automatic)
+            if let task = start(recording, route: route, trigger: .automatic) {
+                started.append(task)
+            }
         }
+        return started
     }
 
     /// Snapshot the whole batch before the first suspension. A settings change

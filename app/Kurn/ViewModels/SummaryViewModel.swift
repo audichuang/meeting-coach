@@ -246,7 +246,6 @@ final class SummaryViewModel {
     /// transcript, so it stops; a coach recap goes back to the front of the queue to rerun on
     /// the transcripts left, and queued recaps stay (they read transcripts only when they start).
     func restartSummaries(afterRecordingDeletedIn meetingIDs: Set<UUID>) {
-        for id in meetingIDs { cancelTranslation(for: id) }
         guard let activeID = generation?.meetingID, meetingIDs.contains(activeID) else { return }
         if let coach = activeCoachSummary,
            existingMeeting(id: activeID)?.hasAnyTranscript == true,

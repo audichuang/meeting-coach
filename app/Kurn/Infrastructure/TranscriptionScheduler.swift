@@ -123,7 +123,7 @@ enum TranscriptionScheduler {
 @MainActor
 final class BackgroundTranscriptionRunner {
     static let shared = BackgroundTranscriptionRunner()
-    private var transcription: TranscriptionCoordinator?
+    private var resumed: [Task<Void, Never>] = []
     /// Re-arms the scheduler while a backlog remains — the `BGTaskScheduler`
     /// submission in production, injected at construction like every other
     /// dependency so the pass is tested without one.
@@ -141,10 +141,9 @@ final class BackgroundTranscriptionRunner {
     /// paused by `pause()`), re-arm the scheduler when a backlog remains, and
     /// return how many recordings are still pending.
     func run(_ coordinator: TranscriptionCoordinator) async -> Int {
-        transcription = coordinator
-        coordinator.resumePendingTranscriptions(inBackground: true)
-        await coordinator.awaitActiveTranscriptions()
-        transcription = nil
+        resumed = coordinator.resumePendingTranscriptions(inBackground: true)
+        for task in resumed { await task.value }
+        resumed.removeAll()
 
         let remaining = TranscriptionScheduler.pendingRecordings(context: coordinator.modelContext)
             .filter { coordinator.route(for: $0).canRunInBackground }.count
@@ -155,7 +154,7 @@ final class BackgroundTranscriptionRunner {
     }
 
     func pause() {
-        transcription?.cancelAllTranscriptions()
+        resumed.forEach { $0.cancel() }
     }
 }
 #endif

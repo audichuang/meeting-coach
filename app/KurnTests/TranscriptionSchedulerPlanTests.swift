@@ -140,6 +140,39 @@ struct TranscriptionSchedulerPlanTests {
         #expect(running === context)
     }
 
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func backgroundWindowOwnsOnlyItsOwnRuns(expire: Bool) async throws {
+        let container = TestModelContainer.make()
+        let background = Self.recording(in: container.mainContext)
+        let foreground = Self.recording(in: container.mainContext, status: .none)
+        let coordinator = TranscriptionCoordinator(
+            modelContext: container.mainContext, appSettings: Self.backgroundCapableSettings(),
+            prepareAudio: { _ in try await Task.sleep(for: .seconds(30)) }
+        )
+        let manual = try #require(coordinator.startTranscription(foreground, trigger: .manual))
+        let runner = BackgroundTranscriptionRunner { _ in }
+        var finished = false
+        let pass = Task {
+            _ = await runner.run(coordinator)
+            finished = true
+        }
+        while !coordinator.isTranscribing(background) { await Task.yield() }
+        let resumed = try #require(coordinator.transcriptionTasks[background.id])
+        if expire {
+            runner.pause()
+        } else {
+            resumed.cancel()
+        }
+        await resumed.value
+        for _ in 0..<100 where !finished { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(finished)
+        #expect(resumed.isCancelled)
+        #expect(!manual.isCancelled)
+        manual.cancel()
+        await manual.value
+        await pass.value
+    }
+
     // MARK: - Resume pass
 
     @Test func aPassWithNothingLeftDoesNotReschedule() async {

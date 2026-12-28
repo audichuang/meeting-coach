@@ -52,6 +52,7 @@ final class MeetingPlayback {
         guard recording.isReadyForConsumption, !blockedByRecording() else { return nil }
         let id = recording.id
         if player.loadedFileName == recording.fileName {
+            if pending?.id != id { cancelPending() }
             playLoaded(id, from: time)
             return nil
         }
@@ -99,14 +100,16 @@ final class MeetingPlayback {
         }
     }
 
+    private func cancelPending() {
+        pending?.task.cancel()
+        pending = nil
+        fetchingAudioFor = nil
+    }
+
     func stop(for recording: Recording? = nil) {
-        let cancelPending = recording == nil || pending?.id == recording?.id
-        if cancelPending {
-            pending?.task.cancel()
-            pending = nil
-            fetchingAudioFor = nil
-        }
-        if recording == nil || player.loadedFileName == recording?.fileName || (cancelPending && player.loadedFileName == nil) {
+        let matchesPending = recording == nil || pending?.id == recording?.id
+        if matchesPending { cancelPending() }
+        if recording == nil || player.loadedFileName == recording?.fileName || (matchesPending && player.loadedFileName == nil) {
             player.stop()
         }
         if recording == nil || failure?.recordingID == recording?.id { failure = nil }

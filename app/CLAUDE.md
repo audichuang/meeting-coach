@@ -1586,10 +1586,9 @@ instead of restarting from scratch:
   `ai.kurn.transcription.processing` `BGProcessingTask` and submits a request
   for eligible pending/in-progress recordings. Both submission and execution
   use the coordinator's per-recording route, skipping CoreML and Metal stages.
-  The task resumes pending recordings and checkpoints cooperatively before its
-  time window expires, on the app's own `TranscriptionCoordinator` (from
-  `AppComposition`), so a run finished there gets the same indexing and wiki
-  post-processing as a foreground one.
+  The runner waits for just the tasks it started on the app's own
+  `TranscriptionCoordinator`. Expiration cancels only those tasks, leaving
+  foreground transcriptions alone.
 - `Infrastructure/TranscriptionRecovery.swift` sweeps recordings stuck at
   `.inProgress` on launch and every foreground activation: recordings with a
   checkpoint reset to `.pending` (resumable), others to `.failed`.
