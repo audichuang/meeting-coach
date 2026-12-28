@@ -220,9 +220,18 @@ enum RecordingQuarantine {
             return .protectedStorageUnavailable(error.localizedDescription)
         }
 
-        let meeting = resolveMeeting(for: item, context: context)
-        var fileName = item.fileName
-        if fm.fileExists(atPath: recordingsURL.appendingPathComponent(fileName).path) {
+        // An import may have brought the row back while the audio was quarantined.
+        let original = item.fileName
+        let hasRow: Bool
+        do {
+            let rows = FetchDescriptor<Recording>(predicate: #Predicate { $0.fileName == original })
+            hasRow = try context.fetchCount(rows) > 0
+        } catch {
+            return .persistenceFailed(error.localizedDescription)
+        }
+        let meeting = hasRow ? nil : resolveMeeting(for: item, context: context)
+        var fileName = original
+        if let meeting, fm.fileExists(atPath: recordingsURL.appendingPathComponent(fileName).path) {
             fileName = AudioFileStore.fileName(meetingID: meeting.id, recordingID: UUID())
         }
         let destination = recordingsURL.appendingPathComponent(fileName)
@@ -249,6 +258,10 @@ enum RecordingQuarantine {
             ))
         }
 
+        guard let meeting else {
+            delete(item)
+            return nil
+        }
         if meeting.modelContext == nil {
             context.insert(meeting)
         }

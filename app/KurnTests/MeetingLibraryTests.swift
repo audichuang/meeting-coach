@@ -179,6 +179,42 @@ struct MeetingLibraryTests {
         return (name, url)
     }
 
+    @Test func deletingOneMeetingKeepsSharedFilesUntilTheLastReferenceIsDeleted() throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let defaults = try #require(UserDefaults(suiteName: "Shared-\(UUID())"))
+        let history = LibraryFileHistory(defaults: defaults)
+        let library = MeetingLibrary(context: context, fileHistory: history)
+        let audio = "\(UUID()).m4a", picture = "\(UUID()).jpg", document = "\(UUID()).pdf"
+        let urls = [
+            try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(audio),
+            try PhotoFileStore.ensurePhotosDirectory().appendingPathComponent(picture),
+            try AttachmentFileStore.ensureAttachmentsDirectory().appendingPathComponent(document)
+        ]
+        defer { for url in urls { try? FileManager.default.removeItem(at: url) } }
+        for url in urls {
+            try Data([1]).write(to: url)
+            history.accounts[url.lastPathComponent] = "original"
+        }
+        let meetings = [Meeting(title: "First"), Meeting(title: "Second")]
+        for meeting in meetings {
+            let recording = Recording(meeting: meeting, fileName: audio, duration: 1)
+            context.insert(meeting)
+            context.insert(recording)
+            context.insert(MeetingPhoto(recording: recording, fileName: picture, capturedAt: 0))
+            context.insert(MeetingAttachment(meeting: meeting, fileName: document, displayName: "Notes", pageCount: 1))
+        }
+        try context.save()
+
+        try library.deleteMeeting(meetings[0])
+        #expect(history.pending.isEmpty)
+        for url in urls { #expect(FileManager.default.fileExists(atPath: url.path)) }
+
+        try library.deleteMeetings([meetings[1]])
+        #expect(history.pending == [audio, picture, document])
+        for url in urls { #expect(!FileManager.default.fileExists(atPath: url.path)) }
+    }
+
     @Test func deleteRecordingRemovesAudioFileAndModel() throws {
         let (library, context) = makeLibrary()
         let meeting = try library.createMeeting(title: "Standup")

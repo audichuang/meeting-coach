@@ -371,7 +371,21 @@ struct MeetingLibrary {
     }
 
     private func journaledDelete(fileNames: [String], mutation: () -> Void) throws(AppError) {
-        let failure = RecordingOperationJournal.performDelete(fileNames: fileNames, fileHistory: fileHistory) {
+        // Older recoveries could create several rows for the same file. Count
+        // all references outside this deletion before moving anything to trash.
+        var references: [String: Int] = [:]
+        if !fileNames.isEmpty {
+            do {
+                for item in try LibraryFileSync.items(in: context) {
+                    references[item.fileName, default: 0] += 1
+                }
+            } catch {
+                throw .persistenceFailed(error.localizedDescription)
+            }
+            for name in fileNames { references[name, default: 0] -= 1 }
+        }
+        let unshared = Set(fileNames).filter { references[$0] == 0 }
+        let failure = RecordingOperationJournal.performDelete(fileNames: Array(unshared), fileHistory: fileHistory) {
             mutation()
             return persist(context)
         }

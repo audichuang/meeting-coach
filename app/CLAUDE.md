@@ -2137,7 +2137,10 @@ that writes audio, the store, or the network:
   under `Journal/Unreadable` (never dropped), and `advance(_:to:)` returns `Bool`
   so a failed rewrite surfaces as a reliability event. With mirroring on,
   restore ambiguous trash, even if no rows are visible. Only `committed`
-  authorizes replay of a remote delete.
+  authorizes replay of a remote delete. If a recording row returns during
+  quarantine, recovery restores the audio to that row without inserting a
+  second one. Older duplicates may still share one file. Only the deletion
+  of its last reference may trash the file or queue it for remote deletion.
 - **"Delete All Data" erases the recovery copies too.** Every durability
   mechanism above keeps meeting content somewhere on purpose — store backups
   and quarantined stores are whole copies of every transcript, the recordings'

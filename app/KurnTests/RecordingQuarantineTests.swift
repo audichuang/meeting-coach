@@ -140,6 +140,41 @@ struct RecordingQuarantineTests {
         #expect(RecordingQuarantine.items().first { $0.fileName == fileName } == nil)
     }
 
+    @Test(arguments: [true, false])
+    func recoveringAfterRowReturnsPreservesItsIdentityAndMetadata(readable: Bool) throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Back")
+        let name = AudioFileStore.fileName(meetingID: meeting.id)
+        let url = try AudioFileStore.ensureRecordingsDirectory().appendingPathComponent(name)
+        defer {
+            AudioFileStore.delete(fileName: name)
+            purgeQuarantined(fileName: name)
+        }
+        if readable {
+            try AudioFixtures.m4aTone(seconds: 1, at: url)
+        } else {
+            try Data([0, 1, 2]).write(to: url)
+        }
+        let original = try Data(contentsOf: url)
+        try #require(RecordingQuarantine.quarantine(fileAt: url, reason: .unknown))
+        let item = try #require(RecordingQuarantine.items().first { $0.fileName == name })
+        let restored = Recording(meeting: meeting, fileName: name, duration: 7)
+        let id = restored.id
+        context.insert(meeting)
+        context.insert(restored)
+        try context.save()
+
+        let error = RecordingQuarantine.recover(item, context: context)
+
+        #expect((error == nil) == readable)
+        let rows = try context.fetch(FetchDescriptor<Recording>())
+        #expect(rows.map(\.id) == [id])
+        #expect(rows.first?.duration == 7)
+        #expect(try Data(contentsOf: readable ? url : item.fileURL) == original)
+        #expect(!FileManager.default.fileExists(atPath: (readable ? item.fileURL : url).path))
+    }
+
     @Test func recoverCreatesAMeetingWhenTheOriginalIsGone() throws {
         let container = TestModelContainer.make()
         let context = container.mainContext
