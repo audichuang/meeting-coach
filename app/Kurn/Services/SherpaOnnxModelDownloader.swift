@@ -4,8 +4,8 @@
 //
 //  Fetches sherpa-onnx's diarization model pair on demand: the
 //  pyannote/segmentation-3.0 segmentation model and the 3D-Speaker CAM++
-//  speaker-embedding model, both converted to ONNX and hosted on k2-fsa's own
-//  GitHub releases (not a gated HuggingFace repo). Unlike the FluidAudio
+//  speaker-embedding model, both converted to ONNX and fetched from pinned
+//  Hugging Face revisions (not gated repos). Unlike the FluidAudio
 //  engines — whose models are downloaded by the FluidAudio package itself —
 //  sherpa-onnx has no downloader of its own, so this is a second direct model
 //  download alongside `WhisperCppModelDownloader`.
@@ -73,18 +73,15 @@ enum SherpaOnnxModelDownloader {
     /// CAM++ speaker embedding model from the 3D-Speaker project (Apache-2.0),
     /// converted to ONNX by k2-fsa.
     ///
-    /// This exact filename is published under k2-fsa's
-    /// `speaker-recongition-models` GitHub release (the tag's spelling is
-    /// upstream's, not a typo introduced here).
+    /// Downloaded from a pinned Hugging Face revision. K2-fsa replaced the
+    /// GitHub release asset in place on 2026-11-19, so new downloads failed the checksum.
     private static let embeddingFileName = "3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
     private static let embeddingDownloadURL = URL(
-        string: "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
+        string: "https://huggingface.co/csukuangfj/speaker-embedding-models/resolve/0743f301363dec56491a490f6d6cbc9d67f9a3bf/3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx"
     )!
     /// ~28 MB upstream.
     private static let embeddingMinimumPlausibleBytes: Int64 = 15 * 1_000_000
-    /// SHA-256 of the release asset above (28,281,164 bytes). A GitHub
-    /// release asset can be replaced in place and GitHub sends no content
-    /// digest with it, so this pin is the only integrity check it gets.
+    /// SHA-256 of the pinned file above (28,281,164 bytes).
     static let embeddingSHA256 = "aa3cfc16963a10586a9393f5035d6d6b57e98d358b347f80c2a30bf4f00ceba2"
 
     /// Whether both model files are on disk and large enough to be complete.
