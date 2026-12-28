@@ -54,14 +54,18 @@ struct RecordingCompactionViewModelTests {
         let meeting = Self.meeting("Test", in: context)
         let original = Self.recording(meeting, in: context)
         try context.save()
-        let model = RecordingCompactionViewModel(modelContext: context, isRecordingActive: { false }) { _, name in
-            context.delete(original)
-            try context.save()
-            let replacement = Self.recording(meeting, in: context)
-            replacement.fileName = name
-            try context.save()
-            return 0
-        }
+        let model = RecordingCompactionViewModel(
+            modelContext: context,
+            isRecordingActive: { false },
+            compactFile: { _, name in
+                context.delete(original)
+                try context.save()
+                let replacement = Self.recording(meeting, in: context)
+                replacement.fileName = name
+                try context.save()
+                return 0
+            }
+        )
         await model.start(targetBitRate: Self.target)?.value
         let rows = try context.fetch(FetchDescriptor<Recording>())
         #expect(rows.count == 1)

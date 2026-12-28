@@ -16,7 +16,7 @@ import Testing
 @testable import Kurn
 
 /// Stands in for `AVAudioSession.setActive`: records every call and can stall the next activation.
-private actor SessionProbe {
+actor SessionProbe {
     private(set) var calls: [Bool] = []
     private var holdNext: Bool
     private var gate: CheckedContinuation<Void, Never>?
@@ -73,7 +73,7 @@ struct PlaybackReliabilityTests {
     // MARK: Fixtures
 
     /// A player whose session and file loading are fakes; `missing` is a URL that fails to open.
-    private func makePlayer(
+    func makePlayer(
         probe: SessionProbe = SessionProbe(),
         setPlaybackCategory: @escaping @MainActor () throws -> Void = {},
         isRecordingActive: @escaping @MainActor () -> Bool = { false },
@@ -95,7 +95,7 @@ struct PlaybackReliabilityTests {
 
     // MARK: Meeting playback
 
-    private func playback(
+    func playback(
         player: AudioPlayerService,
         isRecording: @escaping () -> Bool = { false },
         fetch: (@MainActor (Recording) async throws -> Void)? = nil
@@ -127,55 +127,6 @@ struct PlaybackReliabilityTests {
         #expect(playback.blockedNoticeID != nil)
         #expect(player.loadedFileName == nil)
         #expect(!player.isPlaying)
-    }
-
-    @Test(arguments: [true, false])
-    func resumingOrSeekingTheLoadedRecordingSupersedesAPendingFetch(seek: Bool) async throws {
-        let probe = SessionProbe(holdingNextActivation: true)
-        let player = makePlayer()
-        let current = Recording(fileName: "current.m4a", duration: 60)
-        let other = Recording(fileName: "pending.m4a", duration: 60)
-        try await player.load(fileName: current.fileName)
-        #expect(player.play())
-        let playback = try playback(player: player, fetch: { _ in try await probe.call(true) })
-        let pending = try #require(playback.toggle(other))
-        await probe.waitUntilHolding()
-        playback.toggle(current)
-        #expect(!player.isPlaying)
-        #expect(!pending.isCancelled)
-        #expect(playback.fetchingAudioFor == other.id)
-        if seek { playback.seek(current, to: 0.5) } else { playback.toggle(current) }
-        #expect(pending.isCancelled)
-        #expect(playback.fetchingAudioFor == nil)
-        await probe.release()
-        await pending.value
-        #expect(player.loadedFileName == current.fileName)
-        #expect(player.isPlaying)
-        playback.stop()
-    }
-
-    @Test func deletionStopsOnlyTheMatchingRecording() async throws {
-        let probe = SessionProbe(holdingNextActivation: true)
-        let player = makePlayer()
-        let current = Recording(fileName: "current.m4a", duration: 60)
-        let other = Recording(fileName: "pending.m4a", duration: 60)
-        try await player.load(fileName: current.fileName)
-        #expect(player.play())
-        let playback = try playback(player: player, fetch: { _ in try await probe.call(true) })
-        let pending = try #require(playback.toggle(other))
-        await probe.waitUntilHolding()
-        playback.stop(for: Recording(fileName: "third.m4a", duration: 60))
-        #expect(!pending.isCancelled)
-        #expect(player.isPlaying)
-        playback.stop(for: other)
-        #expect(pending.isCancelled)
-        #expect(playback.fetchingAudioFor == nil)
-        await probe.release()
-        await pending.value
-        #expect(player.loadedFileName == current.fileName)
-        #expect(player.isPlaying)
-        playback.stop(for: current)
-        #expect(player.loadedFileName == nil)
     }
 
     @Test func leavingDuringFetchPreventsLatePlayback() async throws {
@@ -256,7 +207,8 @@ struct PlaybackReliabilityTests {
         let player = makePlayer(missing: recording.fileURL)
         try await player.load(fileName: recording.fileName, enhanced: true)
         let playback = MeetingPlayback(
-            settings: settings, enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext, routerHasActiveSession: { false }),
+            settings: settings,
+            enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext, routerHasActiveSession: { false }),
             player: player, isRecording: { false }
         )
         playback.toggleEnhancement(recording)
