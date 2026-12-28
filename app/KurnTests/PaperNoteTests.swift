@@ -342,8 +342,11 @@ struct PaperNoteTests {
         let grownHeight = PaperCanvasMetrics.pageHeight(viewportHeight: landscape.height, displayScale: landscapeScale, drawingMaxY: 1_400)
         #expect(grownHeight >= 1_400 + PaperCanvasMetrics.bottomGrowthMargin)
     }
+}
 
-    // MARK: - Read-only Viewer & Bounded Preview
+// MARK: - Read-only Viewer & Bounded Preview
+
+extension PaperNoteTests {
 
     private func findSubview<T: UIView>(of type: T.Type, in view: UIView) -> T? {
         if let match = view as? T { return match }
@@ -365,7 +368,14 @@ struct PaperNoteTests {
             pageWidth: PaperNote.defaultPageWidth
         )
 
-        let hosting = UIHostingController(rootView: PaperNoteEditorView(note: note, meeting: Meeting(title: "Viewer"), playback: { nil }) { _, _ in })
+        let playback = MeetingPlayback(
+            settings: MeetingFixtures.isolatedSettings(),
+            enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext),
+            isRecording: { false }
+        )
+        let hosting = UIHostingController(rootView: PaperNoteEditorView(
+            note: note, meeting: Meeting(title: "Viewer"), playback: playback, nowPlaying: { nil }
+        ))
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 744, height: 1_000))
         window.rootViewController = hosting
         window.makeKeyAndVisible()

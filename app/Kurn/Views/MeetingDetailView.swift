@@ -14,6 +14,35 @@ import QuickLook
 import SwiftUI
 import UniformTypeIdentifiers
 
+struct MeetingDetailDestination: View {
+    let meeting: Meeting
+    @Environment(AppSettings.self) private var settings
+    @Environment(PlaybackEnhancementViewModel.self) private var enhancement
+    @Environment(RecordingSessionController.self) private var recordingSession
+    @Environment(LibrarySyncStatus.self) private var librarySync
+
+    var body: some View {
+        #if DEBUG
+        let player = UITestLaunchOptions.playbackPreview() ?? AudioPlayerService()
+        #else
+        let player = AudioPlayerService()
+        #endif
+        let fetchAudio: (@MainActor (Recording) async throws -> Void)?
+        if let sync = librarySync.fileSync {
+            fetchAudio = { try await RecordingAudioFetch.ensureLocal($0, fileSync: sync) }
+        } else {
+            fetchAudio = nil
+        }
+        return MeetingDetailView(meeting: meeting, playback: MeetingPlayback(
+            settings: settings,
+            enhancement: enhancement,
+            player: player,
+            isRecording: { [recordingSession] in recordingSession.isActive },
+            fetchAudio: fetchAudio
+        ))
+    }
+}
+
 struct MeetingDetailView: View {
     @Bindable var meeting: Meeting
     /// Scoped to this meeting so the recordings list refreshes on every
@@ -37,9 +66,6 @@ struct MeetingDetailView: View {
     /// Shared summary generation/translation state, so a summary still
     /// running shows its progress when this screen is reopened.
     @Environment(SummaryViewModel.self) var summaries
-    /// Shared by all detail screens so a long enhancement remains observable
-    /// across back-navigation instead of being orphaned with the old view.
-    @Environment(PlaybackEnhancementViewModel.self) var enhancement
     /// Shared, app-wide wiki coordinator (injected from `KurnApp`), so the
     /// overflow menu's "Generate/Regenerate Wiki" reuses the same instance
     /// the post-transcription pipeline and Settings → Wiki already drive.
@@ -70,21 +96,15 @@ struct MeetingDetailView: View {
         }
     }
 
-    @State var player: AudioPlayerService
+    @State var playback: MeetingPlayback
     /// Optional passthroughs, so a preview or test host without the
     /// environment objects renders instead of trapping.
     var transcription: TranscriptionCoordinator? { sharedTranscription }
-    /// This screen's own action failures (playback, delete, rename). Kept
+    /// This screen's own action failures (delete, rename). Kept
     /// here rather than written into a shared coordinator's `error`, which
     /// would surface on whichever screen happens to observe it next. Not
     /// `private` — the `MeetingDetail*` extensions set it.
     @State var actionError: AppError?
-    /// Transient notice shown when the user attempts playback while recording.
-    @State var playbackBlockedNoticeID: UUID?
-    /// The recording whose audio is being fetched from iCloud for playback.
-    @State var fetchingAudioFor: UUID?
-    /// A recording that failed to load for playback, shown in the mini player.
-    @State var playbackFailure: PlaybackFailure?
     /// The "Now Playing" sheet the mini player opens.
     @State var showingNowPlaying = false
     @Namespace var playerZoom
@@ -167,13 +187,9 @@ struct MeetingDetailView: View {
     /// Auto-tagging failure surfaced to the user.
     @State var autoTagError: AppError?
 
-    init(meeting: Meeting) {
+    init(meeting: Meeting, playback: MeetingPlayback) {
         self.meeting = meeting
-        #if DEBUG
-        _player = State(initialValue: UITestLaunchOptions.playbackPreview() ?? AudioPlayerService())
-        #else
-        _player = State(initialValue: AudioPlayerService())
-        #endif
+        _playback = State(initialValue: playback)
         let meetingID = meeting.id
         _queriedRecordings = Query(
             filter: #Predicate<Recording> { $0.meeting?.id == meetingID },
@@ -206,12 +222,12 @@ struct MeetingDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarContent }
         .modelDownloadAlerts(downloads, owner: downloadAlertOwner, settings: settings) { showingNetworkSettings = true }
-        .onDisappear { player.stop() }
+        .onDisappear { playback.stop() }
         .sheet(isPresented: $showingNowPlaying) { nowPlayingSheet }
         .onChange(of: recordingSession.isActive) { if $1 { showingNowPlaying = false } }
         .overlay(alignment: .bottom) { playbackBlockedToast }
-        .readAloudCoordination(player: player, meetingID: meeting.id, isRecording: recordingSession.isActive)
-        .errorAlert(Binding(get: { enhancement.error }, set: { enhancement.error = $0 }))
+        .readAloudCoordination(player: playback.player, meetingID: meeting.id, isRecording: recordingSession.isActive)
+        .errorAlert(Binding(get: { playback.enhancement.error }, set: { playback.enhancement.error = $0 }))
         .sheet(isPresented: $showingEdit) {
             NavigationStack { MeetingFormView(meeting: meeting) }
         }
@@ -225,7 +241,7 @@ struct MeetingDetailView: View {
             PhotoViewerView(photo: photo, onDelete: { deletePhoto(photo) })
         }
         .sheet(item: $presentedPaperNote) { sheet in
-            PaperNoteEditorView(note: sheet.note, meeting: meeting, playback: { nowPlayingContext }, onSeek: { seek($0, to: $1) })
+            PaperNoteEditorView(note: sheet.note, meeting: meeting, playback: playback, nowPlaying: { nowPlayingContext })
         }
         .sheet(isPresented: $showingDocuments) { MeetingDocumentsSheet(meeting: meeting) }
         .quickLookPreview($attachments.previewURL)
@@ -420,13 +436,13 @@ extension MeetingDetailView {
                     RecordingSegmentRow(
                         recording: recording,
                         index: index,
-                        player: player,
+                        player: playback.player,
                         transcription: transcription,
-                        enhancement: enhancement,
+                        enhancement: playback.enhancement,
                         pendingRetranscribe: $pendingRetranscribe,
                         transferState: transferState(recording),
                         onRetryTransfer: { Task { await librarySync?.fileSync?.retry(syncItem(recording), context: modelContext) } },
-                        onTogglePlay: { togglePlay(recording) },
+                        onTogglePlay: { playback.toggle(recording) },
                         onCancelTranscription: { cancelTranscription(recording) },
                         onStopTranscription: { stopTranscription(recording) },
                         onStartTranscription: { startTranscription(recording) },

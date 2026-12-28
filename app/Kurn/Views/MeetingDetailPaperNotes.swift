@@ -11,6 +11,7 @@
 import KurnCore
 import PencilKit
 import SwiftUI
+import SwiftData
 import UIKit
 
 extension MeetingDetailView {
@@ -138,8 +139,8 @@ struct PaperNoteEditorView: View {
     let note: PaperNote?
     let meeting: Meeting
     /// The meeting's loaded recording, if any, for the shared mini player.
-    let playback: () -> NowPlayingContext?
-    let onSeek: (Recording, TimeInterval) -> Void
+    let playback: MeetingPlayback
+    let nowPlaying: () -> NowPlayingContext?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var systemColorScheme
@@ -153,7 +154,6 @@ struct PaperNoteEditorView: View {
     @State private var drawingCache = PaperNoteDrawingCache()
     @State private var shareItem: ShareItem?
     @State private var error: AppError?
-    @State private var playbackBlockedNoticeID: UUID?
     @State private var showingNowPlaying = false
     @Namespace private var playerZoom
 
@@ -217,7 +217,7 @@ struct PaperNoteEditorView: View {
         .onDisappear { session?.finishInBackground() }
         .sheet(item: $shareItem) { item in ActivityView(items: item.urls) }
         .sheet(isPresented: $showingNowPlaying) {
-            if let context = playback() { NowPlayingView(context: context, zoomNamespace: playerZoom) }
+            if let context = nowPlaying() { NowPlayingView(context: context, zoomNamespace: playerZoom) }
         }
         .errorAlert($error)
     }
@@ -256,16 +256,11 @@ struct PaperNoteEditorView: View {
 
     @ViewBuilder
     private var footer: some View {
-        if let noticeID = playbackBlockedNoticeID {
+        if let noticeID = playback.blockedNoticeID {
             hint(PlaybackBlockReason.recordingInProgress.message)
-                .task(id: noticeID) {
-                    try? await Task.sleep(for: .seconds(3))
-                    if !Task.isCancelled, playbackBlockedNoticeID == noticeID {
-                        playbackBlockedNoticeID = nil
-                    }
-                }
+                .task(id: noticeID) { await playback.dismissNoticeAfterDelay(noticeID) }
                 .accessibilityIdentifier("paper.editor.playback.blocked_notice")
-        } else if recordingSession?.isActive != true, let context = playback() {
+        } else if recordingSession?.isActive != true, let context = nowPlaying() {
             MiniPlayerBar(context: context, onExpand: { showingNowPlaying = true }, playButtonID: "paper.editor.play", zoomNamespace: playerZoom)
                 // Glass text over the page must match the paper, not the system.
                 .environment(\.colorScheme, paperAppearance.colorScheme)
@@ -274,17 +269,6 @@ struct PaperNoteEditorView: View {
         } else if isBeingRecorded {
             hint(NSLocalizedString("paper.notes.recording_in_progress", comment: "Still recording; edit after it stops"))
         }
-    }
-
-    private func blockPlaybackIfRecording() -> Bool {
-        guard PlaybackTransport.blockReason(
-            sessionActive: recordingSession?.isActive ?? false,
-            routerHasActiveSession: RecordingCommandRouter.shared.hasActiveSession
-        ) != nil else {
-            return false
-        }
-        playbackBlockedNoticeID = UUID()
-        return true
     }
 
     private func hint(_ text: String) -> some View {
@@ -305,8 +289,7 @@ struct PaperNoteEditorView: View {
     private func seek(at point: CGPoint) {
         guard let note, let recording,
               let offset = PaperNoteSeek.recordingOffset(at: point, in: drawing, anchors: note.anchors) else { return }
-        guard !blockPlaybackIfRecording() else { return }
-        onSeek(recording, offset)
+        playback.seek(recording, to: offset)
     }
 
     private func finish() {

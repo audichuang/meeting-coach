@@ -783,8 +783,9 @@ changed.
 
 ### Playback
 
-`AudioPlayerService` (`@MainActor @Observable`, one per `MeetingDetailView`)
-wraps a single `AVAudioPlayer`. `play()` returns false if playback is refused;
+`MeetingPlayback` owns playback requests for one meeting detail and its handwritten notes.
+It cancels pending audio fetches when leaving the detail. Its `AudioPlayerService`
+(`@MainActor @Observable`) wraps a single `AVAudioPlayer`. `play()` returns false if playback is refused;
 never publish a playing state just because playback was requested.
 `PlaybackPositionStore` keeps the newest 200 per-recording resume positions
 in device-local `UserDefaults` (not synced); completed or near-end recordings

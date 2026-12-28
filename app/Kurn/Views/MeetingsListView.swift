@@ -359,7 +359,7 @@ struct MeetingsListView: View {
             }
         }
         .navigationDestination(item: $selectedMeeting) { meeting in
-            MeetingDetailView(meeting: meeting)
+            MeetingDetailDestination(meeting: meeting)
         }
         .navigationDestination(isPresented: $showingDocuments) {
             DocumentsListView()

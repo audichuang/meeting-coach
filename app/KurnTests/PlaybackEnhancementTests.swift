@@ -311,7 +311,7 @@ struct PlaybackEnhancementTests {
 }
 }
 
-private struct SuspendedEnhancementRenderer: PlaybackEnhancementRendering {
+struct SuspendedEnhancementRenderer: PlaybackEnhancementRendering {
     func render(
         fileName: String,
         onProgress: (@Sendable (Double) -> Void)?

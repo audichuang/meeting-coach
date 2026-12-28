@@ -50,7 +50,7 @@ extension MeetingDetailView {
     func jump(to recording: Recording, at time: TimeInterval) {
         tab = .transcript
         transcriptScrollTarget = recording.transcript?.segments.segmentID(at: time)
-        seek(recording, to: time)
+        playback.seek(recording, to: time)
     }
 
     /// Tap on a `[mm:ss]` cited in a full-context answer: find the recording
@@ -71,22 +71,9 @@ extension MeetingDetailView {
         meeting.summaries.first { $0.id == selectedSummaryID } ?? meeting.latestSummary
     }
 
-    /// Returns true and shows a short notice when an active recording prevents
-    /// switching `AVAudioSession` to `.playback`.
-    func blockPlaybackIfRecording() -> Bool {
-        guard PlaybackTransport.blockReason(
-            sessionActive: recordingSession.isActive,
-            routerHasActiveSession: RecordingCommandRouter.shared.hasActiveSession
-        ) != nil else {
-            return false
-        }
-        playbackBlockedNoticeID = UUID()
-        return true
-    }
-
     @ViewBuilder
     var playbackBlockedToast: some View {
-        if let noticeID = playbackBlockedNoticeID {
+        if let noticeID = playback.blockedNoticeID {
             Label(
                 PlaybackBlockReason.recordingInProgress.message,
                 systemImage: "mic.fill"
@@ -98,82 +85,9 @@ extension MeetingDetailView {
             .glassEffect(.regular, in: .capsule)
             .padding(.horizontal, 16)
             .padding(.bottom, 12)
-            .task(id: noticeID) {
-                try? await Task.sleep(for: .seconds(3))
-                if !Task.isCancelled, playbackBlockedNoticeID == noticeID {
-                    playbackBlockedNoticeID = nil
-                }
-            }
+            .task(id: noticeID) { await playback.dismissNoticeAfterDelay(noticeID) }
             .accessibilityIdentifier("detail.playback.blocked_notice")
         }
-    }
-
-    func togglePlay(_ recording: Recording) {
-        guard recording.isReadyForConsumption else { return }
-        // Offline neural rendering is intentionally exclusive with starting a
-        // fresh player for the same file. The shared coordinator keeps this
-        // guard true even after leaving and reopening the detail screen.
-        switch PlaybackTransport.toggleAction(
-            loadedHere: player.loadedFileName == recording.fileName,
-            isPlaying: player.isPlaying,
-            isEnhancing: enhancement.isEnhancing(recording)
-        ) {
-        case .pause:
-            player.pause()
-            return
-        case .ignore:
-            return
-        case .resume:
-            if blockPlaybackIfRecording() { return }
-            playLoadedRecording(recording)
-            return
-        case .load:
-            break
-        }
-        if blockPlaybackIfRecording() { return }
-        guard fetchingAudioFor == nil else { return }
-        playbackFailure = nil
-        Task {
-            do {
-                try await ensureAudioIsHere(recording)
-                if blockPlaybackIfRecording() { return }
-                try await player.load(
-                    fileName: recording.fileName,
-                    recordingID: recording.id,
-                    title: meeting.title,
-                    subtitle: recording.recordedAt.formatted(date: .abbreviated, time: .shortened),
-                    enhanced: shouldUseEnhanced(recording)
-                )
-                playLoadedRecording(recording)
-            } catch {
-                reportPlaybackFailure(error, for: recording)
-            }
-        }
-    }
-
-    /// Keep the playback loading notice visible while the shared audio fetch runs.
-    func ensureAudioIsHere(_ recording: Recording) async throws {
-        guard let fileSync = librarySync?.fileSync, !isAudioHere(recording) else { return }
-        fetchingAudioFor = recording.id
-        defer { fetchingAudioFor = nil }
-        try await RecordingAudioFetch.ensureLocal(recording, fileSync: fileSync)
-    }
-
-    private func playLoadedRecording(_ recording: Recording) {
-        playbackFailure = nil
-        guard player.play() else {
-            // The loaded-player bar would hide the failure notice. Unload the
-            // refused player so retry reloads it and preserves the saved position.
-            player.stop()
-            reportPlaybackFailure(AppError.audioError(NSLocalizedString(
-                "player.play_failed", comment: "Playback could not start"
-            )), for: recording)
-            return
-        }
-    }
-
-    func isAudioHere(_ recording: Recording) -> Bool {
-        FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: recording.fileName).path)
     }
 
     func syncItem(_ recording: Recording) -> LibraryFileSync.Item {
@@ -185,77 +99,7 @@ extension MeetingDetailView {
         let state = librarySync.fileStates[recording.fileName]
         if librarySync.accountAvailable == false, state != .backedUp { return .waitingForAccount }
         if let state { return state }
-        return isAudioHere(recording) ? nil : .notOnThisDevice
-    }
-
-    /// Play the enhanced copy only when the user has asked for it *and* a copy
-    /// rendered by the current tuning is actually on disk. Falling back to the
-    /// original silently is the right failure: the recording still plays.
-    func shouldUseEnhanced(_ recording: Recording) -> Bool {
-        settings.playbackEnhancementEnabled && enhancement.hasEnhancedAudio(recording)
-    }
-
-    /// Flip the enhanced/original variant for the recording being played,
-    /// rendering the copy first if this is the first time.
-    ///
-    /// The preference is written too, so the choice sticks for the next recording
-    /// instead of having to be made again for each one.
-    func toggleEnhancement(_ recording: Recording) {
-        guard recording.isReadyForConsumption else { return }
-        let wantEnhanced = !player.isPlayingEnhanced
-        settings.playbackEnhancementEnabled = wantEnhanced
-
-        guard wantEnhanced else {
-            enhancement.setSwapFailed(false, for: recording)
-            applyEnhancement(false, to: recording)
-            return
-        }
-        enhancement.setSwapFailed(false, for: recording)
-        enhancement.ensureEnhancedAudio(for: recording) {
-            applyEnhancement(true, to: recording)
-        }
-    }
-
-    private func applyEnhancement(_ enhanced: Bool, to recording: Recording) {
-        guard !blockPlaybackIfRecording() else { return }
-        Task {
-            do {
-                try await player.reload(enhanced: enhanced, ifLoaded: recording.fileName)
-            } catch is CancellationError {
-                // Overtaken by stop() or another load: nothing failed.
-            } catch {
-                // The old player keeps playing: say so, and keep the saved preference
-                // matching what is actually audible.
-                settings.playbackEnhancementEnabled = player.isPlayingEnhanced
-                enhancement.setSwapFailed(true, for: recording)
-            }
-        }
-    }
-
-    func seek(_ recording: Recording, to time: TimeInterval) {
-        if blockPlaybackIfRecording() { return }
-        guard fetchingAudioFor == nil else { return }
-        playbackFailure = nil
-        Task {
-            do {
-                if player.loadedFileName != recording.fileName {
-                    guard !enhancement.isEnhancing(recording) else { return }
-                    try await ensureAudioIsHere(recording)
-                    if blockPlaybackIfRecording() { return }
-                    try await player.load(
-                        fileName: recording.fileName,
-                        recordingID: recording.id,
-                        title: meeting.title,
-                        subtitle: recording.recordedAt.formatted(date: .abbreviated, time: .shortened),
-                        enhanced: shouldUseEnhanced(recording)
-                    )
-                }
-                player.seek(to: time)
-                playLoadedRecording(recording)
-            } catch {
-                reportPlaybackFailure(error, for: recording)
-            }
-        }
+        return FileManager.default.fileExists(atPath: recording.fileURL.path) ? nil : .notOnThisDevice
     }
 
     func startTranscription(_ recording: Recording) {
@@ -388,8 +232,8 @@ extension MeetingDetailView {
     }
 
     func deleteRecording(_ recording: Recording) {
-        if player.loadedFileName == recording.fileName { player.stop() }
-        enhancement.cancel(recording)
+        playback.stop(for: recording)
+        playback.enhancement.cancel(recording)
         do throws(AppError) {
             try (meetingLibrary ?? MeetingLibrary(context: modelContext)).deleteRecording(recording)
         } catch {

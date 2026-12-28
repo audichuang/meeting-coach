@@ -25,18 +25,7 @@ enum PlaybackBlockReason: Equatable, Sendable {
     }
 }
 
-/// What the play button does for a recording, decided before any side effect.
-enum PlayToggleAction: Equatable {
-    case pause, resume, load, ignore
-}
-
 enum PlaybackTransport {
-    /// An open player still holds the original while the derived copy renders.
-    static func toggleAction(loadedHere: Bool, isPlaying: Bool, isEnhancing: Bool) -> PlayToggleAction {
-        if loadedHere { return isPlaying ? .pause : .resume }
-        return isEnhancing ? .ignore : .load
-    }
-
     /// A finished enhancement render may only swap the variant if the recording
     /// it was rendered for is still the one loaded.
     static func shouldReload(loadedFileName: String?, for fileName: String) -> Bool {

@@ -85,7 +85,7 @@ struct HealthRecoveryView: View {
             await refresh()
         }
         .navigationDestination(item: $selectedMeeting) { meeting in
-            MeetingDetailView(meeting: meeting)
+            MeetingDetailDestination(meeting: meeting)
         }
         .errorAlert($actionError)
         .sheet(item: $quarantineShareItem) { item in

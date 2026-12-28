@@ -138,7 +138,7 @@ extension MeetingDetailView {
                 .id(MaterialsSummary.Kind.highlights)
                 .clearListRow(insets: EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
             ForEach(items) { item in
-                Button { seek(item.recording, to: item.timestamp) } label: {
+                Button { playback.seek(item.recording, to: item.timestamp) } label: {
                     HStack(spacing: 10) {
                         Image(systemName: "bookmark.fill").foregroundStyle(Theme.highlight).accessibilityHidden(true)
                         Text(item.meetingTime.clockDisplay).font(Theme.subheadlineEmphasized).monospacedDigit()

@@ -11,6 +11,7 @@
 import AVFoundation
 import Foundation
 import KurnCore
+import SwiftData
 import Testing
 @testable import Kurn
 
@@ -55,7 +56,7 @@ private actor SessionProbe {
 private final class FakePlayer: AudioPlaybackPlayer {
     weak var delegate: (any AVAudioPlayerDelegate)?
     var currentTime: TimeInterval = 0
-    let duration: TimeInterval = 1
+    var duration: TimeInterval = 1
     var rate: Float = 1
     var playSucceeds = true
     func play() -> Bool { playSucceeds }
@@ -92,35 +93,132 @@ struct PlaybackReliabilityTests {
         )
     }
 
-    // MARK: 1. Pause during enhancement
+    // MARK: Meeting playback
 
-    @Test func pauseWorksWhileEnhancing() {
-        #expect(PlaybackTransport.toggleAction(loadedHere: true, isPlaying: true, isEnhancing: true) == .pause)
+    private func playback(
+        player: AudioPlayerService,
+        isRecording: @escaping () -> Bool = { false },
+        fetch: (@MainActor (Recording) async throws -> Void)? = nil
+    ) throws -> MeetingPlayback {
+        let defaults = try #require(UserDefaults(suiteName: "PlaybackReliabilityTests.\(UUID())"))
+        return MeetingPlayback(
+            settings: AppSettings(cloudStore: InMemoryCloudKeyValueStore(), defaults: defaults),
+            enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext, renderer: SuspendedEnhancementRenderer()),
+            player: player, isRecording: isRecording, fetchAudio: fetch
+        )
     }
 
-    @Test func resumingTheLoadedOriginalWorksWhileEnhancing() {
-        #expect(PlaybackTransport.toggleAction(loadedHere: true, isPlaying: false, isEnhancing: true) == .resume)
+    @Test func recordingStartsDuringFetch() async throws {
+        let probe = SessionProbe(holdingNextActivation: true)
+        let player = makePlayer()
+        var active = false
+        let playback = try playback(player: player, isRecording: { active }, fetch: { _ in try await probe.call(true) })
+        let recording = Recording(fileName: "fetch.m4a", duration: 60)
+        let task = playback.toggle(recording)
+        await probe.waitUntilHolding()
+        #expect(playback.fetchingAudioFor == recording.id)
+        active = true
+        await probe.release()
+        await task?.value
+        #expect(playback.fetchingAudioFor == nil)
+        #expect(playback.blockedNoticeID != nil)
+        #expect(player.loadedFileName == nil)
+        #expect(!player.isPlaying)
     }
 
-    @Test func loadingIsBlockedWhileEnhancing() {
-        #expect(PlaybackTransport.toggleAction(loadedHere: false, isPlaying: false, isEnhancing: true) == .ignore)
-        // Another recording is playing, this one is rendering: still not ours to pause.
-        #expect(PlaybackTransport.toggleAction(loadedHere: false, isPlaying: true, isEnhancing: true) == .ignore)
+    @Test func leavingDuringFetchPreventsLatePlayback() async throws {
+        let probe = SessionProbe(holdingNextActivation: true)
+        let player = makePlayer()
+        let playback = try playback(player: player, fetch: { _ in try await probe.call(true) })
+        let recording = Recording(fileName: "late.m4a", duration: 60)
+        let task = playback.seek(recording, to: 10)
+        await probe.waitUntilHolding()
+        playback.stop()
+        await probe.release()
+        await task?.value
+        #expect(playback.fetchingAudioFor == nil)
+        #expect(player.loadedFileName == nil)
+        #expect(!player.isPlaying)
+        #expect(playback.failure == nil)
     }
 
-    @Test func idleToggleResumesOrLoads() {
-        #expect(PlaybackTransport.toggleAction(loadedHere: true, isPlaying: false, isEnhancing: false) == .resume)
-        #expect(PlaybackTransport.toggleAction(loadedHere: false, isPlaying: false, isEnhancing: false) == .load)
-        #expect(PlaybackTransport.toggleAction(loadedHere: false, isPlaying: true, isEnhancing: false) == .load)
+    @Test func refusedPlayRetriesAtSavedPosition() async throws {
+        let recording = Recording(fileName: "retry.m4a", duration: 120)
+        let defaults = try #require(UserDefaults(suiteName: "PlaybackReliabilityTests.\(UUID())"))
+        let positions = PlaybackPositionStore(defaults: defaults)
+        positions.save(42, for: recording.id)
+        let fake = FakePlayer()
+        fake.duration = 120
+        fake.playSucceeds = false
+        let player = AudioPlayerService(
+            isRecordingActive: { false }, setPlaybackCategory: {}, setSessionActive: { _, _ in },
+            positionStore: positions, makePlayer: { _, _ in fake }
+        )
+        let playback = try playback(player: player)
+        await playback.toggle(recording)?.value
+        #expect(playback.failure?.recordingID == recording.id)
+        #expect(player.loadedFileName == nil)
+        fake.playSucceeds = true
+        await playback.toggle(recording)?.value
+        #expect(playback.failure == nil)
+        #expect(player.currentTime == 42)
+        #expect(player.isPlaying)
+        playback.stop()
     }
 
-    // MARK: 2. Enhancement reload
-
-    @Test func reloadIsSkippedWhenAnotherRecordingIsLoaded() {
-        #expect(PlaybackTransport.shouldReload(loadedFileName: "a.m4a", for: "a.m4a"))
-        #expect(!PlaybackTransport.shouldReload(loadedFileName: "b.m4a", for: "a.m4a"))
-        #expect(!PlaybackTransport.shouldReload(loadedFileName: nil, for: "a.m4a"))
+    @Test func aNewLoadSupersedesTheOldOneWithoutReportingFailure() async throws {
+        let probe = SessionProbe(holdingNextActivation: true)
+        let player = makePlayer(probe: probe)
+        let playback = try playback(player: player)
+        let first = playback.toggle(Recording(fileName: "first.m4a", duration: 60))
+        await probe.waitUntilHolding()
+        await playback.toggle(Recording(fileName: "second.m4a", duration: 60))?.value
+        await probe.release()
+        await first?.value
+        #expect(player.loadedFileName == "second.m4a")
+        #expect(player.isPlaying)
+        #expect(playback.failure == nil)
+        playback.stop()
     }
+
+    @Test func enhancementBlocksNewLoadsButAllowsPauseAndResume() async throws {
+        let player = makePlayer()
+        let playback = try playback(player: player)
+        let recording = Recording(fileName: "original.m4a", duration: 60)
+        await playback.toggle(recording)?.value
+        playback.enhancement.ensureEnhancedAudio(for: recording)
+        defer { playback.enhancement.cancel(recording) }
+        playback.toggle(recording)
+        #expect(!player.isPlaying)
+        playback.toggle(recording)
+        #expect(player.isPlaying)
+        playback.stop()
+        #expect(playback.toggle(recording) == nil)
+    }
+
+    @Test func failedSwapRestoresTheAudiblePreference() async throws {
+        let defaults = try #require(UserDefaults(suiteName: "PlaybackReliabilityTests.\(UUID())"))
+        let settings = AppSettings(cloudStore: InMemoryCloudKeyValueStore(), defaults: defaults)
+        settings.playbackEnhancementEnabled = true
+        let recording = Recording(fileName: "swap.m4a", duration: 60)
+        let player = makePlayer(missing: recording.fileURL)
+        try await player.load(fileName: recording.fileName, enhanced: true)
+        let playback = MeetingPlayback(
+            settings: settings, enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext),
+            player: player, isRecording: { false }
+        )
+        playback.toggleEnhancement(recording)
+        #expect(!settings.playbackEnhancementEnabled)
+        for _ in 0..<200 where !playback.enhancement.hasSwapFailed(recording) {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(playback.enhancement.hasSwapFailed(recording))
+        #expect(settings.playbackEnhancementEnabled)
+        #expect(player.isPlayingEnhanced)
+        playback.stop()
+    }
+
+    // MARK: Enhancement reload
 
     @Test func refusedPlayDoesNotReportPlaying() async throws {
         let player = makePlayer(playSucceeds: false)
@@ -209,7 +307,9 @@ struct PlaybackReliabilityTests {
         #expect(original.delegate != nil)
         player.stop()
     }
+}
 
+extension PlaybackReliabilityTests {
     // MARK: 3. Stale load after stop
 
     @Test func stopDuringLoadInstallsNothing() async throws {
