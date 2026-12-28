@@ -118,7 +118,7 @@ final class MeetingPlayback {
     private func blockedByRecording() -> Bool {
         guard PlaybackTransport.blockReason(
             sessionActive: isRecording(),
-            routerHasActiveSession: RecordingCommandRouter.shared.hasActiveSession
+            routerHasActiveSession: enhancement.routerHasActiveSession()
         ) != nil else { return false }
         blockedNoticeID = UUID()
         return true

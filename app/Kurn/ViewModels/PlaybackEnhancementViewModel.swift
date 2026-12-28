@@ -41,13 +41,16 @@ final class PlaybackEnhancementViewModel {
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private let modelContext: ModelContext
     private let renderer: any PlaybackEnhancementRendering
+    let routerHasActiveSession: @MainActor () -> Bool
 
     init(
         modelContext: ModelContext,
-        renderer: any PlaybackEnhancementRendering = PlaybackEnhancementRenderer()
+        renderer: any PlaybackEnhancementRendering = PlaybackEnhancementRenderer(),
+        routerHasActiveSession: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession }
     ) {
         self.modelContext = modelContext
         self.renderer = renderer
+        self.routerHasActiveSession = routerHasActiveSession
     }
 
     func progress(for recording: Recording) -> Double? {
@@ -93,7 +96,7 @@ final class PlaybackEnhancementViewModel {
         // early, that used to let a reconstructed detail screen race the render.
         guard tasks[recording.id] == nil else { return }
         // Never compete with a live recording for disk and CPU.
-        guard !RecordingCommandRouter.shared.hasActiveSession else { return }
+        guard !routerHasActiveSession() else { return }
 
         let id = recording.id
         let fileName = recording.fileName

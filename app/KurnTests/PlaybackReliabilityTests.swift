@@ -103,7 +103,10 @@ struct PlaybackReliabilityTests {
         let defaults = try #require(UserDefaults(suiteName: "PlaybackReliabilityTests.\(UUID())"))
         return MeetingPlayback(
             settings: AppSettings(cloudStore: InMemoryCloudKeyValueStore(), defaults: defaults),
-            enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext, renderer: SuspendedEnhancementRenderer()),
+            enhancement: PlaybackEnhancementViewModel(
+                modelContext: TestModelContainer.make().mainContext, renderer: SuspendedEnhancementRenderer(),
+                routerHasActiveSession: { false }
+            ),
             player: player, isRecording: isRecording, fetchAudio: fetch
         )
     }
@@ -253,7 +256,7 @@ struct PlaybackReliabilityTests {
         let player = makePlayer(missing: recording.fileURL)
         try await player.load(fileName: recording.fileName, enhanced: true)
         let playback = MeetingPlayback(
-            settings: settings, enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext),
+            settings: settings, enhancement: PlaybackEnhancementViewModel(modelContext: TestModelContainer.make().mainContext, routerHasActiveSession: { false }),
             player: player, isRecording: { false }
         )
         playback.toggleEnhancement(recording)
