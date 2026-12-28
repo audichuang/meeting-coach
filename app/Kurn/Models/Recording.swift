@@ -37,7 +37,7 @@ final class Recording {
     /// so a systemic failure — a chunk that always crashes, a full disk — can't
     /// retry forever, or for a cloud engine keep re-paying, every time the app
     /// launches or foregrounds (H4); an explicit user retry always resets it via
-    /// `TranscriptionCoordinator.resetAutomaticResumeBudget`. Defaulted, like
+    /// `TranscriptionCoordinator.startTranscription(_:trigger:)`. Defaulted, like
     /// `fileSize`/`enhancedAudioVersion` below, so SwiftData migrates the store
     /// lightly instead of needing a migration plan.
     var automaticResumeAttempts: Int = 0

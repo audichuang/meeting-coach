@@ -122,7 +122,7 @@ struct ContentView: View {
             do throws(AppError) {
                 let imported = try await importer.importAudio(from: url)
                 if imported.isCoach {
-                    MeetingCoachFollowUp(transcription: transcription, settings: settings)
+                    MeetingCoachFollowUp(transcription: transcription)
                         .start(meeting: imported.meeting, recordingID: imported.recordingID)
                 }
             } catch {

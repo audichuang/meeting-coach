@@ -49,39 +49,61 @@ struct TranscriptionSchedulerPlanTests {
 
     @Test func onDeviceBacklogIsSubmittedWithoutRequiringTheNetwork() {
         let container = TestModelContainer.make()
-        Self.recording(in: container.mainContext)
+        Self.recording(in: container.mainContext, mode: .whisperAPI)
         Self.recording(in: container.mainContext, status: .inProgress)
 
         let plan = TranscriptionScheduler.submissionPlan(
-            context: container.mainContext, settings: Self.backgroundCapableSettings()
+            for: TranscriptionCoordinator(modelContext: container.mainContext, appSettings: Self.backgroundCapableSettings())
         )
 
         #expect(plan == TranscriptionScheduler.SubmissionPlan(pendingCount: 2, requiresNetworkConnectivity: false))
     }
 
-    @Test func aWhisperUploadInTheBacklogRequiresTheNetwork() {
+    @Test func cloudRouteRequiresTheNetworkRegardlessOfThePreviousMode() {
         let container = TestModelContainer.make()
         Self.recording(in: container.mainContext)
-        Self.recording(in: container.mainContext, mode: .whisperAPI)
+        let settings = Self.backgroundCapableSettings()
+        settings.transcriptionEngine = .whisperAPI
+        let coordinator = TranscriptionCoordinator(modelContext: container.mainContext, appSettings: settings)
+        #expect(TranscriptionScheduler.submissionPlan(for: coordinator)?.requiresNetworkConnectivity == true)
+    }
 
-        let plan = TranscriptionScheduler.submissionPlan(
-            context: container.mainContext, settings: Self.backgroundCapableSettings()
+    @Test func onlyTheCoachRouteCanBypassLocalASRAndItStillNeedsForegroundDiarization() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let local = Self.recording(in: context)
+        let coach = Self.recording(in: context)
+        context.insert(CoachRecord(meeting: try #require(coach.meeting), recordingID: coach.id, userName: "Tester"))
+        try context.save()
+        let settings = Self.backgroundCapableSettings()
+        settings.transcriptionEngine = .whisperCpp
+        var attempted: [UUID] = []
+        let coordinator = TranscriptionCoordinator(
+            modelContext: context, appSettings: settings,
+            prepareAudio: { attempted.append($0.id); throw CancellationError() }
         )
-
-        #expect(plan?.requiresNetworkConnectivity == true)
+        #expect(TranscriptionScheduler.submissionPlan(for: coordinator) == .init(pendingCount: 1, requiresNetworkConnectivity: true))
+        let runner = BackgroundTranscriptionRunner { _ in }
+        #expect(await runner.run(coordinator) == 1)
+        #expect(attempted == [coach.id])
+        #expect(local.automaticResumeAttempts == 0)
+        settings.diarizationEngine = .fluidAudio
+        #expect(TranscriptionScheduler.submissionPlan(for: coordinator) == nil)
+        #expect(await runner.run(coordinator) == 0)
+        #expect(attempted == [coach.id])
     }
 
     @Test func nothingIsSubmittedWithoutWorkOrForACoreMLPipeline() {
         let empty = TestModelContainer.make()
         #expect(TranscriptionScheduler.submissionPlan(
-            context: empty.mainContext, settings: Self.backgroundCapableSettings()
+            for: TranscriptionCoordinator(modelContext: empty.mainContext, appSettings: Self.backgroundCapableSettings())
         ) == nil)
 
         let busy = TestModelContainer.make()
         Self.recording(in: busy.mainContext)
         let settings = Self.backgroundCapableSettings()
         settings.diarizationEngine = .fluidAudio
-        #expect(TranscriptionScheduler.submissionPlan(context: busy.mainContext, settings: settings) == nil)
+        #expect(TranscriptionScheduler.submissionPlan(for: TranscriptionCoordinator(modelContext: busy.mainContext, appSettings: settings)) == nil)
     }
 
     // MARK: - Window start
@@ -108,29 +130,21 @@ struct TranscriptionSchedulerPlanTests {
         }
 
         let container = TestModelContainer.make()
-        let context = BackgroundTranscriptionContext(
-            container: container,
-            transcription: TranscriptionCoordinator(modelContext: container.mainContext),
-            settings: Self.backgroundCapableSettings()
-        )
+        let context = TranscriptionCoordinator(modelContext: container.mainContext, appSettings: Self.backgroundCapableSettings())
         guard case .run(let running) = TranscriptionScheduler.windowStart(
             protectedDataAvailable: true, context: { context }
         ) else {
             Issue.record("expected an open store to run")
             return
         }
-        #expect(running.container === container)
+        #expect(running === context)
     }
 
     // MARK: - Resume pass
 
     @Test func aPassWithNothingLeftDoesNotReschedule() async {
         let container = TestModelContainer.make()
-        let context = BackgroundTranscriptionContext(
-            container: container,
-            transcription: TranscriptionCoordinator(modelContext: container.mainContext),
-            settings: Self.backgroundCapableSettings()
-        )
+        let context = TranscriptionCoordinator(modelContext: container.mainContext, appSettings: Self.backgroundCapableSettings())
         var rescheduled = 0
         let runner = BackgroundTranscriptionRunner { _ in rescheduled += 1 }
 
@@ -141,16 +155,12 @@ struct TranscriptionSchedulerPlanTests {
     }
 
     @Test func aRemainingBacklogIsCountedAndRescheduled() async {
-        // The coordinator works on a different store than the one the pass
-        // counts, so the backlog is left exactly as it was found.
-        let counted = TestModelContainer.make()
-        Self.recording(in: counted.mainContext)
-        Self.recording(in: counted.mainContext, status: .done)
-        let worked = TestModelContainer.make()
-        let context = BackgroundTranscriptionContext(
-            container: counted,
-            transcription: TranscriptionCoordinator(modelContext: worked.mainContext),
-            settings: Self.backgroundCapableSettings()
+        let container = TestModelContainer.make()
+        Self.recording(in: container.mainContext)
+        Self.recording(in: container.mainContext, status: .done)
+        let context = TranscriptionCoordinator(
+            modelContext: container.mainContext, appSettings: Self.backgroundCapableSettings(),
+            prepareAudio: { _ in throw CancellationError() }
         )
         var rescheduled = 0
         let runner = BackgroundTranscriptionRunner { _ in rescheduled += 1 }

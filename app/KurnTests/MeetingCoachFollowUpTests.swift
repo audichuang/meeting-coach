@@ -115,6 +115,7 @@ struct MeetingCoachFollowUpTests {
             transcription = TranscriptionCoordinator(
                 modelContext: context,
                 transcriptionService: TranscriptionService(engines: engines.catalog),
+                configuration: { [settings] in settings.pipelineConfiguration },
                 onCoachTranscriptCommitted: { meeting, recording in
                     MeetingCoachFollowUp.finishAfterTranscript(
                         meeting: meeting,
@@ -124,7 +125,7 @@ struct MeetingCoachFollowUpTests {
                     )
                 }
             )
-            followUp = MeetingCoachFollowUp(transcription: transcription, settings: settings)
+            followUp = MeetingCoachFollowUp(transcription: transcription)
 
             meeting = Meeting(title: "Coach Follow-Up", language: .english)
             context.insert(meeting)
@@ -176,7 +177,7 @@ struct MeetingCoachFollowUpTests {
 
         // Foreground / background resume via the coordinator's resume pass.
         harness.engines.transcriber.clearHold()
-        harness.transcription.resumePendingTranscriptions(settings: harness.settings)
+        harness.transcription.resumePendingTranscriptions()
         await harness.settleFollowUp()
 
         #expect(harness.recording.transcriptionStatus == .done)
@@ -199,11 +200,7 @@ struct MeetingCoachFollowUpTests {
     @Test func retranscribeAllUsesCoachConfigurationForCoachRecordings() async throws {
         let harness = try Harness()
 
-        await harness.transcription.retranscribeAll(
-            harness.meeting,
-            language: harness.meeting.language,
-            config: harness.settings.pipelineConfiguration
-        )
+        await harness.transcription.retranscribeAll(harness.meeting)
         await harness.settleFollowUp()
 
         let request = try #require(harness.engines.transcriber.requests.first)
@@ -217,11 +214,7 @@ struct MeetingCoachFollowUpTests {
     @Test func directStartTranscriptionUsesCoachConfigurationForCoachRecordings() async throws {
         let harness = try Harness()
 
-        harness.transcription.startTranscription(
-            harness.recording,
-            language: harness.meeting.language,
-            config: harness.settings.pipelineConfiguration
-        )
+        harness.transcription.startTranscription(harness.recording, trigger: .manual)
         await harness.settleFollowUp()
 
         let request = try #require(harness.engines.transcriber.requests.first)
@@ -237,11 +230,10 @@ struct MeetingCoachFollowUpTests {
         harness.context.delete(harness.coachRecord)
         try harness.context.save()
 
-        harness.transcription.startTranscription(
-            harness.recording,
-            language: harness.meeting.language,
-            config: harness.settings.pipelineConfiguration
-        )
+        harness.transcription.startTranscription(harness.recording, trigger: .manual)
+        // The task has not run yet. Edits here belong to the next request.
+        harness.meeting.language = .spanish
+        harness.settings.transcriptionEngine = .whisperCpp
         await harness.settleFollowUp()
 
         let request = try #require(harness.engines.transcriber.requests.first)

@@ -30,7 +30,7 @@ extension TranscriptionScheduler {
     /// exist yet. A background-only launch while the device is locked
     /// registers this handler and then never attempts to open the store at
     /// all until the scene becomes active.
-    static func register(contextProvider: @escaping @MainActor @Sendable () -> BackgroundTranscriptionContext?) {
+    static func register(contextProvider: @escaping @MainActor @Sendable () -> TranscriptionCoordinator?) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: taskIdentifier, using: nil) { task in
             guard let task = task as? BGProcessingTask else {
                 task.setTaskCompleted(success: false)
@@ -45,8 +45,8 @@ extension TranscriptionScheduler {
     /// on every background transition; resubmitting replaces the earlier
     /// request, so it's safe to call repeatedly.
     @MainActor
-    static func scheduleIfWorkRemains(container: ModelContainer, settings: AppSettings) {
-        guard let plan = submissionPlan(context: container.mainContext, settings: settings) else { return }
+    static func scheduleIfWorkRemains(for transcription: TranscriptionCoordinator) {
+        guard let plan = submissionPlan(for: transcription) else { return }
         let request = BGProcessingTaskRequest(identifier: taskIdentifier)
         request.requiresNetworkConnectivity = plan.requiresNetworkConnectivity
         request.requiresExternalPower = false
@@ -63,7 +63,7 @@ extension TranscriptionScheduler {
     /// `expirationHandler` are documented as callable from any thread.
     private static func handle(
         _ task: BGProcessingTask,
-        contextProvider: @escaping @MainActor @Sendable () -> BackgroundTranscriptionContext?
+        contextProvider: @escaping @MainActor @Sendable () -> TranscriptionCoordinator?
     ) {
         AppLog.transcription.atNotice.notice("bgTask: window started")
         task.expirationHandler = {

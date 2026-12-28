@@ -440,7 +440,7 @@ single app-wide SwiftData `ModelContainer`. The layers (under `Kurn/`):
   passed at construction, runs the launch recovery sweeps once per container,
   and owns the instances for the life of the process. The scene
   (`KurnApp.appEnvironment`) and the `BGProcessingTask` runner
-  (`TranscriptionScheduler`, via `BackgroundTranscriptionContext`) both get
+  (`TranscriptionScheduler`) both get
   them from there — never build a second view model or `AppSettings` for a
   non-UI entry point, and never inject a dependency by assigning a property
   after construction.
@@ -1584,8 +1584,8 @@ instead of restarting from scratch:
   survives the app suspending or the device locking.
 - `Infrastructure/TranscriptionScheduler.swift` registers the
   `ai.kurn.transcription.processing` `BGProcessingTask` and submits a request
-  on backgrounding whenever pending/in-progress work remains (skipped for
-  FluidAudio engines, which can't compile CoreML models in the background).
+  for eligible pending/in-progress recordings. Both submission and execution
+  use the coordinator's per-recording route, skipping CoreML and Metal stages.
   The task resumes pending recordings and checkpoints cooperatively before its
   time window expires, on the app's own `TranscriptionCoordinator` (from
   `AppComposition`), so a run finished there gets the same indexing and wiki

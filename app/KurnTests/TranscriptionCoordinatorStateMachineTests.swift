@@ -48,15 +48,16 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording: Recording
         private let fileName: String
 
-        init() throws {
+        init(config: PipelineConfiguration = TranscriptionCoordinatorStateMachineTests.config()) throws {
             container = TestModelContainer.make()
             context = container.mainContext
             engines = FakeEngines(regions: TranscriptionCoordinatorStateMachineTests.regions)
             viewModel = TranscriptionCoordinator(
                 modelContext: context,
-                transcriptionService: TranscriptionService(engines: engines.catalog)
+                transcriptionService: TranscriptionService(engines: engines.catalog),
+                configuration: { config }
             )
-            meeting = Meeting(title: "State machine")
+            meeting = Meeting(title: "State machine", language: .english)
             context.insert(meeting)
             fileName = "vm-\(UUID().uuidString).wav"
             let fixture = try AudioFixtures.wav(segments: [(220, 3.0)])
@@ -82,7 +83,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let harness = try Harness()
         let recording = harness.recording
 
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcriptionStatus == .done)
         #expect(recording.transcriptionMode == TranscriptionEngine.whisperAPI.storageMode)
@@ -103,7 +104,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         recording.captureState = .recoveryNeeded
 
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcriptionStatus == .none)
         #expect(harness.engines.transcriber.requests.isEmpty)
@@ -114,7 +115,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.setFailure(AppError.transcriptionFailed("engine"))
 
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcriptionStatus == .failed)
         #expect(recording.transcript == nil)
@@ -135,7 +136,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.setFailure(FakeEngineError.dsp)
 
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcriptionStatus == .failed)
         guard case .transcriptionFailed = harness.viewModel.transcriptionError(for: recording) else {
@@ -149,7 +150,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.holdAfterFirstChunk()
 
-        harness.viewModel.startTranscription(recording, language: .english, config: Self.config())
+        harness.viewModel.startTranscription(recording, trigger: .manual)
         await harness.waitForCheckpoint()
         #expect(harness.viewModel.isTranscribing(recording))
         #expect(recording.transcriptionStatus == .inProgress)
@@ -171,7 +172,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.holdAfterFirstChunk()
 
-        harness.viewModel.startTranscription(recording, language: .english, config: Self.config())
+        harness.viewModel.startTranscription(recording, trigger: .manual)
         await harness.waitForCheckpoint()
 
         harness.viewModel.stopTranscription(recording)
@@ -188,7 +189,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.holdAfterFirstChunk()
 
-        harness.viewModel.startTranscription(recording, language: .english, config: Self.config())
+        harness.viewModel.startTranscription(recording, trigger: .manual)
         await harness.waitForCheckpoint()
 
         harness.viewModel.cancelAllTranscriptions()
@@ -203,10 +204,9 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.holdAfterFirstChunk()
 
-        harness.viewModel.startTranscription(recording, language: .english, config: Self.config())
+        harness.viewModel.startTranscription(recording, trigger: .manual)
         await harness.waitForCheckpoint()
-        harness.viewModel.startTranscription(recording, language: .english, config: Self.config())
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        #expect(harness.viewModel.startTranscription(recording, trigger: .manual) == nil)
 
         harness.viewModel.stopTranscription(recording)
         await harness.viewModel.awaitActiveTranscriptions()
@@ -219,7 +219,7 @@ struct TranscriptionCoordinatorStateMachineTests {
         let recording = harness.recording
         harness.engines.transcriber.holdAfterFirstChunk()
 
-        harness.viewModel.startTranscription(recording, language: .english, config: Self.config())
+        harness.viewModel.startTranscription(recording, trigger: .manual)
         await harness.waitForCheckpoint()
         harness.viewModel.cancelTranscription(recording)
         await harness.viewModel.awaitActiveTranscriptions()
@@ -228,9 +228,10 @@ struct TranscriptionCoordinatorStateMachineTests {
         let resumed = FakeEngines(regions: Self.regions)
         let viewModel = TranscriptionCoordinator(
             modelContext: harness.context,
-            transcriptionService: TranscriptionService(engines: resumed.catalog)
+            transcriptionService: TranscriptionService(engines: resumed.catalog),
+            configuration: { Self.config() }
         )
-        await viewModel.transcribe(recording, language: .english, config: Self.config())
+        await viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcriptionStatus == .done)
         #expect(resumed.transcriber.requests.first?.resume?.completedChunks == 1)
@@ -238,13 +239,13 @@ struct TranscriptionCoordinatorStateMachineTests {
     }
 
     @Test func unconsentedNeuralDiarizationSurfacesAWarningWithoutFailingTheRun() async throws {
-        let harness = try Harness()
-        let recording = harness.recording
         var config = Self.config()
         config.diarization = .fluidAudio
         config.diarizationConsented = false
+        let harness = try Harness(config: config)
+        let recording = harness.recording
 
-        await harness.viewModel.transcribe(recording, language: .english, config: config)
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcriptionStatus == .done)
         #expect(harness.viewModel.diarizationWarnings[recording.id] != nil)
@@ -255,9 +256,9 @@ struct TranscriptionCoordinatorStateMachineTests {
         let harness = try Harness()
         let recording = harness.recording
 
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
         harness.engines.transcriber.setSpans([TranscribedSpan(text: "again", start: 0.2, end: 2.8)])
-        await harness.viewModel.transcribe(recording, language: .english, config: Self.config())
+        await harness.viewModel.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.transcript?.segments.map(\.text) == ["again"])
         #expect(try harness.context.fetch(FetchDescriptor<Transcript>()).count == 1)

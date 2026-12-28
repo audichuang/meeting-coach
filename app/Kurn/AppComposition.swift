@@ -107,7 +107,7 @@ final class AppComposition {
                 )
             }
         )
-        let coachFollowUp = MeetingCoachFollowUp(transcription: transcription, settings: settings)
+        let coachFollowUp = MeetingCoachFollowUp(transcription: transcription)
         let meetingChats = MeetingChatStore(modelContext: context)
         let meetingLibrary = MeetingLibrary(
             context: context,

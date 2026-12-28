@@ -145,11 +145,7 @@ struct KurnApp: App {
         // any scene exists still gets the app's own, fully wired view model.
         TranscriptionScheduler.register(contextProvider: { [bootCoordinator, composition] in
             guard let container = bootCoordinator.container else { return nil }
-            return BackgroundTranscriptionContext(
-                container: container,
-                transcription: composition.environment(for: container).transcription,
-                settings: composition.settings
-            )
+            return composition.environment(for: container).transcription
         })
         #endif
 
@@ -296,9 +292,7 @@ struct KurnApp: App {
             #if canImport(BackgroundTasks)
             // Ask the system for a processing window to advance any
             // interrupted transcription while we're backgrounded.
-            TranscriptionScheduler.scheduleIfWorkRemains(
-                container: environment.modelContainer, settings: settings
-            )
+            TranscriptionScheduler.scheduleIfWorkRemains(for: environment.transcription)
             #endif
         }
         // Resume transcriptions interrupted by backgrounding or a process
@@ -333,7 +327,7 @@ struct KurnApp: App {
                 modelContainer: environment.modelContainer,
                 excluding: environment.transcription.activeTranscriptionIDs
             )
-            environment.transcription.resumePendingTranscriptions(settings: settings)
+            environment.transcription.resumePendingTranscriptions()
             // Backfill the on-device semantic index for meetings transcribed
             // before indexing existed (or by an older embedder). Low-priority,
             // cancellable, and a no-op when the feature is off or everything

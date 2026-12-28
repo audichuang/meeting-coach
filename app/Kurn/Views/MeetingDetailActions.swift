@@ -103,16 +103,7 @@ extension MeetingDetailView {
     }
 
     func startTranscription(_ recording: Recording) {
-        guard recording.isReadyForConsumption else { return }
-        // A deliberate user action gets a fresh automatic-resume budget,
-        // regardless of how many unattended attempts already failed (H4).
-        transcription?.resetAutomaticResumeBudget(for: recording)
-        // The coordinator fetches synced audio and owns the cancellable run.
-        transcription?.startTranscription(
-            recording,
-            language: meeting.language,
-            config: settings.pipelineConfiguration
-        )
+        transcription?.startTranscription(recording, trigger: .manual)
     }
 
     func retryCaptureRecovery(_ recording: Recording) {
@@ -139,11 +130,7 @@ extension MeetingDetailView {
     func retranscribeAll() {
         guard let transcription else { return }
         Task {
-            await transcription.retranscribeAll(
-                meeting,
-                language: meeting.language,
-                config: settings.pipelineConfiguration
-            )
+            await transcription.retranscribeAll(meeting)
         }
     }
 

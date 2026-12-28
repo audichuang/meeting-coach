@@ -59,7 +59,8 @@ struct TranscriptionCoordinatorEnrichmentTests {
                 providerCircuitBreaker: MeetingFixtures.freshCircuit(),
                 isProviderUsable: { _ in true }
             ),
-            transcriptionService: TranscriptionService(engines: catalog)
+            transcriptionService: TranscriptionService(engines: catalog),
+            configuration: { Self.correctionConfig }
         )
     }
 
@@ -78,7 +79,7 @@ struct TranscriptionCoordinatorEnrichmentTests {
         let meeting = MeetingFixtures.transcribed("Planning", in: context)
         let recording = try #require(meeting.recordings.first)
 
-        coordinator.retryCorrection(recording, language: .english, config: Self.correctionConfig)
+        coordinator.retryCorrection(recording)
         #expect(coordinator.correctionRetryIDs.contains(recording.id))
         await Self.waitUntil { coordinator.correctionRetryIDs.isEmpty }
 
@@ -96,11 +97,11 @@ struct TranscriptionCoordinatorEnrichmentTests {
         let bare = Recording(meeting: meeting, fileName: "bare.m4a", duration: 1)
         context.insert(bare)
 
-        coordinator.retryCorrection(bare, language: .english, config: Self.correctionConfig)
+        coordinator.retryCorrection(bare)
         #expect(coordinator.correctionRetryIDs.isEmpty)
 
         coordinator.correctionRetryIDs.insert(recording.id)
-        coordinator.retryCorrection(recording, language: .english, config: Self.correctionConfig)
+        coordinator.retryCorrection(recording)
         coordinator.correctionRetryIDs.remove(recording.id)
         await Task.yield()
         #expect(recording.transcript?.segments.map(\.text) == ["we ship on monday"])
@@ -114,7 +115,7 @@ struct TranscriptionCoordinatorEnrichmentTests {
         let meeting = MeetingFixtures.transcribed("Planning", in: context)
         let recording = try #require(meeting.recordings.first)
 
-        coordinator.retryCorrection(recording, language: .english, config: Self.correctionConfig)
+        coordinator.retryCorrection(recording)
         await Self.waitUntil { coordinator.correctionRetryIDs.isEmpty }
 
         guard case .transcriptIntegrityFailed = coordinator.error else {
@@ -130,7 +131,7 @@ struct TranscriptionCoordinatorEnrichmentTests {
         let meeting = MeetingFixtures.transcribed("Planning", in: context)
         let recording = try #require(meeting.recordings.first)
 
-        coordinator.retryCorrection(recording, language: .english, config: Self.correctionConfig)
+        coordinator.retryCorrection(recording)
         recording.transcript?.segments = [
             TranscriptSegment(speakerLabel: "Speaker 1", startTime: 0, endTime: 4, text: "a newer run")
         ]

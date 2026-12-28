@@ -134,7 +134,7 @@ struct PipelineConfiguration: Sendable, Equatable {
     var transcriptionModel: String = "whisper-1"
     var cloudTranscriptionConsented = false
     var largeTransferPolicy: LargeTransferPolicy = .wifiOnly
-    /// Set only by the meeting coach's post-meeting run (`MeetingCoachFollowUp`).
+    /// Set for formal transcripts of coach recordings, including retries.
     var taiwanMandarinTranscript = false
     /// The pipeline for the meeting coach's formal transcript: the user's own
     /// stages, with the transcription step pinned to the coach's backend. Cloud

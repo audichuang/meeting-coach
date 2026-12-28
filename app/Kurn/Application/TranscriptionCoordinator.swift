@@ -28,7 +28,7 @@ import SwiftData
 final class TranscriptionCoordinator {
     /// An ordered update emitted by the transcription pipeline's `@Sendable`
     /// callbacks and applied on the main actor in emission order (see
-    /// `transcribe(_:language:config:)`). Checkpoints are deliberately not
+    /// `transcribe(_:route:)`). Checkpoints are deliberately not
     /// routed through this channel (see `onCheckpoint` below, H4): a
     /// checkpoint must be durably saved — and its save failure must stop the
     /// pipeline — before the next chunk starts, which a fire-and-forget
@@ -117,6 +117,7 @@ final class TranscriptionCoordinator {
     /// it to retry just the correction stage without repeating the rest of
     /// the pipeline.
     let transcriptionService: TranscriptionService
+    private let configuration: () -> PipelineConfiguration
     private let prepareAudio: @MainActor (Recording) async throws -> Void
     /// Not `private` — `TranscriptionCoordinator+AITitle.swift` needs it.
     let aiTitleCoordinator: AITitleCoordinator
@@ -145,6 +146,7 @@ final class TranscriptionCoordinator {
         reviewPrompt: ReviewPromptCoordinator? = nil,
         aiTitleCoordinator: AITitleCoordinator = AITitleCoordinator(),
         transcriptionService: TranscriptionService = TranscriptionService(),
+        configuration: (() -> PipelineConfiguration)? = nil,
         prepareAudio: @escaping @MainActor (Recording) async throws -> Void = { _ in },
         onCoachTranscriptCommitted: (@MainActor (Meeting, Recording) -> Void)? = nil
     ) {
@@ -155,6 +157,7 @@ final class TranscriptionCoordinator {
         self.reviewPrompt = reviewPrompt
         self.aiTitleCoordinator = aiTitleCoordinator
         self.transcriptionService = transcriptionService
+        self.configuration = configuration ?? { appSettings?.pipelineConfiguration ?? PipelineConfiguration() }
         self.prepareAudio = prepareAudio
         self.onCoachTranscriptCommitted = onCoachTranscriptCommitted
     }
@@ -216,17 +219,50 @@ final class TranscriptionCoordinator {
         await OnDeviceTranscriber().requestAuthorization()
     }
 
-    /// Start (or resume) a transcription as a cancellable task owned by this
-    /// view model. Prefer this over calling `transcribe` directly: it keeps a
-    /// task handle so the run can be paused when the background window expires
-    /// or the user cancels.
-    /// Returns the run's task (`nil` when nothing was started), for a caller that chains work after it.
+    enum Trigger { case manual, automatic }
+
+    struct Route {
+        let language: MeetingLanguage
+        let config: PipelineConfiguration
+        let isCoach: Bool
+
+        var canRunInBackground: Bool { !TranscriptionScheduler.pipelineUsesCoreML(config) }
+
+        var requiresNetwork: Bool {
+            config.transcription == .whisperAPI ||
+                (config.effectiveCorrection == .llm && config.correctionProvider.kind != .appleOnDevice)
+        }
+    }
+
+    func route(for recording: Recording) -> Route {
+        let base = configuration()
+        let coach = isCoachRecording(recording)
+        return Route(
+            language: coach ? .chinese : recording.meeting?.language ?? .autoDetect,
+            config: coach ? base.forMeetingCoach : base,
+            isCoach: coach
+        )
+    }
+
+    /// Whether `recording` was made with the meeting coach, so every start,
+    /// retry, re-transcription, and resume uses the coach pipeline.
+    private func isCoachRecording(_ recording: Recording) -> Bool {
+        let recordingID = recording.id
+        var descriptor = FetchDescriptor<CoachRecord>(predicate: #Predicate { $0.recordingID == recordingID })
+        descriptor.fetchLimit = 1
+        if let records = try? modelContext.fetch(descriptor), !records.isEmpty {
+            return true
+        }
+        return recording.meeting?.coachRecords.contains { $0.recordingID == recordingID } ?? false
+    }
+
     @discardableResult
-    func startTranscription(
-        _ recording: Recording,
-        language: MeetingLanguage,
-        config: PipelineConfiguration
-    ) -> Task<Void, Never>? {
+    func startTranscription(_ recording: Recording, trigger: Trigger) -> Task<Void, Never>? {
+        start(recording, route: route(for: recording), trigger: trigger)
+    }
+
+    private func start(_ recording: Recording, route: Route, trigger: Trigger) -> Task<Void, Never>? {
+        if trigger == .automatic, recording.transcriptionStatus == .pending, !admitAutomaticResume(recording) { return nil }
         guard recording.isReadyForConsumption else { return nil }
         let recordingID = recording.id
         guard transcriptionTasks[recordingID] == nil,
@@ -234,9 +270,10 @@ final class TranscriptionCoordinator {
             AppLog.transcription.atInfo.info("VM: start ignored, already in flight id=\(recordingID, privacy: .public)")
             return nil
         }
+        if trigger == .manual { recording.automaticResumeAttempts = 0 }
         clearTranscriptionError(for: recording)
         let task = Task { [weak self] in
-            await self?.transcribe(recording, language: language, config: config)
+            await self?.transcribe(recording, route: route)
             self?.transcriptionTasks[recordingID] = nil
         }
         transcriptionTasks[recordingID] = task
@@ -281,25 +318,18 @@ final class TranscriptionCoordinator {
         }
     }
 
-    func transcribe(
-        _ recording: Recording,
-        language: MeetingLanguage,
-        config: PipelineConfiguration
-    ) async {
+    private func transcribe(_ recording: Recording, route: Route) async {
         guard recording.isReadyForConsumption,
               !transcribingIDs.contains(recording.id) else { return }
 
         let recordingID = recording.id
-        let isCoach = isCoachRecording(recording)
-        let effectiveLanguage = isCoach ? .chinese : language
-        let effectiveConfig = isCoach ? config.forMeetingCoach : config
         // H9 PR 22, item 5: one id correlates every `ReliabilityEvent` this
         // attempt produces (started through its terminal outcome), the same
         // "operation run" grouping `DocumentGenerationViewModel` already
         // established for its own operation.
         let runID = OperationID()
         let startedAt = Date()
-        AppLog.transcription.atNotice.notice("VM: transcribe requested id=\(recordingID, privacy: .public) engine=\(effectiveConfig.transcription.rawValue, privacy: .public)")
+        AppLog.transcription.atNotice.notice("VM: transcribe requested id=\(recordingID, privacy: .public) engine=\(route.config.transcription.rawValue, privacy: .public)")
         ReliabilityLog.record(ReliabilityEvent(operationID: runID, operation: "transcription", outcome: .started))
 
         transcribingIDs.insert(recordingID)
@@ -396,19 +426,19 @@ final class TranscriptionCoordinator {
             // download must not overwrite the previously synced transcript status.
             cancelPostTranscriptionWork(for: preparedRecording.meeting?.id)
             preparedRecording.transcriptionStatus = .inProgress
-            preparedRecording.transcriptionMode = effectiveConfig.transcription.storageMode
+            preparedRecording.transcriptionMode = route.config.transcription.storageMode
             diarizationWarnings[recordingID] = nil
             persist()
             didStartTranscription = true
             // Only Apple Speech needs speech authorization; do not prompt until audio is available.
-            if effectiveConfig.transcription == .appleSpeech, !(await ensureSpeechAuthorization()) {
+            if route.config.transcription == .appleSpeech, !(await ensureSpeechAuthorization()) {
                 throw AppError.permissionDenied(NSLocalizedString("error.speech_permission", comment: "Speech permission"))
             }
             let output = try await transcriptionService.transcribe(
                 fileURL: AudioFileStore.resolveURL(fileName: fileName),
                 fileName: fileName,
-                language: effectiveLanguage,
-                config: effectiveConfig,
+                language: route.language,
+                config: route.config,
                 checkpoint: checkpoint,
                 onPhase: { continuation.yield(.phase($0)) },
                 onDiarizationWarning: { continuation.yield(.diarizationWarning($0)) },
@@ -432,12 +462,12 @@ final class TranscriptionCoordinator {
                 operationID: runID, operation: "transcription", outcome: .succeeded,
                 elapsedSeconds: Date().timeIntervalSince(startedAt)
             ))
-            appSettings?.recordTranscriptionEngineUsed(effectiveConfig.transcription)
+            appSettings?.recordTranscriptionEngineUsed(route.config.transcription)
             reviewPrompt?.noteSuccessfulMoment()
             if let settings = appSettings {
                 startPostTranscriptionWork(for: liveRecording, settings: settings)
             }
-            if committed, isCoach, !output.segments.isEmpty, let meeting = liveRecording.meeting, !meeting.isDeleted {
+            if committed, route.isCoach, !output.segments.isEmpty, let meeting = liveRecording.meeting, !meeting.isDeleted {
                 onCoachTranscriptCommitted?(meeting, liveRecording)
             }
         } catch {
@@ -581,18 +611,6 @@ final class TranscriptionCoordinator {
     /// Throws if the new segments can't be encoded (`JSONStorage.
     /// encodeAuthoritative`), checked before touching the existing
     /// transcript so a bad result can't destroy a still-valid one.
-    /// Whether `recording` was made with the meeting coach, so every start,
-    /// retry, re-transcription, and resume uses the coach pipeline.
-    private func isCoachRecording(_ recording: Recording) -> Bool {
-        let recordingID = recording.id
-        var descriptor = FetchDescriptor<CoachRecord>(predicate: #Predicate { $0.recordingID == recordingID })
-        descriptor.fetchLimit = 1
-        if let records = try? modelContext.fetch(descriptor), !records.isEmpty {
-            return true
-        }
-        return recording.meeting?.coachRecords.contains { $0.recordingID == recordingID } ?? false
-    }
-
     private func saveTranscript(_ output: TranscriptionService.Output, for recording: Recording) throws -> Bool {
         guard let segmentsData = JSONStorage.encodeAuthoritative(output.segments) else {
             throw AppError.persistenceFailed(NSLocalizedString("error.transcript_encode_failed", comment: "Encode failed"))
@@ -673,27 +691,31 @@ final class TranscriptionCoordinator {
         }
     }
 
-    /// Re-transcribe every recording of a meeting, in chronological order. Each
-    /// segment runs through `transcribe`, which replaces its existing transcript,
-    /// so the whole meeting is reprocessed (e.g. after the pipeline settings
-    /// changed). Sequential by design: it respects the per-recording
-    /// `transcribingIDs` guard and avoids saturating the network on the chunked
-    /// Whisper path.
-    func retranscribeAll(
-        _ meeting: Meeting,
-        language: MeetingLanguage,
-        config: PipelineConfiguration
-    ) async {
-        for recording in meeting.recordings.sorted(by: { $0.recordedAt < $1.recordedAt }) {
-            // A deliberate user action, so it gets a fresh automatic-resume
-            // budget the same as any other manual retry (H4).
-            resetAutomaticResumeBudget(for: recording)
-            // Through the task registry (not a bare `transcribe`) so the
-            // background-window expiration handler can pause these runs too.
-            startTranscription(recording, language: language, config: config)
-            if let task = transcriptionTasks[recording.id] {
-                await task.value
-            }
+    /// Start every recording left `.pending` — interrupted mid-transcription
+    /// with its progress checkpointed. Called when the app becomes active;
+    /// safe to call repeatedly (in-flight recordings are skipped by the
+    /// re-entrancy guards).
+    func resumePendingTranscriptions(inBackground: Bool = false) {
+        let pendingRaw = TranscriptionStatus.pending.rawValue
+        let descriptor = FetchDescriptor<Recording>(
+            predicate: #Predicate { $0.transcriptionStatusRaw == pendingRaw }
+        )
+        guard let pending = try? modelContext.fetch(descriptor), !pending.isEmpty else { return }
+        AppLog.transcription.atNotice.notice("VM: resuming \(pending.count, privacy: .public) pending transcription(s)")
+        for recording in pending where recording.isRecordedOnThisDevice {
+            let route = route(for: recording)
+            if inBackground, !route.canRunInBackground { continue }
+            _ = start(recording, route: route, trigger: .automatic)
+        }
+    }
+
+    /// Snapshot the whole batch before the first suspension. A settings change
+    /// during the first segment must not change the rest of this user action.
+    func retranscribeAll(_ meeting: Meeting) async {
+        let batch = meeting.recordings.sorted { $0.recordedAt < $1.recordedAt }.map { ($0, route(for: $0)) }
+        for (recording, route) in batch {
+            let started = start(recording, route: route, trigger: .manual)
+            await (started ?? transcriptionTasks[recording.id])?.value
         }
     }
 }

@@ -23,35 +23,17 @@ import SwiftData
 
 @MainActor
 final class MeetingCoachFollowUp {
-    nonisolated static let transcriptionModel = CoachPricing.transcribeModel
-
     private let transcription: TranscriptionCoordinator
-    private let settings: AppSettings
 
-    init(transcription: TranscriptionCoordinator, settings: AppSettings) {
+    init(transcription: TranscriptionCoordinator) {
         self.transcription = transcription
-        self.settings = settings
-    }
-
-    /// The pipeline for the formal transcript: the user's own stages, with the
-    /// transcription step pinned to the coach's backend. Cloud consent is implied — the coach
-    /// already streamed this audio to OpenAI while recording.
-    nonisolated static func configuration(from base: PipelineConfiguration) -> PipelineConfiguration {
-        base.forMeetingCoach
     }
 
     func start(meeting: Meeting, recordingID: UUID) {
         guard let recording = meeting.recordings.first(where: { $0.id == recordingID }) else { return }
-        if transcription.startTranscription(
-            recording, language: .chinese, config: Self.configuration(from: settings.pipelineConfiguration)
-        ) == nil {
+        if transcription.startTranscription(recording, trigger: .automatic) == nil {
             AppLog.transcription.atNotice.notice("MeetingCoachFollowUp: formal transcript not started id=\(recording.id, privacy: .public)")
         }
-    }
-
-    /// Whether `recording` was made with the coach, so a re-transcription should take this route too.
-    static func isCoachRecording(_ recording: Recording, in meeting: Meeting) -> Bool {
-        meeting.coachRecords.contains { $0.recordingID == recording.id }
     }
 
     /// Called by `TranscriptionCoordinator.onCoachTranscriptCommitted` once this run's formal

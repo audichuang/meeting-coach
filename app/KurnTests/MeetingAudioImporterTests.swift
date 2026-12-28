@@ -61,7 +61,7 @@ struct MeetingAudioImporterTests {
 
         #expect(imported.isCoach)
         let recording = try #require(imported.meeting.recordings.first)
-        #expect(MeetingCoachFollowUp.isCoachRecording(recording, in: imported.meeting))
+        #expect(imported.meeting.coachRecords.first?.recordingID == recording.id)
         #expect(imported.meeting.coachRecords.first?.userName == "測試者")
         #expect(imported.meeting.coachRecords.first?.ledgers.isEmpty == true)
     }

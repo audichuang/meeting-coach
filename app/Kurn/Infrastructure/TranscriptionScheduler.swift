@@ -26,25 +26,13 @@ import SwiftData
 
 #if canImport(BackgroundTasks)
 
-/// What a background processing window needs from the running app: the open
-/// store and the app's own transcription coordinator and settings — the same
-/// instances the scene uses (`AppComposition`), so a run finished here gets the
-/// same post-transcription indexing and wiki work as one finished in the
-/// foreground, and cannot race a foreground run of the same recording.
-@MainActor
-struct BackgroundTranscriptionContext {
-    let container: ModelContainer
-    let transcription: TranscriptionCoordinator
-    let settings: AppSettings
-}
-
 enum TranscriptionScheduler {
 
     /// Must match `BGTaskSchedulerPermittedIdentifiers` in Info.plist.
     static let taskIdentifier = "ai.kurn.transcription.processing"
 
     /// What `scheduleIfWorkRemains` submits: one processing request, needing
-    /// the network only when a Whisper upload is part of the backlog.
+    /// the network only when an eligible recording uses it.
     struct SubmissionPlan: Equatable {
         var pendingCount: Int
         var requiresNetworkConnectivity: Bool
@@ -56,18 +44,14 @@ enum TranscriptionScheduler {
     /// active run hasn't been paused yet — it parks as `.pending` when its
     /// grace window expires a few seconds later.
     @MainActor
-    static func submissionPlan(context: ModelContext, settings: AppSettings) -> SubmissionPlan? {
-        guard !pipelineUsesCoreML(settings.pipelineConfiguration) else {
-            AppLog.transcription.atDebug.debug("bgTask: FluidAudio pipeline, not scheduling")
-            return nil
-        }
-        let pending = interruptedRecordings(context: context)
-        guard !pending.isEmpty else { return nil }
-        // Whisper resumes need the network; a purely on-device backlog doesn't,
-        // and requiring connectivity there would only delay scheduling.
+    static func submissionPlan(for transcription: TranscriptionCoordinator) -> SubmissionPlan? {
+        let eligible = interruptedRecordings(context: transcription.modelContext)
+            .map { transcription.route(for: $0) }
+            .filter(\.canRunInBackground)
+        guard !eligible.isEmpty else { return nil }
         return SubmissionPlan(
-            pendingCount: pending.count,
-            requiresNetworkConnectivity: pending.contains { $0.transcriptionMode == .whisperAPI }
+            pendingCount: eligible.count,
+            requiresNetworkConnectivity: eligible.contains(where: \.requiresNetwork)
         )
     }
 
@@ -81,13 +65,13 @@ enum TranscriptionScheduler {
         /// `.recoveryRequired` even with protected data available — nothing
         /// to resume against either way.
         case deferUntilStoreReady
-        case run(BackgroundTranscriptionContext)
+        case run(TranscriptionCoordinator)
     }
 
     @MainActor
     static func windowStart(
         protectedDataAvailable: Bool,
-        context: () -> BackgroundTranscriptionContext?
+        context: () -> TranscriptionCoordinator?
     ) -> WindowStart {
         guard protectedDataAvailable else { return .deferWhileLocked }
         guard let context = context() else { return .deferUntilStoreReady }
@@ -143,11 +127,11 @@ final class BackgroundTranscriptionRunner {
     /// Re-arms the scheduler while a backlog remains — the `BGTaskScheduler`
     /// submission in production, injected at construction like every other
     /// dependency so the pass is tested without one.
-    private let reschedule: (BackgroundTranscriptionContext) -> Void
+    private let reschedule: (TranscriptionCoordinator) -> Void
 
     init(
-        reschedule: @escaping (BackgroundTranscriptionContext) -> Void = {
-            TranscriptionScheduler.scheduleIfWorkRemains(container: $0.container, settings: $0.settings)
+        reschedule: @escaping (TranscriptionCoordinator) -> Void = {
+            TranscriptionScheduler.scheduleIfWorkRemains(for: $0)
         }
     ) {
         self.reschedule = reschedule
@@ -156,15 +140,16 @@ final class BackgroundTranscriptionRunner {
     /// Resume every `.pending` recording, wait for the runs to finish (or be
     /// paused by `pause()`), re-arm the scheduler when a backlog remains, and
     /// return how many recordings are still pending.
-    func run(_ context: BackgroundTranscriptionContext) async -> Int {
-        transcription = context.transcription
-        context.transcription.resumePendingTranscriptions(settings: context.settings)
-        await context.transcription.awaitActiveTranscriptions()
+    func run(_ coordinator: TranscriptionCoordinator) async -> Int {
+        transcription = coordinator
+        coordinator.resumePendingTranscriptions(inBackground: true)
+        await coordinator.awaitActiveTranscriptions()
         transcription = nil
 
-        let remaining = TranscriptionScheduler.pendingRecordings(context: context.container.mainContext).count
+        let remaining = TranscriptionScheduler.pendingRecordings(context: coordinator.modelContext)
+            .filter { coordinator.route(for: $0).canRunInBackground }.count
         if remaining > 0 {
-            reschedule(context)
+            reschedule(coordinator)
         }
         return remaining
     }

@@ -30,12 +30,12 @@ extension TranscriptionCoordinator {
     /// than whatever happens to be currently stored, is what makes a
     /// freshly-restarted run's own first chunk count as progress even when
     /// its `completedChunks` (1) is numerically lower than an abandoned
-    /// prior run's — see `transcribe(_:language:config:)`. An attempt that
+    /// prior run's — see `transcribe(_:route:)`. An attempt that
     /// never gets this far (crashes, is killed, or fails before completing
     /// even one further chunk) leaves the counter alone, which is exactly
     /// the "no forward progress" case that bound exists for.
     ///
-    /// Not `private` — `transcribe(_:language:config:)` in the main file
+    /// Not `private` — `transcribe(_:route:)` in the main file
     /// calls it.
     func existingRecording(id recordingID: UUID) -> Recording? {
         let descriptor = FetchDescriptor<Recording>(predicate: #Predicate { $0.id == recordingID })
@@ -123,7 +123,7 @@ extension TranscriptionCoordinator {
     /// requires user action" half of bounded recovery. Every admitted attempt
     /// counts against the budget up front, before the risky work runs, so a
     /// crash mid-attempt is still counted against it on the next launch.
-    private func admitAutomaticResume(_ recording: Recording) -> Bool {
+    func admitAutomaticResume(_ recording: Recording) -> Bool {
         guard Self.canAttemptAutomaticResume(afterPriorAttempts: recording.automaticResumeAttempts) else {
             AppLog.transcription.atError.error(
                 "VM: automatic resume budget exhausted id=\(recording.id, privacy: .public) attempts=\(recording.automaticResumeAttempts, privacy: .public), requires manual retry"
@@ -135,35 +135,5 @@ extension TranscriptionCoordinator {
         recording.automaticResumeAttempts += 1
         persist()
         return true
-    }
-
-    /// An explicit user retry always gets a fresh automatic-resume budget,
-    /// regardless of how many unattended attempts already failed — a
-    /// deliberate action is exactly the "user action" `admitAutomaticResume`
-    /// is waiting for. Called from every manual start/retry/retranscribe
-    /// entry point, never from `resumePendingTranscriptions` itself.
-    func resetAutomaticResumeBudget(for recording: Recording) {
-        recording.automaticResumeAttempts = 0
-    }
-
-    /// Start every recording left `.pending` — interrupted mid-transcription
-    /// with its progress checkpointed. Called when the app becomes active;
-    /// safe to call repeatedly (in-flight recordings are skipped by the
-    /// re-entrancy guards).
-    func resumePendingTranscriptions(settings: AppSettings) {
-        let pendingRaw = TranscriptionStatus.pending.rawValue
-        let descriptor = FetchDescriptor<Recording>(
-            predicate: #Predicate { $0.transcriptionStatusRaw == pendingRaw }
-        )
-        guard let pending = try? modelContext.fetch(descriptor), !pending.isEmpty else { return }
-        AppLog.transcription.atNotice.notice("VM: resuming \(pending.count, privacy: .public) pending transcription(s)")
-        for recording in pending where recording.isRecordedOnThisDevice {
-            guard admitAutomaticResume(recording) else { continue }
-            startTranscription(
-                recording,
-                language: recording.meeting?.language ?? .autoDetect,
-                config: settings.pipelineConfiguration
-            )
-        }
     }
 }

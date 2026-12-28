@@ -149,11 +149,7 @@ struct HealthRecoveryView: View {
     }
 
     func retryTranscription(_ recording: Recording) {
-        guard let transcription, let meeting = recording.meeting else { return }
-        transcription.resetAutomaticResumeBudget(for: recording)
-        guard let task = transcription.startTranscription(
-            recording, language: meeting.language, config: settings.pipelineConfiguration
-        ) else { return }
+        guard let transcription, let task = transcription.startTranscription(recording, trigger: .manual) else { return }
         Task {
             await task.value
             if let failure = transcription.transcriptionError(for: recording) {
@@ -165,8 +161,7 @@ struct HealthRecoveryView: View {
     }
 
     func retryCorrection(_ recording: Recording) {
-        guard let transcription, let meeting = recording.meeting else { return }
-        transcription.retryCorrection(recording, language: meeting.language, config: settings.pipelineConfiguration)
+        transcription?.retryCorrection(recording)
     }
 
     func recoverQuarantined(_ item: QuarantinedRecording) {

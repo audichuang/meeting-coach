@@ -175,7 +175,7 @@ extension MeetingDetailView {
                     if report.warnings.contains(where: { $0.stage == .correction }) {
                         let isRetrying = transcription?.correctionRetryIDs.contains(recording.id) == true
                         Button {
-                            transcription?.retryCorrection(recording, language: meeting.language, config: settings.pipelineConfiguration)
+                            transcription?.retryCorrection(recording)
                         } label: {
                             if isRetrying {
                                 ProgressView().controlSize(.small)

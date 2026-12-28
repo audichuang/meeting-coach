@@ -27,10 +27,11 @@ extension TranscriptionCoordinator {
     /// can't have moved. The gate below therefore only needs a sanity bound
     /// derived from `original`'s own timeline, not the source audio: every
     /// timestamp already in `original` is by construction within it.
-    func retryCorrection(_ recording: Recording, language: MeetingLanguage, config: PipelineConfiguration) {
+    func retryCorrection(_ recording: Recording) {
         let recordingID = recording.id
         guard let transcript = recording.transcript, !transcript.segments.isEmpty,
               !correctionRetryIDs.contains(recordingID) else { return }
+        let route = route(for: recording)
         let original = transcript.segments
         correctionRetryIDs.insert(recordingID)
         Task { [weak self] in
@@ -39,8 +40,8 @@ extension TranscriptionCoordinator {
             do {
                 let step = try await self.transcriptionService.correctIfRequested(
                     segments: original,
-                    language: language,
-                    config: config,
+                    language: route.language,
+                    config: route.config,
                     onPhase: { _ in }
                 )
                 try Task.checkCancellation()

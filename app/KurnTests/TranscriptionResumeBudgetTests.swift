@@ -28,12 +28,14 @@ struct TranscriptionResumeBudgetTests {
         #expect(!TranscriptionCoordinator.canAttemptAutomaticResume(afterPriorAttempts: 1_000))
     }
 
-    @Test func resetAutomaticResumeBudgetZeroesTheCounter() {
+    @Test func manualStartRestoresTheAutomaticResumeBudget() async {
+        let container = TestModelContainer.make()
         let recording = Recording(fileName: "a.m4a", duration: 10)
+        container.mainContext.insert(recording)
         recording.automaticResumeAttempts = 7
-        let vm = TranscriptionCoordinator(modelContext: TestModelContainer.make().mainContext)
+        let vm = TranscriptionCoordinator(modelContext: container.mainContext, prepareAudio: { _ in throw CancellationError() })
 
-        vm.resetAutomaticResumeBudget(for: recording)
+        await vm.startTranscription(recording, trigger: .manual)?.value
 
         #expect(recording.automaticResumeAttempts == 0)
     }
@@ -58,7 +60,7 @@ struct TranscriptionResumeBudgetTests {
         context.insert(recording)
         try context.save()
 
-        vm.resumePendingTranscriptions(settings: AppSettings())
+        vm.resumePendingTranscriptions()
 
         // Exhausted before `startTranscription` is ever reached, so this
         // assertion is synchronous and deterministic — no background
@@ -89,7 +91,7 @@ struct TranscriptionResumeBudgetTests {
         context.insert(recording)
         try context.save()
 
-        vm.resumePendingTranscriptions(settings: AppSettings())
+        vm.resumePendingTranscriptions()
 
         #expect(recording.automaticResumeAttempts == 2)
         #expect(recording.transcriptionStatus == .pending)

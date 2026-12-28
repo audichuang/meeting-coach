@@ -15,7 +15,7 @@ struct TranscriptionAudioFetchTests {
             SpeechRegion(start: 0.2, end: 1.2), SpeechRegion(start: 1.8, end: 2.8)
         ])
         let defaults = UserDefaults(suiteName: "TranscriptionAudioFetchTests-\(UUID())")!
-        let meeting = Meeting(title: "Sample")
+        let meeting = Meeting(title: "Sample", language: .english)
         let coordinator: TranscriptionCoordinator
         let sync: LibraryFileSync
 
@@ -28,6 +28,7 @@ struct TranscriptionAudioFetchTests {
             coordinator = TranscriptionCoordinator(
                 modelContext: container.mainContext,
                 transcriptionService: TranscriptionService(engines: engines.catalog),
+                configuration: { TranscriptionAudioFetchTests.config },
                 prepareAudio: { [sync] in try await RecordingAudioFetch.ensureLocal($0, fileSync: sync) }
             )
             container.mainContext.insert(meeting)
@@ -49,7 +50,7 @@ struct TranscriptionAudioFetchTests {
         }
     }
 
-    private var config: PipelineConfiguration {
+    private static var config: PipelineConfiguration {
         var config = PipelineConfiguration()
         config.preprocessing = .none
         config.transcription = .whisperAPI
@@ -68,13 +69,13 @@ struct TranscriptionAudioFetchTests {
         }
 
         #expect(!FileManager.default.fileExists(atPath: recording.fileURL.path))
-        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let task = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await task.value
         #expect(harness.remote.calls == ["download"])
         #expect(recording.transcriptionStatus == .done)
         #expect(harness.engines.transcriber.requests.count == 1)
 
-        let retry = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let retry = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await retry.value
         #expect(harness.remote.calls == ["download"])
         #expect(harness.engines.transcriber.requests.count == 2)
@@ -91,7 +92,7 @@ struct TranscriptionAudioFetchTests {
         try harness.seedRemoteAudio(first)
         try harness.seedRemoteAudio(second)
 
-        await harness.coordinator.retranscribeAll(harness.meeting, language: .english, config: config)
+        await harness.coordinator.retranscribeAll(harness.meeting)
 
         #expect(harness.remote.calls == ["download", "download"])
         #expect(first.transcriptionStatus == .done)
@@ -103,7 +104,7 @@ struct TranscriptionAudioFetchTests {
         let harness = Harness()
         let recording = try harness.recording()
         defer { AudioFileStore.delete(fileName: recording.fileName) }
-        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let task = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await task.value
 
         #expect(harness.engines.transcriber.requests.isEmpty)
@@ -115,7 +116,7 @@ struct TranscriptionAudioFetchTests {
         #expect(message == NSLocalizedString("detail.audio_not_uploaded", comment: ""))
 
         try harness.seedRemoteAudio(recording)
-        let retry = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let retry = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await retry.value
         #expect(harness.remote.calls == ["download", "download"])
         #expect(recording.transcriptionStatus == .done)
@@ -138,7 +139,7 @@ struct TranscriptionAudioFetchTests {
             for await _ in release {}
         }
 
-        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let task = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         for await _ in started {}
         #expect(recording.transcriptionStatus == .done)
         let otherConsumer = Task { try await harness.sync.fetchNow(item) }
@@ -170,7 +171,7 @@ struct TranscriptionAudioFetchTests {
         try harness.container.mainContext.save()
         harness.sync.accountAvailable = false
 
-        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let task = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await task.value
         #expect(harness.remote.calls.isEmpty)
         #expect(harness.engines.transcriber.requests.isEmpty)
@@ -192,7 +193,7 @@ struct TranscriptionAudioFetchTests {
         try harness.container.mainContext.save()
         harness.remote.downloadErrors = [CocoaError(.fileReadNoPermission)]
 
-        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let task = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await task.value
 
         #expect(recording.transcriptionStatus == .done)
@@ -228,7 +229,7 @@ struct TranscriptionAudioFetchTests {
         try harness.seedRemoteAudio(recording)
         harness.remote.beforeDownload = { recording.fileName = "\(UUID()).wav" }
 
-        let task = try #require(harness.coordinator.startTranscription(recording, language: .english, config: config))
+        let task = try #require(harness.coordinator.startTranscription(recording, trigger: .manual))
         await task.value
 
         #expect(recording.transcriptionStatus == .done)

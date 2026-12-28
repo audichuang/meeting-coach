@@ -135,7 +135,7 @@ struct WhisperTranscriberRoundTripTests {
     @Test func formalTranscriptConfigurationPinsTheCoachBackendAndKeepsTheUsersOtherStages() {
         var base = PipelineConfiguration()
         base.diarization = .heuristic
-        let config = MeetingCoachFollowUp.configuration(from: base)
+        let config = base.forMeetingCoach
         #expect(config.transcription == .whisperAPI)
         #expect(config.transcriptionModel == "gpt-transcribe")
         #expect(config.transcriptionProvider == .meetingCoach)
