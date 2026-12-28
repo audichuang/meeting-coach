@@ -64,7 +64,7 @@ final class SemanticIndexCoordinator {
             let embedded = try await indexService.embed(chunks)
             // The meeting/context could have changed while embedding ran off-main;
             // re-check the object is still live before mutating it.
-            guard !embedded.isEmpty else { return }
+            guard !Task.isCancelled, !embedded.isEmpty else { return }
             replaceChunks(of: meeting, with: embedded)
             AppLog.transcription.atNotice.notice("semanticIndex: indexed meeting \(meetingID, privacy: .public) chunks=\(embedded.count, privacy: .public)")
         } catch is CancellationError {

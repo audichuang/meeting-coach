@@ -173,7 +173,7 @@ extension MeetingDetailView {
                 .foregroundStyle(Theme.warning)
                 HStack(spacing: 8) {
                     if report.warnings.contains(where: { $0.stage == .correction }) {
-                        let isRetrying = transcription?.correctionRetryIDs.contains(recording.id) == true
+                        let isRetrying = transcription?.isRetryingCorrection(recording) == true
                         Button {
                             transcription?.retryCorrection(recording)
                         } label: {

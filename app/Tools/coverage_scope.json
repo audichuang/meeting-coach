@@ -82,11 +82,6 @@
       "maxLines": 72
     },
     {
-      "pattern": "Kurn/Services/LiveSpeakerDiarizationService+Sortformer.swift",
-      "reason": "Adapter: forwards streaming audio chunks to FluidAudio's SortformerDiarizer and maps DiarizerTimelineUpdate to LiveSpeakerSpan. Queueing, availability fallback and dominant-speaker overlap live in measured LiveSpeakerDiarizationService and KurnCore's LiveSpeakerTimeline.",
-      "maxLines": 70
-    },
-    {
       "pattern": "Kurn/Services/FluidAudioNemotronDiarizer+Models.swift",
       "reason": "Adapter: local CoreML loading, audio decoding and native streaming diarization. Installation, cancellation, failure and fallback policy remain in the measured actor; speaker timelines and budgets are tested in KurnCore.",
       "maxLines": 60
@@ -95,11 +90,6 @@
       "pattern": "Kurn/Services/FluidAudioMultilingualStreamingManager.swift",
       "reason": "Adapter: forwards the streaming protocol to a downloaded native model. Cache completeness and local-only load requirements live in measured FluidAudioAutomaticStreamingRuntime and FluidAudioRuntimePolicy. Budget grows by seven lines for local-only loading and callback wiring, not new decision logic.",
       "maxLines": 109
-    },
-    {
-      "pattern": "Kurn/Services/LockScreenRecordingController.swift",
-      "reason": "Adapter: ActivityKit requests and updates a Live Activity only in a signed app on a device or simulator with activities enabled, which no test target can drive. The content state lives in RecordingSurfacePayloads (tested); what remains is the start/end ordering guard around Activity.request.",
-      "maxLines": 165
     },
     {
       "pattern": "Kurn/Services/PhoneSessionController.swift",
@@ -120,11 +110,6 @@
       "pattern": "Kurn/Services/CaptureAudioSession.swift",
       "reason": "Adapter: configures the shared AVAudioSession, whose inputs and ports need real audio hardware. Input choice, category, polar-pattern order and activation retry live in CaptureInputSelection/SessionActivationRetry (tested).",
       "maxLines": 113
-    },
-    {
-      "pattern": "Kurn/Services/AVFoundationCaptureEngine.swift",
-      "reason": "Adapter: AVAudioEngine input tap and session notifications need a microphone. Notification decoding and the output file's format and fallback live in AudioCaptureEvent/CaptureOutputFile (tested); the recorder runs against FakeAudioCaptureEngine.",
-      "maxLines": 155
     },
     {
       "pattern": "Kurn/Infrastructure/CrashReporting/DiagnosticsSubscriber.swift",

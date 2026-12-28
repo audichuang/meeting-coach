@@ -34,7 +34,7 @@ struct MeetingsListView: View {
     // content lives in `MeetingsListToolbar.swift`, and a `private` member is
     // not visible to an extension declared in another file.
     @Environment(\.modelContext) var modelContext
-    @Environment(\.meetingLibrary) var meetingLibrary
+    @Environment(MeetingLibrary.self) var meetingLibrary
     @Environment(AppSettings.self) var settings
     /// Optional: previews and UI-test hosts don't inject it.
     @Environment(LibrarySyncStatus.self) var librarySync: LibrarySyncStatus?
@@ -421,7 +421,7 @@ struct MeetingsListView: View {
             primaryAction: {
                 guard let meeting = pendingDelete else { return }
                 do throws(AppError) {
-                    try (meetingLibrary ?? MeetingLibrary(context: modelContext)).deleteMeeting(meeting)
+                    try meetingLibrary.deleteMeeting(meeting)
                 } catch {
                     saveError = error
                 }

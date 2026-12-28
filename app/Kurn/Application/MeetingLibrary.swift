@@ -26,10 +26,12 @@
 
 import Foundation
 import KurnCore
+import Observation
 import SwiftData
 
 @MainActor
-struct MeetingLibrary {
+@Observable
+final class MeetingLibrary {
     let context: ModelContext
     private let fileHistory: LibraryFileHistory
     /// Commits the context. Production saves it; a test substitutes a failing
@@ -39,7 +41,7 @@ struct MeetingLibrary {
     /// Invoked after meetings are durably deleted, so higher-layer coordinators
     /// (summaries, transcriptions) cancel in-flight or queued work for them
     /// without creating an upward dependency from `Application/` to `ViewModels/`.
-    private let onMeetingsDeleted: @MainActor (Set<UUID>) -> Void
+    private let onMeetingsDeleted: @MainActor (Set<UUID>, Set<UUID>) -> Void
     /// Deleted recording ids, then the ids of the meetings they belonged to.
     private let onRecordingsDeleted: @MainActor (Set<UUID>, Set<UUID>) -> Void
 
@@ -47,7 +49,7 @@ struct MeetingLibrary {
         context: ModelContext,
         fileHistory: LibraryFileHistory = .init(defaults: .standard),
         persist: @escaping @MainActor (ModelContext) -> AppError? = { $0.saveOrError() },
-        onMeetingsDeleted: @escaping @MainActor (Set<UUID>) -> Void = { _ in },
+        onMeetingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in },
         onRecordingsDeleted: @escaping @MainActor (Set<UUID>, Set<UUID>) -> Void = { _, _ in }
     ) {
         self.context = context
@@ -102,15 +104,7 @@ struct MeetingLibrary {
     /// back from the journal record on the next launch. See
     /// `RecordingOperationJournal`'s header comment.
     func deleteMeeting(_ meeting: Meeting) throws(AppError) {
-        try requireNoCaptureInProgress(meeting.recordings)
-        let meetingID = meeting.id
-        let recordingIDs = Set(meeting.recordings.map(\.id))
-        let fileNames = meeting.recordings.map(\.fileName)
-            + meeting.recordings.flatMap { $0.photos.map(\.fileName) }
-            + meeting.attachments.map(\.fileName)
-        try journaledDelete(fileNames: fileNames) { context.delete(meeting) }
-        if !recordingIDs.isEmpty { onRecordingsDeleted(recordingIDs, [meetingID]) }
-        onMeetingsDeleted([meetingID])
+        try deleteMeetings([meeting])
     }
 
     /// Deletes several meetings as one journaled operation: one save commits
@@ -128,8 +122,7 @@ struct MeetingLibrary {
         try journaledDelete(fileNames: fileNames) {
             for meeting in meetings { context.delete(meeting) }
         }
-        if !recordingIDs.isEmpty { onRecordingsDeleted(recordingIDs, meetingIDs) }
-        onMeetingsDeleted(meetingIDs)
+        onMeetingsDeleted(meetingIDs, recordingIDs)
     }
 
     /// Deletes one recording segment, its audio and the photos taken during

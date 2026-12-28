@@ -29,14 +29,14 @@ extension TranscriptionCoordinator {
     /// timestamp already in `original` is by construction within it.
     func retryCorrection(_ recording: Recording) {
         let recordingID = recording.id
-        guard let transcript = recording.transcript, !transcript.segments.isEmpty,
-              !correctionRetryIDs.contains(recordingID) else { return }
+        guard !isErasingLibrary, let transcript = recording.transcript, !transcript.segments.isEmpty,
+              !isRetryingCorrection(recording) else { return }
         let route = route(for: recording)
         let original = transcript.segments
-        correctionRetryIDs.insert(recordingID)
-        Task { [weak self] in
+        correctionTasks[recordingID] = Task { [weak self] in
             guard let self else { return }
-            defer { self.correctionRetryIDs.remove(recordingID) }
+            defer { self.correctionTasks[recordingID] = nil }
+            guard !Task.isCancelled else { return }
             do {
                 let step = try await self.transcriptionService.correctIfRequested(
                     segments: original,
@@ -68,7 +68,7 @@ extension TranscriptionCoordinator {
                 builder.record(step.stage)
                 liveTranscript.pipelineReportData = JSONStorage.encodeAuthoritative(builder.report)
                 self.persist()
-            } catch is CancellationError {
+            } catch where error is CancellationError || Task.isCancelled {
                 // Silent, same as every other cancellable pipeline call.
             } catch let appError as AppError {
                 self.error = appError

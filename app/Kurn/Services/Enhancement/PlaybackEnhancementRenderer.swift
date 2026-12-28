@@ -109,6 +109,7 @@ struct PlaybackEnhancementRenderer: Sendable {
             onProgress: { onProgress?(0.92 + 0.07 * $0) }
         )
 
+        try Task.checkCancellation()
         let size = try install(tempURL: tempURL, fileName: fileName, failure: failure)
         moved = true
         onProgress?(1)

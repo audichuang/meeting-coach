@@ -20,13 +20,8 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(AppSettings.self) var settings
-    @Environment(\.modelContext) var modelContext
     @Environment(\.dismiss) var dismiss
-    /// Optional: Settings also renders in the security cover window, which
-    /// does not inject the transcription coordinator.
-    @Environment(TranscriptionCoordinator.self) var transcription: TranscriptionCoordinator?
-    @Environment(SummaryViewModel.self) var summaries: SummaryViewModel?
-    @Environment(MeetingChatStore.self) var meetingChats: MeetingChatStore?
+    @Environment(MeetingDerivedWork.self) var derivedWork
 
     /// The FluidAudio download state shared by the Transcription, Recording and
     /// Storage screens. Owned by `KurnApp` rather than here: the diarization

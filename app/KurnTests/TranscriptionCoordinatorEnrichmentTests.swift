@@ -80,8 +80,8 @@ struct TranscriptionCoordinatorEnrichmentTests {
         let recording = try #require(meeting.recordings.first)
 
         coordinator.retryCorrection(recording)
-        #expect(coordinator.correctionRetryIDs.contains(recording.id))
-        await Self.waitUntil { coordinator.correctionRetryIDs.isEmpty }
+        #expect(coordinator.isRetryingCorrection(recording))
+        await Self.waitUntil { !coordinator.isRetryingCorrection(recording) }
 
         #expect(recording.transcript?.segments.map(\.text) == ["WE SHIP ON MONDAY"])
         let stages = recording.transcript?.pipelineReport?.stages.map(\.stage) ?? []
@@ -98,13 +98,13 @@ struct TranscriptionCoordinatorEnrichmentTests {
         context.insert(bare)
 
         coordinator.retryCorrection(bare)
-        #expect(coordinator.correctionRetryIDs.isEmpty)
+        #expect(!coordinator.isRetryingCorrection(bare))
 
-        coordinator.correctionRetryIDs.insert(recording.id)
         coordinator.retryCorrection(recording)
-        coordinator.correctionRetryIDs.remove(recording.id)
-        await Task.yield()
-        #expect(recording.transcript?.segments.map(\.text) == ["we ship on monday"])
+        let first = try #require(coordinator.correctionTasks[recording.id])
+        coordinator.retryCorrection(recording)
+        #expect(coordinator.correctionTasks[recording.id] == first)
+        await first.value
     }
 
     @Test func outputFailingTheIntegrityGateIsRejected() async throws {
@@ -116,7 +116,7 @@ struct TranscriptionCoordinatorEnrichmentTests {
         let recording = try #require(meeting.recordings.first)
 
         coordinator.retryCorrection(recording)
-        await Self.waitUntil { coordinator.correctionRetryIDs.isEmpty }
+        await Self.waitUntil { !coordinator.isRetryingCorrection(recording) }
 
         guard case .transcriptIntegrityFailed = coordinator.error else {
             Issue.record("expected the integrity gate to reject blank text")
@@ -135,7 +135,7 @@ struct TranscriptionCoordinatorEnrichmentTests {
         recording.transcript?.segments = [
             TranscriptSegment(speakerLabel: "Speaker 1", startTime: 0, endTime: 4, text: "a newer run")
         ]
-        await Self.waitUntil { coordinator.correctionRetryIDs.isEmpty }
+        await Self.waitUntil { !coordinator.isRetryingCorrection(recording) }
 
         #expect(recording.transcript?.segments.map(\.text) == ["a newer run"])
     }

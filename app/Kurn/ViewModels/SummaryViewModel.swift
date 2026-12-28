@@ -55,6 +55,7 @@ final class SummaryViewModel {
         }
     }
 
+    @ObservationIgnored var isErasingLibrary = false
     private var generation: Generation?
     private var translation: (meetingID: UUID, target: MeetingLanguage)?
     private var errors: [UUID: AppError] = [:]
@@ -134,7 +135,7 @@ final class SummaryViewModel {
         template: SummaryTemplate,
         resolveProvider: ProviderFactory.LLMResolver? = nil
     ) {
-        guard generation == nil else { return }
+        guard !isErasingLibrary, generation == nil else { return }
         beginSummary(
             for: meeting,
             provider: provider,
@@ -153,8 +154,12 @@ final class SummaryViewModel {
         recordID: UUID?,
         resolveSummaryProvider: ProviderFactory.LLMResolver? = nil
     ) {
+        guard !isErasingLibrary else { return }
         let context = meeting.modelContext
-        let recordSpend: @MainActor (Double, CoachCostStep) -> Void = { MeetingCoachFollowUp.addSpend($0, to: $1, recordID: recordID, in: context) }
+        let recordSpend: @MainActor (Double, CoachCostStep) -> Void = { [weak self] usd, step in
+            guard let self, !self.isErasingLibrary else { return }
+            MeetingCoachFollowUp.addSpend(usd, to: step, recordID: recordID, in: context)
+        }
         let resolver: ProviderFactory.LLMResolver = resolveSummaryProvider ?? { _, model in
             let backend = CoachBackend.current()
             try backend?.requireReady()
@@ -241,6 +246,7 @@ final class SummaryViewModel {
     /// transcript, so it stops; a coach recap goes back to the front of the queue to rerun on
     /// the transcripts left, and queued recaps stay (they read transcripts only when they start).
     func restartSummaries(afterRecordingDeletedIn meetingIDs: Set<UUID>) {
+        for id in meetingIDs { cancelTranslation(for: id) }
         guard let activeID = generation?.meetingID, meetingIDs.contains(activeID) else { return }
         if let coach = activeCoachSummary,
            existingMeeting(id: activeID)?.hasAnyTranscript == true,
@@ -461,7 +467,7 @@ extension SummaryViewModel {
         provider: AIProvider,
         model: String
     ) {
-        guard translation == nil else { return }
+        guard !isErasingLibrary, translation == nil else { return }
         translation = (meeting.id, targetLanguage)
         translationTask = Task { [weak self] in
             await self?.translateSummary(

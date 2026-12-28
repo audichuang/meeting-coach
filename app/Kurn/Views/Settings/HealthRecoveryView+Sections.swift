@@ -108,7 +108,7 @@ extension HealthRecoveryView {
                                 Image(systemName: "arrow.clockwise")
                             }
                             .buttonStyle(.borderless)
-                            .disabled(transcription?.correctionRetryIDs.contains(item.recording.id) == true)
+                            .disabled(transcription?.isRetryingCorrection(item.recording) == true)
                         }
                     }
                 }

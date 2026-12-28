@@ -51,6 +51,7 @@ extension TranscriptionCoordinator {
     func cancelWork(forDeletedRecordings recordingIDs: Set<UUID>) {
         guard !recordingIDs.isEmpty else { return }
         for recordingID in recordingIDs {
+            correctionTasks[recordingID]?.cancel()
             if transcriptionTasks[recordingID] != nil {
                 cancellingIDs.insert(recordingID)
                 transcriptionTasks[recordingID]?.cancel()
@@ -64,8 +65,15 @@ extension TranscriptionCoordinator {
     /// enrichment after it. A background window expiry only parks transcriptions.
     func cancelAllWork() {
         cancelAllTranscriptions()
+        correctionTasks.values.forEach { $0.cancel() }
         postTranscriptionTasks.values.forEach { $0.cancel() }
         postTranscriptionPhases.removeAll()
+    }
+
+    func waitUntilIdle() async {
+        await awaitActiveTranscriptions()
+        for task in correctionTasks.values { await task.value }
+        for task in postTranscriptionTasks.values { await task.value }
     }
 
     /// Cancels any in-flight transcription and post-transcription work for
@@ -86,7 +94,7 @@ extension TranscriptionCoordinator {
         for id: UUID,
         completedChunksAtAttemptStart: Int
     ) throws {
-        guard let recording = existingRecording(id: id) else {
+        guard !isErasingLibrary, let recording = existingRecording(id: id) else {
             throw CancellationError()
         }
         recording.transcriptionCheckpoint = checkpoint

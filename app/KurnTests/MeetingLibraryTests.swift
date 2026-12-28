@@ -70,13 +70,13 @@ struct MeetingLibraryTests {
     @Test func deleteMeetingNotifiesOnMeetingsDeletedOnlyAfterCommitSucceeds() throws {
         let context = ModelContext(TestModelContainer.make())
         var notified: [Set<UUID>] = []
-        let library = MeetingLibrary(context: context, onMeetingsDeleted: { notified.append($0) })
+        let library = MeetingLibrary(context: context, onMeetingsDeleted: { ids, _ in notified.append(ids) })
         let meeting = try library.createMeeting(title: "Standup")
 
         let failing = MeetingLibrary(
             context: context,
             persist: { _ in .persistenceFailed("disk") },
-            onMeetingsDeleted: { notified.append($0) }
+            onMeetingsDeleted: { ids, _ in notified.append(ids) }
         )
         #expect(throws: AppError.self) { try failing.deleteMeeting(meeting) }
         #expect(notified.isEmpty)

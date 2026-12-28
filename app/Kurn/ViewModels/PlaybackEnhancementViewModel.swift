@@ -37,6 +37,7 @@ final class PlaybackEnhancementViewModel {
     private(set) var swapFailedIDs: Set<UUID> = []
     var error: AppError?
 
+    @ObservationIgnored var isErasingLibrary = false
     private var tasks: [UUID: Task<Void, Never>] = [:]
     private let modelContext: ModelContext
     private let renderer: any PlaybackEnhancementRendering
@@ -82,7 +83,7 @@ final class PlaybackEnhancementViewModel {
     /// - Parameter onReady: run on success, so the caller can switch playback over
     ///   the moment the copy exists instead of making the user tap a second time.
     func ensureEnhancedAudio(for recording: Recording, onReady: (() -> Void)? = nil) {
-        guard recording.isReadyForConsumption else { return }
+        guard !isErasingLibrary, recording.isReadyForConsumption else { return }
         if hasEnhancedAudio(recording) {
             onReady?()
             return
@@ -108,8 +109,16 @@ final class PlaybackEnhancementViewModel {
         }
     }
 
-    func cancel(_ recording: Recording) {
-        tasks[recording.id]?.cancel()
+    func cancel(recordingIDs: Set<UUID>) {
+        for id in recordingIDs { tasks[id]?.cancel() }
+    }
+
+    func cancelAll() {
+        tasks.values.forEach { $0.cancel() }
+    }
+
+    func waitUntilIdle() async {
+        while let task = tasks.values.first { await task.value }
     }
 
     /// Drop every enhanced copy and forget them on the rows that referenced them.
@@ -127,6 +136,7 @@ final class PlaybackEnhancementViewModel {
     @discardableResult
     private func run(recordingID: UUID, fileName: String) async -> Bool {
         do {
+            try Task.checkCancellation()
             let size = try await renderer.render(fileName: fileName) { [weak self] progress in
                 Task { @MainActor [weak self] in
                     guard let self, self.tasks[recordingID] != nil else { return }
@@ -136,14 +146,16 @@ final class PlaybackEnhancementViewModel {
                     self.progressByID[recordingID] = percent
                 }
             }
-            // Re-fetch rather than holding the model across the suspension.
-            guard let recording = recording(id: recordingID) else { return false }
+            // A renderer can finish installing its copy while deletion cancels it.
+            guard !Task.isCancelled, let recording = recording(id: recordingID) else {
+                try? FileManager.default.removeItem(at: AudioFileStore.enhancedURL(fileName: fileName))
+                return false
+            }
             recording.enhancedAudioVersion = PlaybackEnhancementRenderer.currentVersion
             recording.enhancedFileSize = size
             if let failure = modelContext.saveOrError() { error = failure }
             return true
-        } catch is CancellationError {
-            // The renderer removes its own temp file; nothing landed on disk.
+        } catch where error is CancellationError || Task.isCancelled {
             return false
         } catch let failure as AppError {
             error = failure

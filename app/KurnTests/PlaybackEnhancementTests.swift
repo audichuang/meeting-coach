@@ -209,7 +209,7 @@ struct PlaybackEnhancementTests {
         }
         #expect(!reportedReady)
 
-        viewModel.cancel(recording)
+        viewModel.cancel(recordingIDs: [recording.id])
         await Self.waitForRenderToFinish(viewModel, recording: recording)
         #expect(!viewModel.isEnhancing(recording))
         #expect(viewModel.progress(for: recording) == nil)
@@ -232,7 +232,7 @@ struct PlaybackEnhancementTests {
 
         viewModel.ensureEnhancedAudio(for: recording)
         #expect(!viewModel.hasFailed(recording))
-        viewModel.cancel(recording)
+        viewModel.cancel(recordingIDs: [recording.id])
     }
 
     // MARK: - Helpers

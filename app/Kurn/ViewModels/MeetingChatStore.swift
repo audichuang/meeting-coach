@@ -20,7 +20,8 @@ final class MeetingChatStore {
     // Ignored: `viewModel(for:)` inserts while a view body reads it.
     @ObservationIgnored private var models: [UUID?: MeetingChatViewModel] = [:]
     private let modelContext: ModelContext
-    private let makeService: @MainActor (_ meetingID: UUID?) -> MeetingChatService
+    @ObservationIgnored var isErasingLibrary = false
+    private let makeService: (@MainActor (_ meetingID: UUID?) -> MeetingChatService)?
 
     /// `makeService` defaults to the live stack with coach spend added to the
     /// meeting's newest `CoachRecord`; tests pass a scripted one.
@@ -29,17 +30,21 @@ final class MeetingChatStore {
         makeService: (@MainActor (_ meetingID: UUID?) -> MeetingChatService)? = nil
     ) {
         self.modelContext = modelContext
-        self.makeService = makeService ?? { meetingID in
-            MeetingChatService(resolveProvider: ChatRoute.resolver { usd in
-                Self.recordSpend(usd, meetingID: meetingID, in: modelContext)
-            })
-        }
+        self.makeService = makeService
+    }
+
+    private func liveService(for meetingID: UUID?) -> MeetingChatService {
+        MeetingChatService(resolveProvider: ChatRoute.resolver { [weak self] usd in
+            guard let self, !self.isErasingLibrary else { return }
+            Self.recordSpend(usd, meetingID: meetingID, in: self.modelContext)
+        })
     }
 
     func viewModel(for meeting: Meeting?) -> MeetingChatViewModel {
         if let existing = models[meeting?.id] { return existing }
         let created = MeetingChatViewModel(
-            chatService: makeService(meeting?.id), meeting: meeting, modelContext: modelContext
+            chatService: makeService?(meeting?.id) ?? liveService(for: meeting?.id),
+            meeting: meeting, modelContext: modelContext
         )
         models[meeting?.id] = created
         return created

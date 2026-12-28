@@ -250,7 +250,9 @@ struct KurnApp: App {
                 .environment(appEnvironment.reviewPrompt)
                 .environment(appEnvironment.meetingChats)
                 .environment(appEnvironment.librarySync)
-                .environment(\.meetingLibrary, appEnvironment.meetingLibrary)
+                .environment(appEnvironment.meetingLibrary)
+                .environment(appEnvironment.derivedWork)
+                .disabled(appEnvironment.derivedWork.isErasing)
                 .environment(incomingFiles)
                 // Both the app-switcher privacy placeholder and the lock screen
                 // live in a window above everything this hierarchy presents.
@@ -416,16 +418,5 @@ struct KurnApp: App {
         CloudKitSchemaInitializer.runIfRequested()
         #endif
         return try ModelContainerBootstrap.makeStore()
-    }
-}
-
-private struct MeetingLibraryKey: EnvironmentKey {
-    static let defaultValue: MeetingLibrary? = nil
-}
-
-extension EnvironmentValues {
-    var meetingLibrary: MeetingLibrary? {
-        get { self[MeetingLibraryKey.self] }
-        set { self[MeetingLibraryKey.self] = newValue }
     }
 }

@@ -448,7 +448,7 @@ struct MeetingCoachFollowUpTests {
         let summaries = SummaryViewModel(modelContext: context)
         let library = MeetingLibrary(
             context: context,
-            onMeetingsDeleted: { summaries.cancelSummaries(for: $0) }
+            onMeetingsDeleted: { ids, _ in summaries.cancelSummaries(for: ids) }
         )
 
         let meetingY = Meeting(title: "Meeting Y")
@@ -505,7 +505,7 @@ struct MeetingCoachFollowUpTests {
         let summaries = SummaryViewModel(modelContext: context)
         let library = MeetingLibrary(
             context: context,
-            onMeetingsDeleted: { summaries.cancelSummaries(for: $0) }
+            onMeetingsDeleted: { ids, _ in summaries.cancelSummaries(for: ids) }
         )
 
         let meetingY = Meeting(title: "Meeting Y")
@@ -579,7 +579,7 @@ struct MeetingCoachFollowUpTests {
         harness.engines.transcriber.holdAfterFirstChunk()
         let library = MeetingLibrary(
             context: harness.context,
-            onMeetingsDeleted: { meetingIDs in
+            onMeetingsDeleted: { meetingIDs, _ in
                 harness.summaries.cancelSummaries(for: meetingIDs)
                 harness.transcription.cancelWork(forDeletedMeetings: meetingIDs)
             },

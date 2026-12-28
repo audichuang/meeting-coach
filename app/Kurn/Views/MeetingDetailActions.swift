@@ -220,9 +220,8 @@ extension MeetingDetailView {
 
     func deleteRecording(_ recording: Recording) {
         playback.stop(for: recording)
-        playback.enhancement.cancel(recording)
         do throws(AppError) {
-            try (meetingLibrary ?? MeetingLibrary(context: modelContext)).deleteRecording(recording)
+            try meetingLibrary.deleteRecording(recording)
         } catch {
             actionError = error
         }

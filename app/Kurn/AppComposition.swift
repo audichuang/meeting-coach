@@ -40,6 +40,7 @@ struct AppEnvironment {
     /// Library mutations wired to cancel in-flight coordinator work when rows
     /// are deleted.
     let meetingLibrary: MeetingLibrary
+    let derivedWork: MeetingDerivedWork
     /// Chat conversations, kept for the life of the process so a question in
     /// flight survives leaving the chat.
     let meetingChats: MeetingChatStore
@@ -76,7 +77,12 @@ final class AppComposition {
     /// Builds every store-dependent coordinator with its dependencies passed
     /// at construction. Pure wiring, no side effects — internal so the wiring
     /// itself is testable.
-    static func makeEnvironment(container: ModelContainer, settings: AppSettings) -> AppEnvironment {
+    static func makeEnvironment(
+        container: ModelContainer,
+        settings: AppSettings,
+        enhancementRenderer: any PlaybackEnhancementRendering = PlaybackEnhancementRenderer(),
+        eraseLibrary: @escaping (ModelContext) throws -> Int = { try LibraryEraser.eraseAll(context: $0) }
+    ) -> AppEnvironment {
         let context = container.mainContext
         let semanticIndex = SemanticIndexCoordinator(modelContext: context, appSettings: settings)
         let wiki = WikiCoordinator(modelContext: context, appSettings: settings)
@@ -109,23 +115,21 @@ final class AppComposition {
         )
         let coachFollowUp = MeetingCoachFollowUp(transcription: transcription)
         let meetingChats = MeetingChatStore(modelContext: context)
+        let enhancement = PlaybackEnhancementViewModel(modelContext: context, renderer: enhancementRenderer)
+        let derivedWork = MeetingDerivedWork(
+            summaries: summaries, transcription: transcription, enhancement: enhancement,
+            chats: meetingChats, erase: eraseLibrary
+        )
         let meetingLibrary = MeetingLibrary(
             context: context,
-            onMeetingsDeleted: { meetingIDs in
-                summaries.cancelSummaries(for: meetingIDs)
-                transcription.cancelWork(forDeletedMeetings: meetingIDs)
-                meetingChats.discard(meetingIDs: meetingIDs)
-            },
-            onRecordingsDeleted: { recordingIDs, meetingIDs in
-                transcription.cancelWork(forDeletedRecordings: recordingIDs)
-                summaries.restartSummaries(afterRecordingDeletedIn: meetingIDs)
-            }
+            onMeetingsDeleted: derivedWork.meetingsDeleted,
+            onRecordingsDeleted: derivedWork.recordingsDeleted
         )
         return AppEnvironment(
             modelContainer: container,
             transcription: transcription,
             summaries: summaries,
-            playbackEnhancement: PlaybackEnhancementViewModel(modelContext: context),
+            playbackEnhancement: enhancement,
             semanticIndex: semanticIndex,
             wiki: wiki,
             recordingSession: RecordingSessionController(
@@ -136,6 +140,7 @@ final class AppComposition {
             ),
             reviewPrompt: reviewPrompt,
             meetingLibrary: meetingLibrary,
+            derivedWork: derivedWork,
             meetingChats: meetingChats,
             librarySync: librarySync
         )

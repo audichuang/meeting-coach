@@ -36,20 +36,11 @@ extension SettingsView {
         )
     }
 
-    /// Stops whatever could still write meeting content (a running
-    /// transcription, read-aloud) and hands the erase to `LibraryEraser`,
-    /// which also removes the recovery copies a plain model delete leaves.
     func deleteAllData() {
-        ReadAloudController.shared.stop()
-        summaries?.cancelAllSummaries()
-        meetingChats?.discardAll()
-        transcription?.cancelAllWork()
         Task {
-            await summaries?.waitUntilIdle()
-            await transcription?.awaitActiveTranscriptions()
             let residual: Int
             do {
-                residual = try LibraryEraser.eraseAll(context: modelContext)
+                residual = try await derivedWork.eraseAll()
             } catch {
                 AppLog.persistence.atError.error(
                     "Failed to delete all data code=\(error.publicLogCode, privacy: .public) detail=\(error.localizedDescription, privacy: .private)"

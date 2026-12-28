@@ -2156,8 +2156,8 @@ that writes audio, the store, or the network:
   mechanism above keeps meeting content somewhere on purpose — store backups
   and quarantined stores are whole copies of every transcript, the recordings'
   trash/quarantine/journal hold audio — so the user's explicit erase goes
-  through `LibraryEraser` (`Infrastructure/`), never an ad hoc model delete in a
-  view. It deletes every content model (including library-wide `ChatSession`s
+  through `MeetingDerivedWork.eraseAll()`. It cancels work and waits for writers
+  to finish before `LibraryEraser` (`Infrastructure/`) deletes every content model (including library-wide `ChatSession`s
   and `GeneratedDocument`s, which no meeting cascade reaches), saves, and only
   then removes audio, photos, attachments and every recovery location
   (`ModelStoreBackupManager.eraseAllRecoveryCopies()` is that type's one

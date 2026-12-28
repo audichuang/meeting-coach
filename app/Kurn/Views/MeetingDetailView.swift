@@ -54,7 +54,7 @@ struct MeetingDetailView: View {
     @Query var queriedPaperNotes: [PaperNote]
 
     @Environment(\.modelContext) var modelContext
-    @Environment(\.meetingLibrary) var meetingLibrary
+    @Environment(MeetingLibrary.self) var meetingLibrary
     @Environment(AppSettings.self) var settings
     /// Only for the diarization-model prompt in the transcript's warning banner.
     @State var downloadAlertOwner = UUID()

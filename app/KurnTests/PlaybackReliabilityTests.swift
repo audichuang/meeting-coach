@@ -187,7 +187,7 @@ struct PlaybackReliabilityTests {
         let recording = Recording(fileName: "original.m4a", duration: 60)
         await playback.toggle(recording)?.value
         playback.enhancement.ensureEnhancedAudio(for: recording)
-        defer { playback.enhancement.cancel(recording) }
+        defer { playback.enhancement.cancel(recordingIDs: [recording.id]) }
         playback.toggle(recording)
         #expect(!player.isPlaying)
         playback.toggle(recording)

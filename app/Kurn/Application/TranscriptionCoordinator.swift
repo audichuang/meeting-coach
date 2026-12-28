@@ -73,7 +73,12 @@ final class TranscriptionCoordinator {
     /// Recordings whose correction stage is currently being retried in
     /// isolation (H5 PR 13). Not `private(set)` —
     /// `TranscriptionCoordinator+CorrectionRetry.swift` needs to mutate it.
-    var correctionRetryIDs: Set<UUID> = []
+    var correctionTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var isErasingLibrary = false
+
+    func isRetryingCorrection(_ recording: Recording) -> Bool {
+        correctionTasks[recording.id] != nil
+    }
 
     /// Task handles for transcriptions started via `startTranscription`, so
     /// they can be cancelled (by the user or by the background window expiring).
@@ -262,6 +267,7 @@ final class TranscriptionCoordinator {
     }
 
     private func start(_ recording: Recording, route: Route, trigger: Trigger) -> Task<Void, Never>? {
+        guard !isErasingLibrary else { return nil }
         if trigger == .automatic, recording.transcriptionStatus == .pending, !admitAutomaticResume(recording) { return nil }
         guard recording.isReadyForConsumption else { return nil }
         let recordingID = recording.id
@@ -273,8 +279,14 @@ final class TranscriptionCoordinator {
         if trigger == .manual { recording.automaticResumeAttempts = 0 }
         clearTranscriptionError(for: recording)
         let task = Task { [weak self] in
-            await self?.transcribe(recording, route: route)
-            self?.transcriptionTasks[recordingID] = nil
+            guard let self else { return }
+            defer {
+                self.transcriptionTasks[recordingID] = nil
+                self.cancellingIDs.remove(recordingID)
+                self.stoppingIDs.remove(recordingID)
+            }
+            guard !Task.isCancelled else { return }
+            await self.transcribe(recording, route: route)
         }
         transcriptionTasks[recordingID] = task
         return task
@@ -343,7 +355,6 @@ final class TranscriptionCoordinator {
             activeRecordings[recordingID] = nil
             activeRecordingMeetingIDs[recordingID] = nil
             phases[recordingID] = nil
-            cancellingIDs.remove(recordingID)
         }
         // Capture primitives before suspending.
         let fileName = recording.fileName
@@ -472,6 +483,7 @@ final class TranscriptionCoordinator {
             }
         } catch {
             await drainEvents()
+            guard !isErasingLibrary else { return }
             let appError = error as? AppError ?? .transcriptionFailed(error.localizedDescription)
             if error is CancellationError || Self.isResumableCancellation(appError) {
                 ReliabilityLog.record(ReliabilityEvent(
@@ -532,6 +544,7 @@ final class TranscriptionCoordinator {
                 }
             }
 
+            guard !Task.isCancelled else { return }
             if self.shouldGenerateAITitle(for: meeting, settings: settings) {
                 self.postTranscriptionPhases[recordingID] = .generatingTitle
                 await self.generateAITitle(for: meeting, settings: settings)
