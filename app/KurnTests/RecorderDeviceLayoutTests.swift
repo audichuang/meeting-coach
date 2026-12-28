@@ -18,6 +18,9 @@ import UIKit
 
 @MainActor
 struct RecorderDeviceLayoutTests {
+    /// SwiftUI can render a hosted view once more after its test returns, and
+    /// reading `Meeting.title` then traps if the store is gone.
+    private static var hostedContainers: [ModelContainer] = []
 
     private func findSubview<T: UIView>(of type: T.Type, in view: UIView) -> T? {
         if let match = view as? T { return match }
@@ -29,6 +32,7 @@ struct RecorderDeviceLayoutTests {
 
     private func makeCoachedSession() throws -> (container: ModelContainer, session: RecordingSessionController) {
         let container = TestModelContainer.make()
+        Self.hostedContainers.append(container)
         let context = container.mainContext
         let meeting = Meeting(title: "Phone Coach Test")
         context.insert(meeting)
