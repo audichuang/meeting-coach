@@ -60,7 +60,8 @@ final class FakeLibraryFileRemote: LibraryFileRemote {
         return url
     }
 
-    func delete(fileNames: [String]) async -> Set<String> {
+    func delete(fileNames: [String], canDeleteBatch: @MainActor @Sendable () async -> Bool) async -> Set<String> {
+        guard await canDeleteBatch() else { return [] }
         deleted += fileNames
         if deleteFails { return [] }
         for name in fileNames { stored[name] = nil }

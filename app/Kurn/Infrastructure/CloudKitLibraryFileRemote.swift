@@ -37,18 +37,36 @@ struct CloudKitLibraryFileRemote: LibraryFileRemote {
         return url
     }
 
-    func delete(fileNames: [String]) async -> Set<String> {
-        let ids = fileNames.map { CKRecord.ID(recordName: $0) }
-        guard let (_, results) = try? await database.modifyRecords(saving: [], deleting: ids) else { return [] }
+    func delete(fileNames: [String], canDeleteBatch: @MainActor @Sendable () async -> Bool = { true }) async -> Set<String> {
+        await Self.delete(fileNames: fileNames, canDeleteBatch: canDeleteBatch) { ids in
+            try await database.modifyRecords(saving: [], deleting: ids, atomically: false).deleteResults
+        }
+    }
+
+    static func delete(
+        fileNames: [String],
+        canDeleteBatch: () async -> Bool = { true },
+        modify: ([CKRecord.ID]) async throws -> [CKRecord.ID: Result<Void, Error>]
+    ) async -> Set<String> {
         var removed: Set<String> = []
-        for (id, result) in results {
-            switch result {
-            case .success:
-                removed.insert(id.recordName)
-            case .failure(let error as CKError) where error.code == .unknownItem:
-                removed.insert(id.recordName)
-            case .failure:
-                break
+        let limit = 200
+        for start in stride(from: 0, to: fileNames.count, by: limit) {
+            // Imports, network and account can change while an earlier batch runs.
+            guard await canDeleteBatch() else { break }
+            let ids = fileNames[start...].prefix(limit).map { CKRecord.ID(recordName: $0) }
+            do {
+                for (id, result) in try await modify(ids) {
+                    switch result {
+                    case .success:
+                        removed.insert(id.recordName)
+                    case .failure(let error as CKError) where error.code == .unknownItem:
+                        removed.insert(id.recordName)
+                    case .failure:
+                        break
+                    }
+                }
+            } catch {
+                AppLog.persistence.atError.error("file sync: delete batch failed code=\(error.publicLogCode, privacy: .public)")
             }
         }
         return removed

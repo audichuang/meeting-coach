@@ -27,7 +27,7 @@ protocol LibraryFileRemote: Sendable {
     /// A local copy of the remote file, or nil when no device has uploaded it yet.
     func download(fileName: String, options: LibraryTransferOptions) async throws -> URL?
     /// Returns the names that are no longer on the remote (deleted now or already gone).
-    func delete(fileNames: [String]) async -> Set<String>
+    func delete(fileNames: [String], canDeleteBatch: @MainActor @Sendable () async -> Bool) async -> Set<String>
 }
 
 @MainActor
@@ -460,8 +460,9 @@ extension LibraryFileSync {
         let requested = candidates.intersection(pending)
         var removed = Set<String>()
         if !requested.isEmpty {
-            guard await remote.accountID() == account, canDelete, !needsRerun else { return }
-            removed = await remote.delete(fileNames: requested.sorted())
+            removed = await remote.delete(fileNames: requested.sorted()) {
+                await self.remote.accountID() == account && self.canDelete && !self.needsRerun
+            }
         }
         for name in candidates.subtracting(pending) {
             guard canDelete, !needsRerun else { return }

@@ -5,6 +5,46 @@ import Testing
 struct LibraryCloudOperationsTests {
     private let id = CKRecord.ID(recordName: "sample")
 
+    @Test func bulkDeleteContinuesPastAFailedBatchAndMergesPerRecordResults() async {
+        let names = (0..<405).map { "file-\($0)" }
+        var batches: [[String]] = []
+        let removed = await CloudKitLibraryFileRemote.delete(fileNames: names) { ids in
+            batches.append(ids.map(\.recordName))
+            if batches.count == 2 { throw CKError(.networkFailure) }
+            var results: [CKRecord.ID: Result<Void, Error>] = [:]
+            for id in ids {
+                switch id.recordName {
+                case "file-400": results[id] = .failure(CKError(.unknownItem))
+                case "file-401": results[id] = .failure(CKError(.permissionFailure))
+                default: results[id] = .success(())
+                }
+            }
+            return results
+        }
+        #expect(batches.map(\.count) == [200, 200, 5])
+        #expect(batches.flatMap { $0 } == names)
+        #expect(removed == Set(names.prefix(200)).union(["file-400", "file-402", "file-403", "file-404"]))
+    }
+
+    @Test func accountChangeBetweenBatchesStopsFurtherDeletes() async {
+        let names = (0..<201).map { "file-\($0)" }
+        var sameAccount = true
+        let removed = await CloudKitLibraryFileRemote.delete(fileNames: names, canDeleteBatch: { sameAccount }, modify: { ids in
+            #expect(sameAccount)
+            sameAccount = false
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, .success(())) })
+        })
+        #expect(removed == Set(names.prefix(200)))
+    }
+
+    @Test func emptyDeleteDoesNotSubmitAnOperation() async {
+        let removed = await CloudKitLibraryFileRemote.delete(fileNames: []) { _ in
+            Issue.record("Unexpected empty request")
+            return [:]
+        }
+        #expect(removed.isEmpty)
+    }
+
     @Test func saveUsesUtilityAndForwardsProgress() async throws {
         let record = CKRecord(recordType: "LibraryFile", recordID: id)
         let operations = LibraryCloudOperations { operation in
