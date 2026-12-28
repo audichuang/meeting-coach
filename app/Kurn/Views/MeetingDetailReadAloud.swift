@@ -36,7 +36,7 @@ private struct ReadAloudCoordination: ViewModifier {
             }
             .onChange(of: isRecording) { _, recording in
                 if recording {
-                    readAloud.stop()
+                    readAloud.stop(releasingAudioSession: false)
                     player.yieldToOtherAudio()
                 }
             }

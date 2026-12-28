@@ -2419,8 +2419,10 @@ control whose text failed — an alert could land behind the wiki sheet).
 - **One reader for the app.** `ReadAloudController.shared` (a singleton like
   `RecordingCommandRouter`, which also keeps it reachable from Settings in the
   security cover window) owns the `.playback`/`.spokenAudio` session, Now
-  Playing (skip = paragraph) and interruption/route-change pauses. It shares
-  the route with `AudioPlayerService` through `readAloudCoordination`
+  Playing (skip = paragraph) and interruption/route-change pauses. A live
+  capture blocks reading before engine creation. Recheck before activating
+  and before any queued release because the recorder can take over the route.
+  The reader shares the route with `AudioPlayerService` through `readAloudCoordination`
   (`Views/MeetingDetailReadAloud.swift`): starting to read calls
   `player.yieldToOtherAudio()` (pause, keep position, release Lock Screen
   controls), playing a recording stops reading *without* deactivating the

@@ -80,7 +80,18 @@ final class ReadAloudController: NSObject {
     /// the route).
     @ObservationIgnored private var lastStopReleasedSession = true
 
-    override init() {
+    private let isRecordingActive: @MainActor () -> Bool
+    private let buildEngine: @MainActor (AIProvider, ReadAloudPreferences, String?) throws -> ReadAloudEngine
+    private let setSessionActive: @MainActor (Bool) async throws -> Void
+
+    init(
+        isRecordingActive: @escaping @MainActor () -> Bool = { RecordingCommandRouter.shared.hasActiveSession },
+        buildEngine: @escaping @MainActor (AIProvider, ReadAloudPreferences, String?) throws -> ReadAloudEngine = ReadAloudController.makeEngine,
+        setSessionActive: @escaping @MainActor (Bool) async throws -> Void = ReadAloudController.setPlaybackActive
+    ) {
+        self.isRecordingActive = isRecordingActive
+        self.buildEngine = buildEngine
+        self.setSessionActive = setSessionActive
         super.init()
         registerNotifications()
     }
@@ -109,6 +120,10 @@ final class ReadAloudController: NSObject {
     }
 
     func start(_ item: ReadAloudItem, settings: AppSettings) {
+        if let blocked = PlaybackTransport.blockReason(sessionActive: isRecordingActive()) {
+            failure = (item.id, .audioError(blocked.message))
+            return
+        }
         let provider = settings.speechProvider
         let chunks = SpokenText.chunks(item.spokenText, maxCharacters: provider.maxSpeechCharacters)
         guard !chunks.isEmpty else {
@@ -126,7 +141,7 @@ final class ReadAloudController: NSObject {
         let language = SystemSpeechEngine.dominantLanguage(of: item.spokenText)
         let engine: ReadAloudEngine
         do {
-            engine = try Self.makeEngine(provider: provider, preferences: settings.readAloud, languageCode: language)
+            engine = try buildEngine(provider, settings.readAloud, language)
         } catch {
             if hadAudioSession { releaseAudioSession() }
             fail(item.id, error)
@@ -143,19 +158,24 @@ final class ReadAloudController: NSObject {
         startGeneration += 1
         let token = startGeneration
         // Activation is the (synchronously blocking) AVFoundation call, run
-        // through `activateAudioSession`'s `await` so it does not stall this
+        // through `setSessionActive`'s `await` so it does not stall this
         // main-actor method; everything that depends on it succeeding —
         // wiring the engine up and starting it — waits inside the same task.
         let previousDeactivation = pendingDeactivation
         Task { [weak self] in
             await previousDeactivation?.value
-            guard let self else { return }
+            guard let self, token == self.startGeneration else { return }
+            if let blocked = PlaybackTransport.blockReason(sessionActive: self.isRecordingActive()) {
+                self.fail(item.id, AppError.audioError(blocked.message))
+                return
+            }
             do {
-                try await self.activateAudioSession()
+                try await self.setSessionActive(true)
+                self.holdsAudioSession = true
             } catch {
                 guard token == self.startGeneration else { return }
                 if hadAudioSession { self.releaseAudioSession() }
-                self.fail(item.id, error)
+                self.fail(item.id, AppError.audioError(error.localizedDescription))
                 return
             }
             guard token == self.startGeneration else {
@@ -169,6 +189,10 @@ final class ReadAloudController: NSObject {
                         self.holdsAudioSession = false
                     }
                 }
+                return
+            }
+            if self.isRecordingActive() {
+                self.stop(releasingAudioSession: false)
                 return
             }
             AppLog.generation.atNotice.notice("ReadAloud: start provider=\(provider.displayName, privacy: .public) chunks=\(chunks.count, privacy: .public)")
@@ -218,7 +242,7 @@ final class ReadAloudController: NSObject {
     /// shared session under a playing `AVAudioPlayer` would stop it too.
     func stop(releasingAudioSession: Bool = true) {
         startGeneration += 1
-        lastStopReleasedSession = releasingAudioSession
+        lastStopReleasedSession = releasingAudioSession && !isRecordingActive()
         engine?.stop()
         engine = nil
         chunks = []
@@ -228,9 +252,12 @@ final class ReadAloudController: NSObject {
         guard phase != .idle || holdsAudioSession else { return }
         phase = .idle
         nowPlaying.deactivate()
-        if holdsAudioSession {
+        if releasingAudioSession && PlaybackTransport.shouldDeactivateSession(
+            playerActivated: holdsAudioSession, recordingActive: isRecordingActive()
+        ) {
+            releaseAudioSession()
+        } else {
             holdsAudioSession = false
-            if releasingAudioSession { releaseAudioSession() }
         }
     }
 
@@ -280,20 +307,21 @@ final class ReadAloudController: NSObject {
     /// next activation waits for it.
     private func releaseAudioSession() {
         holdsAudioSession = false
+        guard !isRecordingActive() else { return }
         let previous = pendingDeactivation
-        pendingDeactivation = Task {
+        pendingDeactivation = Task { [isRecordingActive, setSessionActive] in
             await previous?.value
-            try? await AudioSessionActivation.setActive(false, options: .notifyOthersOnDeactivation)
+            guard !isRecordingActive() else { return }
+            try? await setSessionActive(false)
         }
     }
 
-    private func activateAudioSession() async throws {
-        do {
+    private static func setPlaybackActive(_ active: Bool) async throws {
+        if active {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
             try await AudioSessionActivation.setActive(true)
-            holdsAudioSession = true
-        } catch {
-            throw AppError.audioError(error.localizedDescription)
+        } else {
+            try await AudioSessionActivation.setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 
