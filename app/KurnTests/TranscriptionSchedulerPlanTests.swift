@@ -147,7 +147,8 @@ struct TranscriptionSchedulerPlanTests {
         let foreground = Self.recording(in: container.mainContext, status: .none)
         let coordinator = TranscriptionCoordinator(
             modelContext: container.mainContext, appSettings: Self.backgroundCapableSettings(),
-            prepareAudio: { _ in try await Task.sleep(for: .seconds(30)) }
+            // Held until cancelled: finishing would go on to the system speech permission prompt.
+            prepareAudio: { _ in try await Task.sleep(for: .seconds(86_400)) }
         )
         let manual = try #require(coordinator.startTranscription(foreground, trigger: .manual))
         let runner = BackgroundTranscriptionRunner { _ in }
