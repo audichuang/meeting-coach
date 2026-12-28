@@ -476,7 +476,9 @@ extension LibraryFileSync {
         guard !removed.isEmpty, await remote.accountID() == account, canDelete, !needsRerun,
               let current = try? readItems?() else { return }
         removed.subtract(current.map(\.fileName))
-        for name in removed {
+        // Clearing the app's iCloud data also removes every row and asset.
+        // Forget those sync receipts but keep the local originals for recovery.
+        for name in removed where !current.isEmpty || pending.contains(name) {
             AudioFileStore.delete(fileName: name)
             PhotoFileStore.delete(fileName: name)
             AttachmentFileStore.delete(fileName: name)

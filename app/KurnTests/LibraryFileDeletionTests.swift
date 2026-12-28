@@ -30,6 +30,57 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
         status.record(id: UUID(), isImport: true, endedAt: Date(), succeeded: true)
     }
 
+    @Test func emptyStoreOnRecheckForgetsRemoteLossButKeepsAllLocalFiles() async throws {
+        let container = TestModelContainer.make()
+        let context = container.mainContext
+        let meeting = Meeting(title: "Last row")
+        let last = Recording(meeting: meeting, fileName: "\(UUID()).m4a", duration: 0, captureState: .recording)
+        context.insert(meeting)
+        context.insert(last)
+        try context.save()
+        let remote = FakeLibraryFileRemote()
+        let sync = makeSync(remote)
+        finishImport(sync)
+        let audio = "\(UUID()).m4a", picture = "\(UUID()).jpg", document = "\(UUID()).pdf"
+        let explicit = "\(UUID()).m4a"
+        let names: Set = [audio, picture, document, explicit]
+        let history = LibraryFileHistory(defaults: defaults)
+        history.accounts = Dictionary(uniqueKeysWithValues: names.map { ($0, "original") })
+        history.synced = names
+        history.enqueue([explicit])
+        remote.seed(explicit, Data([1]))
+        let urls = [
+            try writeRecording(audio, "audio"),
+            try PhotoFileStore.ensurePhotosDirectory().appendingPathComponent(picture),
+            try AttachmentFileStore.ensureAttachmentsDirectory().appendingPathComponent(document)
+        ]
+        defer {
+            AudioFileStore.delete(fileName: audio)
+            AudioFileStore.delete(fileName: explicit)
+            PhotoFileStore.delete(fileName: picture)
+            AttachmentFileStore.delete(fileName: document)
+        }
+        _ = try writeRecording(explicit, "deleted")
+        for url in urls { try Data([7]).write(to: url) }
+        remote.beforeExists = {
+            remote.beforeExists = {}
+            context.delete(last)
+            try context.save()
+        }
+        await sync.sync(context: context)
+        #expect(history.synced.isEmpty)
+        #expect(names.isDisjoint(with: history.accounts.keys))
+        #expect(history.pending.isEmpty)
+        #expect(remote.deleted == [explicit])
+        #expect(!FileManager.default.fileExists(atPath: AudioFileStore.resolveURL(fileName: explicit).path))
+        for url in urls { #expect(FileManager.default.contents(atPath: url.path) == Data([7])) }
+    }
+
+    // A completely empty store is ambiguous even with confirmed remote absence.
+    private var remainingRows: [LibraryFileSync.Item] {
+        [.init(kind: .recording, fileName: "other.m4a", isReady: false)]
+    }
+
     @Test func onlySameAccountConfirmedRemoteAbsenceRemovesLocalCopy() async throws {
         let name = "\(UUID())_1.m4a"
         let url = try writeRecording(name, "keep")
@@ -43,36 +94,36 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
 
         let sync = makeSync(remote)
         sync.accountAvailable = true
-        await sync.reconcile([]) // Initial import hasn't completed.
+        await sync.reconcile(remainingRows) // Initial import hasn't completed.
         #expect(FileManager.default.fileExists(atPath: url.path))
         finishImport(sync)
         for available in [false, nil, true] as [Bool?] {
             sync.accountAvailable = available
             remote.account = available == true ? "different" : "original"
-            await sync.reconcile([])
+            await sync.reconcile(remainingRows)
             #expect(FileManager.default.fileExists(atPath: url.path))
         }
         remote.account = nil
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
         remote.account = "original"
         let offline = LibraryFileSync(remote: remote, defaults: defaults, path: {
             .init(isExpensive: false, isConstrained: false, isConnected: false)
         })
         finishImport(offline)
-        await offline.reconcile([])
+        await offline.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
 
         remote.beforeExists = { throw CKError(.networkUnavailable) }
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
         remote.beforeExists = { remote.account = "different" }
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
 
         remote.account = "original"
         remote.beforeExists = {}
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(!FileManager.default.fileExists(atPath: url.path))
         #expect(LibraryFileSync.syncedFiles(in: defaults).isEmpty)
         #expect(remote.deleted.isEmpty)
@@ -109,13 +160,13 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
         status.record(id: first, isImport: true, endedAt: nil, succeeded: false)
         status.record(id: second, isImport: true, endedAt: nil, succeeded: false)
         status.record(id: first, isImport: true, endedAt: Date(), succeeded: true)
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
         status.record(id: second, isImport: true, endedAt: Date(), succeeded: false)
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
         status.record(id: UUID(), isImport: true, endedAt: Date(), succeeded: true)
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 
@@ -173,15 +224,15 @@ extension RecordingsDirectorySuite.LibraryFileSyncTests {
         let remote = FakeLibraryFileRemote()
         let sync = makeSync(remote)
         finishImport(sync)
-        await sync.reconcile([])
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
         remote.seed(name, Data("legacy".utf8))
         await sync.reconcile([.init(kind: .recording, fileName: name, isReady: true)])
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(FileManager.default.fileExists(atPath: url.path))
         remote.removeElsewhere(name)
-        await sync.reconcile([])
+        await sync.reconcile(remainingRows)
         #expect(!FileManager.default.fileExists(atPath: url.path))
         #expect(remote.deleted.isEmpty)
     }

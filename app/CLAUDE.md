@@ -516,8 +516,11 @@ local delete (`RecordingOperationJournal` or `LibraryEraser`) queues a remote
 delete in `LibraryFileHistory`. After a successful import, online in the same
 account, drain that queue and keep unconfirmed entries across launches.
 For a delete on another device, remove the local copy only for a previously
-synced name when CloudKit confirms the record is absent and the row is still
-missing. A legacy synced name needs a live row and a positive remote lookup
+synced name when CloudKit confirms the record is absent, the row is still
+missing, and at least one recording, photo or attachment row remains on
+recheck. An empty store can follow an iCloud data reset. Forget confirmed
+losses in that case and keep local files except for explicit pending deletes.
+A legacy synced name needs a live row and a positive remote lookup
 to establish its account. Keep synced audio in place during recovery and
 quarantine previously seen, unconfirmed orphans. Transfer states are per file. `LibraryTransferOutcome` distinguishes
 `waitingForNetwork`, `waitingForAccount`, `unknownOutcome`, `retryLater` and
